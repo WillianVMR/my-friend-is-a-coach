@@ -36,6 +36,7 @@ from app.api.planned import (
     EditViolation,
     MadeSession,
     PlanSession,
+    brick_of,
     edited_outside,
     installed_phase,
     made_session,
@@ -1257,21 +1258,7 @@ def read_planned_session(
     # skipped one is answered (step 11 of stage 3).
     if not row.listed:
         raise NoSuchSession
-    # The other listed legs of its day, which say the kind of its brick.
-    day_legs = (
-        ()
-        if row.brick_leg is None
-        else tuple(
-            session.scalars(
-                select(PlannedSessionRow).where(
-                    PlannedSessionRow.plan_week_id == row.plan_week_id,
-                    PlannedSessionRow.local_date == row.local_date,
-                    PlannedSessionRow.brick_leg.is_not(None),
-                    PlannedSessionRow.listed,
-                )
-            )
-        )
-    )
+    day_legs = legs_of_the_day(session, row)
     # The week's phase of the plan's file as installed, and the other key sessions of
     # its day that stand, which say whether it is one of a double threshold day's two
     # (double-threshold days, stage 3).
@@ -1364,15 +1351,33 @@ def read_planned_session(
             "purpose": row.purpose,
             "done": done,
             "missed": missed,
-            # A leg whose day makes no brick is read alone.
-            "fuel": _fuel_said(row, day_legs if fields["brick"] is not None else None),
+            "fuel": fuel_said(row, day_legs),
         }
     )
 
 
-def _fuel_said(row: PlannedSessionRow, legs: Sequence[PlannedSessionRow] | None) -> FuelSaid:
-    """What the session takes, by the file that ships; `legs` are the listed legs of its
-    brick, itself included, or None for a session that is no leg (step F1)."""
+def legs_of_the_day(session: Session, row: PlannedSessionRow) -> tuple[PlannedSessionRow, ...]:
+    """The listed legs of the session's day in its plan week, itself included, which say the
+    kind of its brick; none, and no query, for a session that is no leg."""
+    if row.brick_leg is None:
+        return ()
+    return tuple(
+        session.scalars(
+            select(PlannedSessionRow).where(
+                PlannedSessionRow.plan_week_id == row.plan_week_id,
+                PlannedSessionRow.local_date == row.local_date,
+                PlannedSessionRow.brick_leg.is_not(None),
+                PlannedSessionRow.listed,
+            )
+        )
+    )
+
+
+def fuel_said(row: PlannedSessionRow, day_legs: Sequence[PlannedSessionRow]) -> FuelSaid:
+    """What the session takes, by the file that ships; `day_legs` as `legs_of_the_day` gives
+    them. A leg whose day makes no brick is read alone (step F1). The page of the session
+    says it, and since step F2 the check-in of the workout that carried it out."""
+    legs = None if brick_of(row, day_legs) is None else day_legs
 
     def leg(one: PlannedSessionRow) -> fuel.FuelLeg:
         # The table takes only the sports and categories the plan knows.

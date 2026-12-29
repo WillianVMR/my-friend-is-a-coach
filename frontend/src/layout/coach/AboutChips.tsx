@@ -1,14 +1,17 @@
 import { Link } from 'react-router'
 import type { ShownAbout } from '../../api/types'
 import { formatDay } from '../../format'
+import { useWords } from '../../words/useLanguage'
 import styles from './coach.module.css'
+import { chipWords } from './panelWords'
 
 /** What a chip says: whether the workout is planned or done, its title and its day. */
 function Words({ workout }: { workout: ShownAbout }) {
+  const words = useWords(chipWords)
   return (
     <>
       <span className={styles.chipKind}>
-        {workout.kind === 'planned_session' ? 'Planned' : 'Done'}
+        {workout.kind === 'planned_session' ? words.planned : words.done}
       </span>{' '}
       <span className={styles.chipTitle}>{workout.title}</span>{' '}
       <span className={styles.chipDay}>{formatDay(workout.day)}</span>
@@ -34,16 +37,17 @@ export function AttachedChips({
   attached: ShownAbout[]
   onDetach: (workout: ShownAbout) => void
 }) {
+  const words = useWords(chipWords)
   if (attached.length === 0) return null
   return (
-    <ul aria-label="Attached workouts" className={styles.chips}>
+    <ul aria-label={words.attached} className={styles.chips}>
       {attached.map((workout) => (
         <li key={`${workout.kind} ${workout.id}`} className={styles.chip}>
           <Words workout={workout} />
           <button
             type="button"
             className={styles.chipRemove}
-            aria-label={`Remove ${workout.title}`}
+            aria-label={words.remove(workout.title)}
             onClick={() => onDetach(workout)}
           >
             <span aria-hidden="true">×</span>
@@ -63,9 +67,10 @@ export function SentChips({
   /** The athlete follows a link to another screen. */
   onLeave: () => void
 }) {
+  const words = useWords(chipWords)
   if (about.length === 0) return null
   return (
-    <ul aria-label="Workouts it points at" className={styles.chips}>
+    <ul aria-label={words.pointedAt} className={styles.chips}>
       {about.map((workout) => (
         <li key={`${workout.kind} ${workout.id}`}>
           <Link to={pageOf(workout)} className={styles.chip} onClick={onLeave}>

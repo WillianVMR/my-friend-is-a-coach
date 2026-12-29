@@ -6,9 +6,8 @@ until it has words, unless it is named below as one with none.
 """
 
 from app.adaptation import inweek, weekly
-from app.api import adapt_week, adaptation, coach
+from app.api import adapt_week, adaptation
 from app.editing import commands, store
-from app.planner import written
 
 # The cases of a command that no route says: the builder's own sentence, or the coach's
 # draft's, is said in place of two of them, and no route takes the command of the third.
@@ -60,13 +59,4 @@ NEVER_LEAVE = (
     weekly.PROPOSAL_SENTENCES["no_proposal"],
     *weekly.LOAD_UNJUDGED.values(),
     *weekly.OUTCOME_SENTENCES.values(),
-)
-
-# These leave from the conversation alone, where a draft of the coach's is used: they get
-# their words with the conversation's own.
-OF_THE_COACHS_DRAFTS = (
-    store.WEEK_CHANGED,
-    store.TRAINED,
-    *written.SENTENCES.values(),
-    coach.NEWER_DRAFT,
 )

@@ -535,6 +535,11 @@
     "es": "Actividad no encontrada. Puede que ya no esté en Intervals.icu"
   },
   {
+    "en": "This activity comes from Intervals.icu. Delete it there",
+    "pt": "Esta atividade vem do Intervals.icu. Exclua-a lá",
+    "es": "Esta actividad viene de Intervals.icu. Elimínala allí"
+  },
+  {
     "en": "This recording is set aside. Answer on the one that counts.",
     "pt": "Este registro foi deixado de lado. Responda no que conta.",
     "es": "Este registro se dejó de lado. Responde en el que cuenta."
@@ -545,9 +550,19 @@
     "es": "El esfuerzo es un número entero de 1 a 10"
   },
   {
-    "en": "Answer the effort or how it felt",
-    "pt": "Informe o esforço ou como você se sentiu",
-    "es": "Indica el esfuerzo o cómo te sentiste"
+    "en": "The carbohydrate taken is a whole number of grams from 0 to 2000",
+    "pt": "Os carboidratos consumidos são um número inteiro de gramas de 0 a 2000",
+    "es": "Los carbohidratos tomados son un número entero de gramos de 0 a 2000"
+  },
+  {
+    "en": "How your gut felt is a whole number from 0 to 10",
+    "pt": "Como seu intestino ficou é um número inteiro de 0 a 10",
+    "es": "Cómo sentiste el intestino es un número entero de 0 a 10"
+  },
+  {
+    "en": "Answer the effort or how it felt, or log what you took",
+    "pt": "Informe o esforço ou como você se sentiu, ou registre o que consumiu",
+    "es": "Indica el esfuerzo o cómo te sentiste, o registra lo que tomaste"
   },
   {
     "en": "Kept with this workout. It changes nothing in your plan.",
@@ -558,6 +573,326 @@
     "en": "Rated 9 or 10 for effort, so this session does not count towards the next level.",
     "pt": "Esforço avaliado em 9 ou 10, por isso este treino não conta para o próximo nível.",
     "es": "Esfuerzo valorado en 9 o 10, por eso esta sesión no cuenta para el próximo nivel."
+  },
+  {
+    "en": "The coach stopped here. Ask it to go on.",
+    "pt": "O treinador parou aqui. Peça a ele para continuar.",
+    "es": "El entrenador se detuvo aquí. Pídele que continúe."
+  },
+  {
+    "en": "The reply reached its length limit. Ask the coach to go on.",
+    "pt": "A resposta atingiu o limite de tamanho. Peça ao treinador para continuar.",
+    "es": "La respuesta alcanzó su límite de longitud. Pide al entrenador que continúe."
+  },
+  {
+    "en": "You stopped the coach.",
+    "pt": "Você interrompeu o treinador.",
+    "es": "Detuviste al entrenador."
+  },
+  {
+    "en": "This answer was left unfinished when a new message was sent.",
+    "pt": "Esta resposta ficou incompleta quando uma nova mensagem foi enviada.",
+    "es": "Esta respuesta quedó incompleta cuando se envió un mensaje nuevo."
+  },
+  {
+    "en": "The coach is not connected: no model provider is set",
+    "pt": "O treinador não está conectado: nenhum provedor de modelo está definido",
+    "es": "El entrenador no está conectado: no hay ningún proveedor de modelo definido"
+  },
+  {
+    "en": "The model provider did not accept the API key",
+    "pt": "O provedor do modelo não aceitou a chave de API",
+    "es": "El proveedor del modelo no aceptó la clave de API"
+  },
+  {
+    "en": "The model provider's rate limit was reached",
+    "pt": "O limite de solicitações do provedor do modelo foi atingido",
+    "es": "Se alcanzó el límite de solicitudes del proveedor del modelo"
+  },
+  {
+    "en": "The model provider is overloaded",
+    "pt": "O provedor do modelo está sobrecarregado",
+    "es": "El proveedor del modelo está sobrecargado"
+  },
+  {
+    "en": "The model provider could not be reached",
+    "pt": "Não foi possível conectar ao provedor do modelo",
+    "es": "No se pudo conectar con el proveedor del modelo"
+  },
+  {
+    "en": "The model declined to answer this",
+    "pt": "O modelo se recusou a responder a isso",
+    "es": "El modelo se negó a responder a esto"
+  },
+  {
+    "en": "The coach's limit of turns for today is reached",
+    "pt": "O limite de mensagens ao treinador para hoje foi atingido",
+    "es": "Se alcanzó el límite de mensajes al entrenador para hoy"
+  },
+  {
+    "en": "There is no such conversation",
+    "pt": "Essa conversa não existe",
+    "es": "Esa conversación no existe"
+  },
+  {
+    "en": "The coach is still answering in this conversation",
+    "pt": "O treinador ainda está respondendo nesta conversa",
+    "es": "El entrenador todavía está respondiendo en esta conversación"
+  },
+  {
+    "en": "This conversation was started with another model. Start a new one.",
+    "pt": "Esta conversa foi iniciada com outro modelo. Inicie uma nova.",
+    "es": "Esta conversación se inició con otro modelo. Inicia una nueva."
+  },
+  {
+    "en": "The coach's answer was interrupted by an error on the server",
+    "pt": "A resposta do treinador foi interrompida por um erro no servidor",
+    "es": "La respuesta del entrenador se interrumpió por un error en el servidor"
+  },
+  {
+    "en": "There is no such draft",
+    "pt": "Esse rascunho não existe",
+    "es": "Ese borrador no existe"
+  },
+  {
+    "en": "A newer draft replaced this one",
+    "pt": "Um rascunho mais recente substituiu este",
+    "es": "Un borrador más reciente reemplazó a este"
+  },
+  {
+    "en": "A workout attached to this message is no longer there",
+    "pt": "Um treino anexado a esta mensagem não está mais disponível",
+    "es": "Un entrenamiento adjunto a este mensaje ya no está disponible"
+  },
+  {
+    "en": "Untitled",
+    "pt": "Sem título",
+    "es": "Sin título"
+  },
+  {
+    "en": "The week changed since this draft. Ask the coach for a new one",
+    "pt": "A semana mudou desde este rascunho. Peça um novo ao treinador",
+    "es": "La semana cambió desde este borrador. Pide uno nuevo al entrenador"
+  },
+  {
+    "en": "A session already trained is not changed by the coach",
+    "pt": "Um treino que já foi feito não é alterado pelo treinador",
+    "es": "El entrenador no modifica una sesión que ya se hizo"
+  },
+  {
+    "en": "A session is not in the shape the engine reads",
+    "pt": "Um treino não está no formato que o aplicativo lê",
+    "es": "Una sesión no tiene el formato que lee la aplicación"
+  },
+  {
+    "en": "A session needs a threshold that is not set",
+    "pt": "Um treino precisa de um limiar que não está definido",
+    "es": "Una sesión necesita un umbral que no está definido"
+  },
+  {
+    "en": "A target is outside what the engine accepts",
+    "pt": "Um alvo está fora do que o aplicativo aceita",
+    "es": "Un objetivo está fuera de lo que acepta la aplicación"
+  },
+  {
+    "en": "A session is outside the week",
+    "pt": "Um treino está fora da semana",
+    "es": "Una sesión está fuera de la semana"
+  },
+  {
+    "en": "A session is on a day that has passed",
+    "pt": "Um treino está em um dia que já passou",
+    "es": "Una sesión está en un día que ya pasó"
+  },
+  {
+    "en": "Two sessions overlap in time",
+    "pt": "Dois treinos se sobrepõem no horário",
+    "es": "Dos sesiones se superponen en el horario"
+  },
+  {
+    "en": "A session to remove is not in the week",
+    "pt": "Um treino a remover não está na semana",
+    "es": "Una sesión que se iba a quitar no está en la semana"
+  },
+  {
+    "en": "A session to remove is locked",
+    "pt": "Um treino a remover está travado",
+    "es": "Una sesión que se iba a quitar está bloqueada"
+  },
+  {
+    "en": "A session to remove was already trained",
+    "pt": "Um treino a remover já foi feito",
+    "es": "Una sesión que se iba a quitar ya se hizo"
+  },
+  {
+    "en": "The draft changes nothing",
+    "pt": "O rascunho não altera nada",
+    "es": "El borrador no modifica nada"
+  },
+  {
+    "en": "Reading an activity",
+    "pt": "Lendo uma atividade",
+    "es": "Leyendo una actividad"
+  },
+  {
+    "en": "Reading the weekly report",
+    "pt": "Lendo o relatório semanal",
+    "es": "Leyendo el informe semanal"
+  },
+  {
+    "en": "Reading where you stand",
+    "pt": "Lendo sua situação atual",
+    "es": "Leyendo tu situación actual"
+  },
+  {
+    "en": "Reading what the week's brief may set",
+    "pt": "Lendo o que as orientações da semana podem definir",
+    "es": "Leyendo lo que pueden definir las indicaciones de la semana"
+  },
+  {
+    "en": "Reading your training load",
+    "pt": "Lendo sua carga de treino",
+    "es": "Leyendo tu carga de entrenamiento"
+  },
+  {
+    "en": "Reading the methodology",
+    "pt": "Lendo a metodologia",
+    "es": "Leyendo la metodología"
+  },
+  {
+    "en": "Reading your plan",
+    "pt": "Lendo seu plano",
+    "es": "Leyendo tu plan"
+  },
+  {
+    "en": "Reading a planned session",
+    "pt": "Lendo um treino planejado",
+    "es": "Leyendo una sesión planificada"
+  },
+  {
+    "en": "Drafting the week's brief",
+    "pt": "Fazendo um rascunho das orientações da semana",
+    "es": "Haciendo un borrador de las indicaciones de la semana"
+  },
+  {
+    "en": "Proposed a change",
+    "pt": "Propôs uma alteração",
+    "es": "Propuso un cambio"
+  },
+  {
+    "en": "Writing the week's sessions",
+    "pt": "Escrevendo os treinos da semana",
+    "es": "Escribiendo las sesiones de la semana"
+  },
+  {
+    "en": "Reading the race day",
+    "pt": "Lendo o dia da prova",
+    "es": "Leyendo el día de la prueba"
+  },
+  {
+    "en": "Reading your week",
+    "pt": "Lendo sua semana",
+    "es": "Leyendo tu semana"
+  },
+  {
+    "en": "Your messages to the coach, its earlier replies in the same conversation, and the day the conversation started.",
+    "pt": "Suas mensagens ao treinador, as respostas anteriores dele na mesma conversa e o dia em que a conversa começou.",
+    "es": "Tus mensajes al entrenador, sus respuestas anteriores en la misma conversación y el día en que empezó la conversación."
+  },
+  {
+    "en": "The coach's instructions, with the coach notes of the methodology you chose, which are public text of the application and hold nothing about you.",
+    "pt": "As instruções do treinador, com as notas que a metodologia escolhida por você traz para ele, que são texto público do aplicativo e não contêm nada sobre você.",
+    "es": "Las instrucciones del entrenador, con las notas que la metodología que elegiste trae para él, que son texto público de la aplicación y no contienen nada sobre ti."
+  },
+  {
+    "en": "When the coach reads where you stand: today's date, the sports you practice, your thresholds in force with their first day and source, your fitness, fatigue, form and ramp, the methodology you chose, every event in force with its name, day, discipline, priority, a B event's lighter days, a triathlon's format and legs, distance and duration, and which A event the plan aims at, and every marker goal in force with its threshold and sport, its test week, focus block and target, whether you reached it, whether you practice its sport and whether the plan reads it.",
+    "pt": "Quando o treinador lê sua situação atual: a data de hoje, os esportes que você pratica, seus limiares em vigor com o dia em que cada um entrou em vigor e a origem dele, seu condicionamento, sua fadiga, sua forma e sua rampa, a metodologia que você escolheu, cada prova em vigor com o nome, o dia, a modalidade, a prioridade, os dias mais leves de uma prova B, o formato e os trechos de um triathlon, a distância e a duração, e para qual prova A o plano é feito, e cada objetivo de limiar em vigor com o limiar e o esporte dele, a semana de teste, o bloco de foco e o alvo, se você alcançou o alvo, se você pratica o esporte dele e se o plano o leva em conta.",
+    "es": "Cuando el entrenador lee tu situación actual: la fecha de hoy, los deportes que practicas, tus umbrales vigentes con el día en que cada uno entró en vigor y su origen, tu condición física, tu fatiga, tu forma y tu rampa, la metodología que elegiste, cada prueba vigente con su nombre, su día, su disciplina, su prioridad, los días más suaves de una prueba B, el formato y los segmentos de un triatlón, la distancia y la duración, y para qué prueba A se hace el plan, y cada objetivo de umbral vigente con su umbral y su deporte, su semana de test, su bloque de enfoque y su valor objetivo, si alcanzaste ese valor, si practicas su deporte y si el plan lo tiene en cuenta."
+  },
+  {
+    "en": "When it reads a week: the planned sessions with their titles, times, lengths and loads, the activities done with their names, lengths, distances and loads, the week's sums, whether a generated week was changed by hand and the rules it breaks, each planned session's place in a double threshold day, who made it as it stands and whether the coach wrote it, each planned session's class and the activity that carried it out, each activity's session or that nothing planned it, and in the week that holds today your readiness: its verdict, the day judged, its sentence and which of sleep, HRV and resting heart rate are flagged, never their values.",
+    "pt": "Quando ele lê uma semana: os treinos planejados com os títulos, os horários, as durações e as cargas, as atividades feitas com os nomes, as durações, as distâncias e as cargas, os totais da semana, se uma semana gerada foi alterada à mão e as regras que ela quebra, o lugar de cada treino planejado em um dia de limiar duplo, quem o deixou como está agora e se foi o treinador que o escreveu, a classe de cada treino planejado e a atividade com que ele foi feito, o treino planejado de cada atividade ou se ela está fora do plano, e, na semana que contém o dia de hoje, sua prontidão: o veredito, o dia avaliado, a frase que a acompanha e o que está sinalizado entre sono, HRV e frequência cardíaca em repouso, nunca os valores.",
+    "es": "Cuando lee una semana: las sesiones planificadas con sus títulos, horarios, duraciones y cargas, las actividades hechas con sus nombres, duraciones, distancias y cargas, los totales de la semana, si una semana generada se modificó a mano y las reglas que incumple, el lugar de cada sesión planificada en un día de doble umbral, quién la dejó como está ahora y si la escribió el entrenador, la clase de cada sesión planificada y la actividad con la que se hizo, la sesión planificada de cada actividad o si está fuera del plan, y, en la semana que contiene el día de hoy, tu disposición: su veredicto, el día evaluado, su frase y qué está señalado entre sueño, HRV y frecuencia cardíaca en reposo, nunca sus valores."
+  },
+  {
+    "en": "When it reads a planned session: its title, day, steps and targets, the heart rate ceiling of a step that has one, its template and level, its place in a double threshold day, why it was planned, whether the coach wrote it and the purpose it gave, the thresholds it was made with, the run's LTHR among them when the plan read it, and what was done against it: the activity that carried it out with its name, length and load, its time and load against the session's and its class, and for a key session how much of its work was in, below and above its target range and whether your heart rate went over its ceiling, or that it was missed.",
+    "pt": "Quando ele lê um treino planejado: o título, o dia, as etapas e os alvos, o teto de frequência cardíaca de uma etapa que tem um, o modelo de treino e o nível, o lugar dele em um dia de limiar duplo, por que ele foi planejado, se foi o treinador que o escreveu e a finalidade que o treinador deu a ele, os limiares usados para montá-lo, entre eles o LTHR da corrida quando o plano o levou em conta, e o que foi feito em relação a ele: a atividade com que ele foi feito, com o nome, a duração e a carga, o tempo e a carga dela em comparação com os do treino e a classe do treino, e, em um treino-chave, quanto do esforço ficou dentro, abaixo e acima da faixa do alvo e se sua frequência cardíaca passou do teto, ou que o treino não foi feito.",
+    "es": "Cuando lee una sesión planificada: su título, su día, sus pasos y sus objetivos, el techo de frecuencia cardíaca de un paso que tiene uno, su plantilla y su nivel, su lugar en un día de doble umbral, por qué se planificó, si la escribió el entrenador y la finalidad que el entrenador le dio, los umbrales con los que se creó, entre ellos el LTHR de la carrera a pie cuando el plan lo tuvo en cuenta, y lo que se hizo respecto a ella: la actividad con la que se hizo, con su nombre, su duración y su carga, el tiempo y la carga de esa actividad en comparación con los de la sesión y la clase de la sesión, y, en una sesión clave, cuánto de su trabajo quedó dentro, por debajo y por encima del rango de su objetivo y si tu frecuencia cardíaca superó su techo, o que la sesión no se hizo."
+  },
+  {
+    "en": "When it reads your plan: its phases, each week's kind and target load, your event's name and day, the other events it read and those of its generated week with their days, priorities and lighter days, what the plan was made from, your own split if it was made with one, whether your event changed since, the brief its generated week was made with, who filled it and the reason given, the double threshold days you wished of that week that it does not hold, the sport of a marker goal's focus on a phase and on that week, whether it is the goal's test week with the test planned or left out, and whether the week Generate makes now is planned and changed by hand.",
+    "pt": "Quando ele lê seu plano: as fases, o tipo e a carga-alvo de cada semana, o nome e o dia da sua prova, as outras provas que o plano levou em conta e as da semana gerada do plano, com os dias, as prioridades e os dias mais leves delas, os dados a partir dos quais o plano foi feito, sua própria divisão por esporte se ele foi feito com uma, se sua prova mudou desde então, as orientações com que a semana gerada foi feita, quem as preencheu e o motivo informado, os dias de limiar duplo que você desejou e que essa semana não tem, o esporte do foco de um objetivo de limiar em uma fase e nessa semana, se ela é a semana de teste do objetivo, com o teste planejado ou deixado de fora, e se a semana que “Gerar” cria agora já está planejada e se foi alterada à mão.",
+    "es": "Cuando lee tu plan: sus fases, el tipo y la carga objetivo de cada semana, el nombre y el día de tu prueba, las otras pruebas que el plan tuvo en cuenta y las de su semana generada, con sus días, sus prioridades y sus días más suaves, los datos a partir de los que se hizo el plan, tu propio reparto por deporte si se hizo con uno, si tu prueba cambió desde entonces, las indicaciones con las que se hizo su semana generada, quién las completó y el motivo indicado, los días de doble umbral que deseaste y que esa semana no tiene, el deporte del enfoque de un objetivo de umbral en una fase y en esa semana, si es la semana de test del objetivo, con el test planificado o dejado fuera, y si la semana que «Generar» crea ahora ya está planificada y si se modificó a mano."
+  },
+  {
+    "en": "When it reads an activity: its name, device, lengths, distance, average heart rate and power, its loads and the thresholds behind them, its copies, and the planned session it carried out with its title, length, load and class, or that nothing planned it.",
+    "pt": "Quando ele lê uma atividade: o nome, o dispositivo, as durações, a distância, a frequência cardíaca e a potência médias, as cargas e os limiares em que elas se baseiam, as cópias dela, e o treino planejado que foi feito com ela, com o título, a duração, a carga e a classe, ou que ela está fora do plano.",
+    "es": "Cuando lee una actividad: su nombre, su dispositivo, sus duraciones, su distancia, su frecuencia cardíaca y su potencia medias, sus cargas y los umbrales en los que se basan, sus copias, y la sesión planificada que se hizo con ella, con su título, su duración, su carga y su clase, o que está fuera del plan."
+  },
+  {
+    "en": "When it reads a weekly adaptation report: the week judged, its load against its target, each planned session with its title, length, load and class and the activity that carried it out, the activities nothing planned, the changes for the next week each with its rule's sentence, the FTP, threshold pace and CSS proposals that stand, and the level of each key template, with whether each session of its run counted and why, a session you rated 9 or 10 for effort among them, and never the effort, how it felt or the reasons themselves.",
+    "pt": "Quando ele lê um relatório semanal de adaptação: a semana avaliada, a carga dela em comparação com a carga-alvo, cada treino planejado com o título, a duração, a carga, a classe e a atividade com que ele foi feito, as atividades fora do plano, as alterações para a próxima semana, cada uma com a frase da regra dela, as propostas de FTP, de ritmo de limiar e de CSS que houver, e o nível de cada modelo de treino-chave, indicando se cada treino da sequência dele contou e por quê, inclusive quando é porque você avaliou o esforço dele em 9 ou 10, e nunca o número exato do esforço, como você se sentiu nem os motivos que você deu.",
+    "es": "Cuando lee un informe semanal de adaptación: la semana evaluada, su carga en comparación con su carga objetivo, cada sesión planificada con su título, su duración, su carga, su clase y la actividad con la que se hizo, las actividades fuera del plan, los cambios para la próxima semana, cada uno con la frase de su regla, las propuestas de FTP, de ritmo umbral y de CSS que haya, y el nivel de cada plantilla de sesión clave, indicando si cada sesión de su secuencia contó y por qué, también cuando es porque valoraste su esfuerzo en 9 o 10, y nunca el número exacto del esfuerzo, cómo te sentiste ni los motivos que diste."
+  },
+  {
+    "en": "When it reads your training load: the daily load, fitness, fatigue, form and ramp of a period of at most 180 days.",
+    "pt": "Quando ele lê sua carga de treino: a carga diária, o condicionamento, a fadiga, a forma e a rampa de um período de no máximo 180 dias.",
+    "es": "Cuando lee tu carga de entrenamiento: la carga diaria, la condición física, la fatiga, la forma y la rampa de un período de 180 días como máximo."
+  },
+  {
+    "en": "When it reads the methodology: the chosen methodology's file, with what it is meant for, its phases, distribution, templates with the distance each is for and whether it is its sport's long session, double threshold days, rules and sources.",
+    "pt": "Quando ele lê a metodologia: o arquivo da metodologia escolhida, que diz para que ela é pensada e traz as fases, a distribuição, os modelos de treino com a distância para a qual cada um serve e se ele é o treino longo do esporte dele, os dias de limiar duplo, as regras e as fontes.",
+    "es": "Cuando lee la metodología: el archivo de la metodología elegida, que dice para qué está pensada y trae sus fases, su distribución, sus plantillas con la distancia para la que sirve cada una y si es la sesión larga de su deporte, los días de doble umbral, las reglas y las fuentes."
+  },
+  {
+    "en": "When it reads what a week's brief may set: the week Generate makes now with its phase, kind, planned days and sports, the load the methodology fills, the most it would ask and what becomes of a load above it, the shares the week aims at with no brief and whether they are your own split or the default, each planned day's hours you can train and the sports each allows, and the splits, bricks, sports by day, key sessions and long sessions a brief may choose from, with what the week holds in each with no brief.",
+    "pt": "Quando ele lê o que as orientações de uma semana podem definir: a semana que “Gerar” cria agora com a fase, o tipo, os dias planejados e os esportes dela, a carga que a metodologia dá à semana, o máximo que a metodologia pediria e o que acontece com uma carga acima disso, os percentuais por esporte que são o alvo da semana sem orientações e se eles são sua própria divisão por esporte ou os percentuais padrão, os horários em que você pode treinar em cada dia planejado e os esportes que cada um permite, e as divisões por esporte, os bricks, os esportes por dia, os treinos-chave e os treinos longos entre os quais as orientações podem escolher, e o que a semana teria em cada um deles sem orientações.",
+    "es": "Cuando lee lo que pueden definir las indicaciones de una semana: la semana que «Generar» crea ahora con su fase, su tipo, sus días planificados y sus deportes, la carga que la metodología da a la semana, el máximo que la metodología pediría y qué pasa con una carga por encima de ese máximo, los porcentajes por deporte que son el objetivo de la semana sin indicaciones y si son tu propio reparto por deporte o los porcentajes predeterminados, los horarios en los que puedes entrenar cada día planificado y los deportes que permite cada uno, y los repartos por deporte, los bricks, los deportes por día, las sesiones clave y las sesiones largas entre los que las indicaciones pueden elegir, y lo que la semana tendría en cada uno de ellos sin indicaciones."
+  },
+  {
+    "en": "When it reads an event's race day: the event's name, day, priority, discipline and format, each leg's range in beats per minute, power or pace worked out from your thresholds in force today, a run's heart rate ceiling, a swim's and a run's times, the thresholds not set, and the warm-ups.",
+    "pt": "Quando ele lê o dia da prova de uma das suas provas: o nome, o dia, a prioridade, a modalidade e o formato da prova, a faixa de cada trecho em batimentos por minuto, potência ou ritmo, calculada a partir dos seus limiares em vigor hoje, o teto de frequência cardíaca da corrida, os tempos da natação e da corrida, os limiares que não estão definidos e os aquecimentos.",
+    "es": "Cuando lee los datos del día de una de tus pruebas: el nombre, el día, la prioridad, la disciplina y el formato de la prueba, el rango de cada segmento en latidos por minuto, potencia o ritmo, calculado a partir de tus umbrales vigentes hoy, el techo de frecuencia cardíaca de la carrera a pie, los tiempos de la natación y de la carrera a pie, los umbrales que no están definidos y los calentamientos."
+  },
+  {
+    "en": "When it drafts a week's brief: the parts it chose with its reason, and the week the engine builds from them, with each session's day, time, title, length and load, each session's place in a double threshold day and the double threshold days you wished that it does not hold, the rules the week breaks, and whether generating it would replace a week planned or changed by hand. Nothing is stored until you generate the week.",
+    "pt": "Quando ele faz um rascunho das orientações de uma semana: as partes que ele escolheu com o motivo dele, e a semana que o aplicativo monta a partir delas, com o dia, o horário, o título, a duração e a carga de cada treino, o lugar de cada treino em um dia de limiar duplo e os dias de limiar duplo que você desejou e que a semana não tem, as regras que a semana quebra e se gerar a semana substituiria uma semana já planejada ou que foi alterada à mão. Nada é salvo até você gerar a semana.",
+    "es": "Cuando hace un borrador de las indicaciones de una semana: las partes que eligió con su motivo, y la semana que la aplicación crea a partir de ellas, con el día, el horario, el título, la duración y la carga de cada sesión, el lugar de cada sesión en un día de doble umbral y los días de doble umbral que deseaste y que la semana no tiene, las reglas que la semana incumple y si generarla reemplazaría una semana ya planificada o que se modificó a mano. No se guarda nada hasta que generes la semana."
+  },
+  {
+    "en": "When it writes sessions of a week: the sessions it wrote with their titles, purposes and steps, and its reason, and the week as they would leave it, with each session's day, time, title, length, load, steps and targets in watts, beats per minute or pace worked out from your thresholds, the sessions it removes, the week's sums and the rules it breaks. Nothing is stored until you use the draft.",
+    "pt": "Quando ele escreve treinos de uma semana: os treinos que ele escreveu com os títulos, as finalidades e as etapas, e o motivo dele, e a semana como eles a deixariam, com o dia, o horário, o título, a duração, a carga, as etapas e os alvos de cada treino em watts, batimentos por minuto ou ritmo, calculados a partir dos seus limiares, os treinos que ele remove, os totais da semana e as regras que a semana quebra. Nada é salvo até você usar o rascunho.",
+    "es": "Cuando escribe sesiones de una semana: las sesiones que escribió con sus títulos, sus finalidades y sus pasos, y su motivo, y la semana tal como la dejarían, con el día, el horario, el título, la duración, la carga, los pasos y los objetivos de cada sesión en vatios, latidos por minuto o ritmo, calculados a partir de tus umbrales, las sesiones que quita, los totales de la semana y las reglas que la semana incumple. No se guarda nada hasta que uses el borrador."
+  },
+  {
+    "en": "When it drafts a change of a week through the editor: the commands it chose with its reason, and the week before and after them, with each session's day, time, title, length and load, the week's sums, fitness, fatigue and form, and the rules it breaks. Nothing is stored until you apply the change.",
+    "pt": "Quando ele faz, pelo editor, um rascunho de uma alteração em uma semana: os comandos que ele escolheu com o motivo dele, e a semana antes e depois deles, com o dia, o horário, o título, a duração e a carga de cada treino, os totais, o condicionamento, a fadiga e a forma da semana e as regras que ela quebra. Nada é salvo até você aplicar a alteração.",
+    "es": "Cuando hace, con el editor, un borrador de un cambio en una semana: los comandos que eligió con su motivo, y la semana antes y después de ellos, con el día, el horario, el título, la duración y la carga de cada sesión, los totales, la condición física, la fatiga y la forma de la semana y las reglas que la semana incumple. No se guarda nada hasta que apliques el cambio."
+  },
+  {
+    "en": "Never sent: activity streams, GPS positions, your name, Intervals.icu's ids, your password or your Intervals.icu API key.",
+    "pt": "Nunca são enviados: os dados detalhados das atividades, as posições de GPS, seu nome, os identificadores do Intervals.icu, sua senha nem sua chave de API do Intervals.icu.",
+    "es": "Nunca se envían: los datos detallados de las actividades, las posiciones de GPS, tu nombre, los identificadores de Intervals.icu, tu contraseña ni tu clave de API de Intervals.icu."
+  },
+  {
+    "en": "Never sent: the values of your sleep, HRV and resting heart rate; only the readiness verdict worked out from them, and which of them are flagged, is sent.",
+    "pt": "Nunca são enviados: seus valores de sono, HRV e frequência cardíaca em repouso; só são enviados o veredito da prontidão, calculado a partir deles, e quais deles estão sinalizados.",
+    "es": "Nunca se envían: tus valores de sueño, HRV y frecuencia cardíaca en reposo; solo se envían el veredicto de la disposición, calculado a partir de ellos, y cuáles de ellos están señalados."
+  },
+  {
+    "en": "Not read at all yet: your heart-rate weighting.",
+    "pt": "Ainda não é lida de forma alguma: sua ponderação da frequência cardíaca.",
+    "es": "Aún no se lee en absoluto: tu ponderación de la frecuencia cardíaca."
+  },
+  {
+    "en": "This recording is set aside. Mark the one that counts.",
+    "pt": "Este registro foi deixado de lado. Marque o que conta.",
+    "es": "Este registro se dejó de lado. Marca el que cuenta."
+  },
+  {
+    "en": "A temperature is a whole number from -40 to 60",
+    "pt": "Uma temperatura é um número inteiro de -40 a 60",
+    "es": "Una temperatura es un número entero de -40 a 60"
   },
   {
     "en": "There is no such session in this week",

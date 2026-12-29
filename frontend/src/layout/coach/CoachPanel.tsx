@@ -5,15 +5,21 @@ import {
   useCoachStatus,
   useConversation,
   useConversations,
+  type TurnEnding,
 } from '../../api/coach'
-import { explain } from '../../api/explain'
+import { explain, explainTurnEnding } from '../../api/explain'
 import type { CoachSaid, ShownAbout, ShownMessage } from '../../api/types'
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
+import { changeWords } from '../../pages/planning/changeWords'
+import { sectionName } from '../../pages/settings/sections'
+import { useWords } from '../../words/useLanguage'
+import { frameWords } from '../frameWords'
 import styles from './coach.module.css'
 import { Earlier } from './Earlier'
 import { MessageBox } from './MessageBox'
 import { Messages } from './Messages'
+import { panelWords, turnStatusWords } from './panelWords'
 import { useTurn } from './useTurn'
 
 /** What a screen asked of the coach: a sentence for the message box, or a workout to attach. */
@@ -32,6 +38,14 @@ function joined(first: ShownAbout[], then: ShownAbout[]): ShownAbout[] {
   }
   return all.slice(0, MOST_ATTACHED)
 }
+
+/** Why a message was not taken: refused before any stream, or ended with nothing of it stored. */
+type Refusal = { error: unknown } | { ending: TurnEnding }
+
+const inWords = (refusal: Refusal): string | null =>
+  'ending' in refusal
+    ? explainTurnEnding(refusal.ending)
+    : explain(refusal.error)
 
 /**
  * The coach (spec 4.2, 15): a region of the page, opened from the header on
@@ -60,6 +74,10 @@ export function CoachPanel({
   /** Close it; the focus goes back to the button that opens it, unless the athlete goes elsewhere. */
   onClose: (returnFocus: boolean) => void
 }) {
+  const words = useWords(panelWords)
+  const frame = useWords(frameWords)
+  const statusWords = useWords(turnStatusWords)
+  const { close } = useWords(changeWords)
   const status = useCoachStatus()
   const connected = status.data?.connected === true
   const list = useConversations(connected)
@@ -82,7 +100,8 @@ export function CoachPanel({
   const setDraft = (change: (now: string) => string) =>
     setHeld((now) => ({ ...now, draft: change(now.draft) }))
   const [tooMany, setTooMany] = useState(false)
-  const [refusal, setRefusal] = useState<string | null>(null)
+  // Why the last message was not taken; put into words when it is drawn.
+  const [refusal, setRefusal] = useState<Refusal | null>(null)
   // The last message sent from the box, and the workouts it pointed at: what
   // is put back in the box when nothing of it was stored.
   const fromBox = useRef<{ clientId: string; about: ShownAbout[] } | null>(null)
@@ -105,13 +124,13 @@ export function CoachPanel({
   const turn = useTurn({
     onStarted: (started) => setChosen({ id: started }),
     onRefused: (said, error) => {
-      setRefusal(explain(error))
+      setRefusal({ error })
       giveBack(said)
     },
-    onNotStored: (said, sentence) => {
+    onNotStored: (said, ending) => {
       // Said where a refusal is, beside the text put back: nothing of the
       // turn is among the messages.
-      if (sentence !== null) setRefusal(sentence)
+      if (ending !== null) setRefusal({ ending })
       giveBack(said)
     },
   })
@@ -257,10 +276,10 @@ export function CoachPanel({
   } else if (!connected) {
     body = (
       <div className={styles.intro}>
-        <p>The coach is not connected.</p>
+        <p>{words.notConnected}</p>
         <p>
           <Link to="/settings#coach" onClick={() => onClose(false)}>
-            See the Coach section in Settings
+            {words.seeSection(sectionName('coach'), frame.settings)}
           </Link>
         </p>
       </div>
@@ -270,11 +289,7 @@ export function CoachPanel({
   } else if (shownId === null && live === null) {
     body = (
       <>
-        <p className={styles.intro}>
-          Ask the coach about your training, your plan or the method. It reads
-          and explains, and it can draft a week&apos;s brief for you to
-          generate. It changes nothing itself.
-        </p>
+        <p className={styles.intro}>{words.intro}</p>
         {list.isError ? (
           <Problem
             error={list.error}
@@ -327,13 +342,13 @@ export function CoachPanel({
         id={id}
         hidden={!open}
         // Named apart from the Coach section of Settings; its heading stays "Coach".
-        aria-label="Coach panel"
+        aria-label={words.panel}
         className={styles.panel}
         onKeyDown={onKeyDown}
       >
         <div className={styles.top}>
           <h2 ref={heading} tabIndex={-1}>
-            Coach
+            {frame.coach}
           </h2>
           {connected && shownId !== null && (
             <button
@@ -342,7 +357,7 @@ export function CoachPanel({
               disabled={running}
               onClick={() => show(null)}
             >
-              New conversation
+              {words.newConversation}
             </button>
           )}
           <button
@@ -350,7 +365,7 @@ export function CoachPanel({
             className={styles.quiet}
             onClick={() => onClose(true)}
           >
-            Close
+            {close}
           </button>
         </div>
         <div ref={scroller} className={styles.scroller} onScroll={onScroll}>
@@ -359,7 +374,7 @@ export function CoachPanel({
         {connected && (
           <>
             <p role="status" className={styles.status}>
-              {turn.live?.status ?? ''}
+              {turn.live?.status ? statusWords[turn.live.status] : ''}
             </p>
             <MessageBox
               draft={draft}
@@ -369,7 +384,7 @@ export function CoachPanel({
               onDetach={detach}
               running={running}
               stopping={turn.live?.stopping ?? false}
-              refusal={refusal}
+              refusal={refusal === null ? null : inWords(refusal)}
               onSend={send}
               onStop={turn.stop}
               boxRef={box}

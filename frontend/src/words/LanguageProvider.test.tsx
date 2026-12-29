@@ -450,12 +450,11 @@ describe('while only English is offered', () => {
 })
 
 describe('what is offered', () => {
-  it('is all three in the mock alone', async () => {
+  it('is all three, in production and in the mock', async () => {
     const { offeredLanguages, offerInATest } = await import('./offered')
     offerInATest(null)
-    expect(offeredLanguages()).toEqual(['en'])
     vi.stubEnv('MODE', 'production')
-    expect(offeredLanguages()).toEqual(['en'])
+    expect(offeredLanguages()).toEqual(['en', 'pt', 'es'])
     vi.stubEnv('MODE', 'mock')
     expect(offeredLanguages()).toEqual(['en', 'pt', 'es'])
   })

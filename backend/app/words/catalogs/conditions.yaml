@@ -1,0 +1,10 @@
+# The conditions of a workout, on its own page: why what was said of them is refused.
+
+# app/athlete/conditions.py. The first has its full stop, which the route drops for the refusal;
+# the second has none.
+- en: "This recording is set aside. Mark the one that counts."
+  pt: "Este registro foi deixado de lado. Marque o que conta."
+  es: "Este registro se dejó de lado. Marca el que cuenta."
+- en: "A temperature is a whole number from -40 to 60"
+  pt: "Uma temperatura é um número inteiro de -40 a 60"
+  es: "Una temperatura es un número entero de -40 a 60"

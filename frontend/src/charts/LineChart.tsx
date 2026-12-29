@@ -14,6 +14,7 @@ import {
   formatDistanceTick,
   formatDuration,
 } from '../format'
+import { formatDefaultTick } from '../format'
 import { inEachLanguage } from '../words/intl'
 import type { ChosenBy } from './useShown'
 import { useWidth } from './useWidth'
@@ -109,7 +110,7 @@ interface LineChartProps {
   fromZero?: boolean
   /** Lower values higher up, as for a pace, where less is faster. */
   upsideDown?: boolean
-  /** A tick of the values' axis as text; without it, the number as it is. */
+  /** A tick of the values' axis as text; without it, the number in the language spoken. */
   formatTick?: (value: number) => string
   /**
    * Steps the values' axis may count in, smallest first and in the values'
@@ -465,7 +466,10 @@ export function LineChart({
     }
     const yTicks =
       step === null ? y.ticks(VALUE_TICKS) : multiplesOf(step, y.domain())
-    const tickNames = yTicks.map(formatTick ?? y.tickFormat(VALUE_TICKS))
+    const inEnglish = y.tickFormat(VALUE_TICKS)
+    const tickNames = yTicks.map(
+      formatTick ?? ((value) => formatDefaultTick(value, inEnglish(value))),
+    )
     // Ticks the caller writes, such as a pace and its unit, get the room they need.
     const left =
       givenLeft ??

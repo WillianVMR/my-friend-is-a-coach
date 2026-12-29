@@ -249,6 +249,7 @@ describe('the words of the server', () => {
     }
   })
 
+  // Its work grows with the square of the catalog, past the usual five seconds.
   it('has one reading for any entry beside one that holds the separator', () => {
     const entries = words.filter((one) => !one.en.includes('{'))
     const holding = entries.filter((one) => one.en.includes('; '))
@@ -285,7 +286,7 @@ describe('the words of the server', () => {
         ),
       )
     }
-  })
+  }, 30_000)
 
   /** What the mock answers to a page in the scene of a week refused, asked as the browser asks. */
   function answered<T>(path: string, language: string): T {

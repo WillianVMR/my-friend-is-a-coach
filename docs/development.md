@@ -42,9 +42,34 @@ Before a push, run:
   database and lacks the `db` mark passes wherever one is running and fails in CI;
 - the frontend's whole suite when the frontend changed: it takes under two minutes.
 
-A change of documents alone needs no test run. After `main` is merged into a branch, run
-again only what the merged changes can affect. A pull request is ready to merge when its
-CI is green, not before: CI is the only run of the whole suite.
+A change of documents alone needs no test run. After `development` is merged into a
+branch, run again only what the merged changes can affect. A pull request is ready to
+merge when its CI is green, not before: CI is the only run of the whole suite.
+
+### Where a pull request goes
+
+A pull request is opened against `development`, never against `main`, and `main` gets one
+merge for each delivery (the athlete's decision of 2026-12-29). Production deploys a commit
+of `main` once its checks have passed, a run of them takes about 35 minutes, and a newer
+push to a branch cancels that branch's run in progress: with every pull request merged
+into `main`, merges less than a run apart left production about two and a half hours behind it.
+
+- A branch is cut from `origin/development`, and takes `origin/development` in whenever it
+  moves, until it is merged. GitHub offers `main` as the base of a new pull request: look
+  at the base before opening one.
+- A pull request is opened only when its head is the one to merge, since it may be merged
+  within minutes.
+- Only one pull request with a database migration is open at a time, and its migration
+  revises the newest one on `development` at that moment.
+- Merged into `development` is not live. Until the delivery a change is looked at in the
+  mock, and nobody is sent to a screen of the live application for it.
+- A delivery is one pull request from `development` to `main`, opened on the athlete's
+  word and merged by the athlete, with a merge commit. It waits for a green run on
+  `development`, which comes once merges into it pause, and for every line of work to have
+  nothing on `development` it says is not fit to go out. Its migrations run in order at the
+  one start.
+- Nothing else is merged into `main`. If something is, `development` takes `main` in at
+  once.
 
 ### Documents that several branches change
 
@@ -98,6 +123,8 @@ screenshots and for anything shown to someone else.
 On any page, `?server=slow` makes every read take 8 seconds, `?server=failing` fails every
 read but who is logged in, and `?server=away` fails them all; a link to another screen ends
 it. On the login page every password is accepted but `wrong`.
+
+`?language=pt`, `?language=es` or `?language=en` in the address starts the mock in that language.
 
 What the rides show on **Settings** has a scene for each state, chosen in the
 address: <http://localhost:5174/settings?rides=below>. Without one, a new FTP is

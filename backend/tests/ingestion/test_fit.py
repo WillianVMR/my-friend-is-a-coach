@@ -757,6 +757,54 @@ def test_an_average_the_watch_did_not_give_is_the_samples_mean() -> None:
     assert (worked_out.average_heart_rate, worked_out.average_watts) == (126, 100)
 
 
+@pytest.mark.parametrize("given", [19, 0, -7])
+def test_the_temperature_is_the_watchs_own_average(given: int) -> None:
+    recording = read_one(record(0, heart_rate=120), session("running", avg_temperature=given))
+
+    assert recording.average_temp_c == given
+
+
+def test_a_watch_that_gives_no_temperature_gives_none() -> None:
+    assert read_one(session("running")).average_temp_c is None
+    assert read_one(session("running", avg_temperature=None)).average_temp_c is None
+
+
+def test_the_altitude_is_the_mean_of_the_samples_that_have_one() -> None:
+    """Each counts the same, a long step before it or not, and it is not rounded."""
+    samples = [
+        record(0, enhanced_altitude=100.0),
+        record(1, enhanced_altitude=None, altitude=None),
+        record(2, enhanced_altitude=101.0),
+        record(60, enhanced_altitude=104.4),
+    ]
+
+    assert read_one(*samples, session("running")).average_altitude_m == pytest.approx(305.4 / 3)
+
+
+def test_a_recording_with_no_altitude_has_no_mean_of_it() -> None:
+    assert read_one(record(0, heart_rate=120), session("running")).average_altitude_m is None
+    assert read_one(session("running")).average_altitude_m is None
+
+
+def test_each_sport_of_a_file_has_its_own_altitude_and_temperature() -> None:
+    first, second = read_fit(
+        fit_file(
+            [
+                file_id(),
+                record(0, enhanced_altitude=100.0),
+                record(10, enhanced_altitude=200.0),
+                session("cycling", avg_temperature=24),
+                session("running", start_time=after(10)),
+                activity(after(20)),
+            ]
+        ),
+        "America/Sao_Paulo",
+    )
+
+    assert (first.average_temp_c, first.average_altitude_m) == (24, 100.0)
+    assert (second.average_temp_c, second.average_altitude_m) == (None, 200.0)
+
+
 @pytest.mark.parametrize(
     ("sport", "power", "measured"),
     [

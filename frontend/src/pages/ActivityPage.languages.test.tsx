@@ -87,6 +87,7 @@ const SAID = [
     activity: 'Atividade',
     open: 'Abrir no Intervals.icu',
     ask: 'Perguntar ao treinador sobre isto',
+    attached: 'Treinos anexados',
   },
   {
     language: 'es',
@@ -151,6 +152,7 @@ const SAID = [
     activity: 'Actividad',
     open: 'Abrir en Intervals.icu',
     ask: 'Preguntar al entrenador sobre esto',
+    attached: 'Entrenamientos adjuntos',
   },
 ] as const
 
@@ -331,7 +333,7 @@ describe.each(SAID)('the page of an activity in $language', (said) => {
     ).toBeInTheDocument()
   })
 
-  it('gives the coach the English for an activity with no name', async () => {
+  it('names an activity with no name the same on the coach’s chip', async () => {
     const user = userEvent.setup()
     open({ name: null }, activityExample, {
       'GET /api/v1/coach': () => Response.json(coachExample),
@@ -344,10 +346,7 @@ describe.each(SAID)('the page of an activity in $language', (said) => {
 
     await user.click(await screen.findByRole('button', { name: said.ask }))
 
-    // The panel itself is not worded yet.
-    const attached = await screen.findByRole('list', {
-      name: 'Attached workouts',
-    })
-    expect(within(attached).getByText('Untitled')).toBeInTheDocument()
+    const attached = await screen.findByRole('list', { name: said.attached })
+    expect(within(attached).getByText(said.untitled)).toBeInTheDocument()
   })
 })

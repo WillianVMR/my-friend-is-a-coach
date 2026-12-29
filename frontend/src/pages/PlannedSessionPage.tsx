@@ -229,7 +229,7 @@ function Detail({ session }: { session: PlannedSessionDetail }) {
         <StepList steps={session.steps} sport={session.sport} />
       </section>
 
-      <Fuel fuel={session.fuel} />
+      <Fuel fuel={session.fuel} doneBy={session.done?.activity_id ?? null} />
 
       <section aria-labelledby={sentId} className={styles.section}>
         <h2 id={sentId} className={styles.heading}>

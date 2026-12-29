@@ -1,13 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { PlannedSport } from '../../api/types'
 import { speaking } from '../../test/language'
-import { LANGUAGES } from '../../words/language'
 import {
   type BriefLine,
   type BriefParts,
-  briefLines,
   briefLinesNow,
-  partsLeft,
   partsLeftNow,
   splitInWordsNow,
 } from './briefLines'
@@ -100,27 +97,39 @@ describe("a week's brief in lines", () => {
 
   it.each([
     [
+      'en',
+      [
+        'load',
+        'split',
+        'bricks',
+        'sports by day',
+        'key sessions',
+        'long ride',
+        'long run',
+      ],
+    ],
+    [
       'pt',
       [
-        'Carga',
-        'Divisão por esporte',
-        'Bricks',
-        'Esportes por dia',
-        'Treinos-chave',
-        'Pedal longo',
-        'Corrida longa',
+        'carga',
+        'divisão por esporte',
+        'bricks',
+        'esportes por dia',
+        'treinos-chave',
+        'pedal longo',
+        'corrida longa',
       ],
     ],
     [
       'es',
       [
-        'Carga',
-        'Reparto por deporte',
-        'Bricks',
-        'Deportes por día',
-        'Sesiones clave',
-        'Salida larga',
-        'Rodaje largo',
+        'carga',
+        'reparto por deporte',
+        'bricks',
+        'deportes por día',
+        'sesiones clave',
+        'salida larga en bici',
+        'rodaje largo',
       ],
     ],
   ] as const)('names what it left in %s, no two alike', (language, left) => {
@@ -139,28 +148,4 @@ describe("a week's brief in lines", () => {
     speaking('en')
     expect(splitInWordsNow([...split])).toBe('Bike 60,5%, Run 39,5%')
   })
-
-  it.each(LANGUAGES)(
-    "is English still for the coach's card with %s spoken",
-    (language) => {
-      speaking(language)
-      // The load is `format.ts`'s, in the language spoken.
-      expect(read(briefLines(BRIEF)).slice(1)).toEqual([
-        'Split: Bike 50%, Run 30%, Swim 20%',
-        'Bricks: Saturday, bike, then run',
-        'Sports by day: Monday, bike and run and swim; Sunday, run',
-        'Key sessions: Short intervals, level 2; Long intervals',
-        'Long ride: 2 h 30 min',
-      ])
-      expect(partsLeft(NOTHING, SPORTS)).toEqual([
-        'Load',
-        'Split',
-        'Bricks',
-        'Sports by day',
-        'Key sessions',
-        'Long ride',
-        'Long run',
-      ])
-    },
-  )
 })

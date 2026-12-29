@@ -9,6 +9,7 @@ import type {
   PlannedIntensity,
 } from '../api/types'
 import { besideAnActivity } from '../test/activityPage'
+import { checkInRoute } from '../test/checkIn'
 import { coachOffRoutes } from '../test/coach'
 import { loggedIn, stubBackend } from '../test/backend'
 import { itIs } from '../test/clock'
@@ -1302,6 +1303,7 @@ describe('what is planned', () => {
         [NOVEMBER]: json(calendarExample),
         'GET /api/v1/plan/sessions/019ab2c0-0000-7000-8000-000000000101':
           json(planSessionExample),
+        ...checkInRoute(planSessionExample.done!.activity_id),
       })
       renderApp('/calendar?day=2026-11-24')
 

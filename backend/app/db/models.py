@@ -1140,6 +1140,14 @@ class Activity(Base):
     # sent. Its unit is not known (spec 7.1, a Verify): the number is kept as
     # it comes, to measure our grade factor against (`app.athlete.grade_check`).
     intervals_gap: Mapped[float | None]
+    # The session's average temperature by the device, and by the weather record,
+    # in degrees Celsius, and its mean altitude in metres. From Intervals.icu's
+    # record as they were sent, or, but for the weather's, from the file. A
+    # device reads its own warmth, not the air's. What a screen shows of them is
+    # `app.athlete.conditions`'s to say.
+    average_temp: Mapped[float | None]
+    average_weather_temp: Mapped[float | None]
+    average_altitude: Mapped[float | None]
     indoor: Mapped[bool | None]
     # True when the power came from a meter rather than an estimate.
     measured_power: Mapped[bool | None]
@@ -1403,15 +1411,17 @@ class ActivityFlag(Base):
 
 
 class ActivityCheckIn(Base):
-    """What the athlete said of one completed activity: how hard, how it felt, and why (spec 6).
+    """What the athlete said of one completed activity: how hard, how it felt, and why, and
+    what they took during it (spec 6).
 
     Health data. Written only by the athlete's own answer (`app.athlete.check_in`). The
     weekly rules read the effort (`app.adaptation.weekly`); no load reads any of it. No row
-    means no answer. The athlete is reached through the activity.
+    means no answer, and a row with neither an effort nor a feel is no answer to how it went.
+    The athlete is reached through the activity.
 
-    The table holds no rule that a row has an effort or a feel: that rule is the
-    application's. Something else said of the same activity may get columns of its own here,
-    each nullable, and a row may then hold only those.
+    The table holds no rule that a row says anything: that rule is the application's.
+    Something else said of the same activity may get columns of its own here, each nullable,
+    as what was taken did (step F2), and a row may then hold only those.
     """
 
     __tablename__ = "activity_check_in"
@@ -1425,6 +1435,8 @@ class ActivityCheckIn(Base):
             "'heat', 'no_time', 'pain', 'equipment']::text[]",
             name="reasons",
         ),
+        CheckConstraint("carbs_g is null or carbs_g between 0 and 2000", name="carbs_g"),
+        CheckConstraint("gut is null or gut between 0 and 10", name="gut"),
     )
 
     # One row an activity: the activity's id is the key.
@@ -1437,8 +1449,43 @@ class ActivityCheckIn(Base):
     feel: Mapped[str | None] = mapped_column(Text)
     # In the application's order, each once.
     reasons: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))
+    # The carbohydrate taken during the whole workout, in grams.
+    carbs_g: Mapped[int | None] = mapped_column(SmallInteger)
+    # How the gut felt: from 0, nothing, to 10.
+    gut: Mapped[int | None] = mapped_column(SmallInteger)
     # When the row was last changed.
     answered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class ActivityConditions(Base):
+    """What the athlete says of one completed activity's conditions: hot, at altitude, and a
+    temperature (spec 6).
+
+    Written only by the athlete's own word (`app.athlete.conditions`). It changes no number:
+    no load, no plan and no rule reads it. No row means nothing said. The athlete is reached
+    through the activity.
+
+    The table holds no rule that a row says something: that rule is the application's.
+    """
+
+    __tablename__ = "activity_conditions"
+    __table_args__ = (
+        CheckConstraint(
+            "temperature_c is null or temperature_c between -40 and 60", name="temperature_c"
+        ),
+    )
+
+    # One row an activity: the activity's id is the key.
+    activity_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("activity.id", ondelete="CASCADE"), primary_key=True
+    )
+    # True: marked by hand. False: the mark removed by hand. None: nothing said.
+    hot: Mapped[bool | None]
+    at_altitude: Mapped[bool | None]
+    # What the athlete measured, in whole degrees Celsius.
+    temperature_c: Mapped[int | None] = mapped_column(SmallInteger)
+    # When the row was last changed.
+    said_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class WellnessDay(Base):

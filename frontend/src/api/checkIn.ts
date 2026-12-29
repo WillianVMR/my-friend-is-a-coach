@@ -4,13 +4,14 @@ import { deleteJson, getJson, putJson } from './http'
 import type { CheckIn, CheckInSent } from './types'
 import { whenAwake } from './wake'
 
-/** How the athlete said a completed workout went (spec 4.1, 16). */
+/** How the athlete said a completed workout went and what they took (spec 4.1, 16). */
 
 export type {
   CheckIn,
   CheckInReason,
   CheckInSent,
   Feel,
+  FuelGroup,
   RatingAnswer,
   RatingGroup,
 } from './types'

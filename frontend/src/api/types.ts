@@ -1278,6 +1278,41 @@ export interface ActivityDetail {
   planned: ActivityPlanned | null
   /** True when it is unplanned; then `planned` is null. */
   unplanned: boolean
+  conditions: ActivityConditions
+}
+
+/** Whether a session is marked, hot or at altitude, and what marked it. */
+export interface ConditionMark {
+  marked: boolean
+  /**
+   * hand: the athlete marked it. check_in: heat is a reason in its check-in. Null when it
+   * is not marked.
+   */
+  by: 'hand' | 'check_in' | null
+  /** The athlete removed the mark while something else would put it there. */
+  removed: boolean
+}
+
+/** What the athlete said of the conditions, the whole of it; null where nothing was said. */
+export interface SaidConditions {
+  /** True: marked. False: the mark removed. */
+  hot: boolean | null
+  at_altitude: boolean | null
+  temperature_c: number | null
+}
+
+/** The conditions of a workout: a record, which changes no number of the training. */
+export interface ActivityConditions {
+  /** In whole degrees Celsius. Null without one, as its source is. */
+  temperature_c: number | null
+  /** Typed by the athlete, the weather record's, or the device's own warmth. */
+  temperature_source: 'typed' | 'weather' | 'device' | null
+  /** The mean altitude in whole metres. Null without one, and indoors. */
+  altitude_m: number | null
+  /** A copy set aside has neither mark, and nothing said. */
+  hot: ConditionMark
+  at_altitude: ConditionMark
+  said: SaidConditions
 }
 
 /** Why an activity's recording is drawn or not. */
@@ -1347,28 +1382,51 @@ export interface RatingGroup {
   answer: RatingAnswer | null
 }
 
+/** What was taken during a workout, either of the two. */
+export interface FuelAnswer {
+  /** Whole grams over the whole workout. */
+  carbs_g: number | null
+  gut: number | null
+}
+
+/** What was taken and how the gut felt, beside what was planned. Nothing is judged. */
+export interface FuelGroup {
+  carbs_min: number
+  carbs_max: number
+  gut_min: number
+  gut_max: number
+  /** Null while neither is stored, and for a copy set aside. */
+  answer: FuelAnswer | null
+  /** The carbohydrate over the activity's moving time, in whole grams. Null without either. */
+  taken_g_per_hour: number | null
+  /** What the planned session it carried out takes, as that session's page says it. Null without one. */
+  target: FuelSaid | null
+}
+
 /** How the athlete said a completed workout went, and what may be said of it. */
 export interface CheckIn {
   /**
    * asked: a recent workout with no answer. given: it has one. none: it has
    * none and is not asked about, and takes one all the same. set_aside: a
-   * copy, which takes none.
+   * copy, which takes none. What was taken alone is no answer to how it went.
    */
   state: 'asked' | 'given' | 'none' | 'set_aside'
   /** Why it takes no answer, in the server's words. Null unless `set_aside`. */
   not_asked: string | null
-  /** The groups the form draws, in order. One for now. */
-  groups: 'rating'[]
+  /** The groups the form draws, in order. */
+  groups: ('rating' | 'fuel')[]
   rating: RatingGroup
-  /** When the answer was last changed, in UTC. Null without one. */
+  fuel: FuelGroup
+  /** When the check-in was last changed, in UTC. Null unless `given`. */
   answered_at: string | null
   /** What the answer changes, in the server's words. Null unless `given`. */
   changes: string | null
 }
 
-/** The whole check-in, as it is sent. */
+/** The whole check-in, as it is sent: a group that says nothing is null, and clears what is stored. */
 export interface CheckInSent {
-  rating: RatingAnswer
+  rating: RatingAnswer | null
+  fuel: FuelAnswer | null
 }
 
 /**

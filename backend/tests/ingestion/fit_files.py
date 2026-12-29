@@ -50,6 +50,7 @@ class _Field:
 # A base type of the protocol: its number, its struct code and its invalid value.
 _KINDS: dict[str, tuple[int, str, float]] = {
     "enum": (0x00, "B", 0xFF),
+    "sint8": (0x01, "b", 0x7F),
     "uint8": (0x02, "B", 0xFF),
     "uint16": (0x84, "H", 0xFFFF),
     "sint32": (0x85, "i", 0x7FFFFFFF),
@@ -87,6 +88,7 @@ _MESSAGES: dict[str, tuple[int, dict[str, _Field]]] = {
             "avg_heart_rate": _Field(16, "uint8"),
             "avg_power": _Field(20, "uint16"),
             "pool_length": _Field(44, "uint16", 100),
+            "avg_temperature": _Field(57, "sint8"),
         },
     ),
     "lap": (
@@ -372,6 +374,7 @@ def ride() -> bytes:
                 total_distance=40.75,
                 avg_heart_rate=124,
                 avg_power=183,
+                avg_temperature=19,
             ),
             activity(after(12)),
         ]

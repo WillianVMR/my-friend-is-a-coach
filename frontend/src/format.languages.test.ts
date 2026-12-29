@@ -43,6 +43,7 @@ const CASES: Case[] = [
   ['formatWhole', [1200], '1.200', '1200'],
   ['formatWhole', [-20], '−20', '−20'],
 
+  ['formatDegrees', [-5], '−5 °C', '−5 °C'],
   ['formatWatts', [262], '262 W', '262 W'],
   ['formatWatts', [1050], '1.050 W', '1050 W'],
   ['formatHeartRate', [165], '165 bpm', '165 bpm'],
@@ -169,6 +170,17 @@ const CASES: Case[] = [
   ['formatFactor', [1.04], '1,04', '1,04'],
   ['formatFactor', [0.9851], '0,985', '0,985'],
   ['formatFactor', [1], '1,00', '1,00'],
+
+  ['formatAsItIs', [2], '2', '2'],
+  ['formatAsItIs', [2.5], '2,5', '2,5'],
+  ['formatAsItIs', [1200], '1200', '1200'],
+
+  // The second is the tick as d3 writes it, whose decimals are kept.
+  ['formatDefaultTick', [250, '250'], '250', '250'],
+  ['formatDefaultTick', [250, '250.0'], '250,0', '250,0'],
+  ['formatDefaultTick', [-0.5, '−0.5'], '−0,5', '−0,5'],
+  ['formatDefaultTick', [1000, '1,000'], '1.000', '1000'],
+  ['formatDefaultTick', [12000, '12,000'], '12.000', '12.000'],
 
   ['formatHoursAsSent', [1], '1 hora', '1 hora'],
   ['formatHoursAsSent', [7.5], '7,5 horas', '7,5 horas'],

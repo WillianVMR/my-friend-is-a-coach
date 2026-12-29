@@ -12,9 +12,8 @@ import { brickWords } from './sessionWords'
 /**
  * The words the parts of Planning share: a plan's codes, and the sentences
  * made of them. A catalog whose words are chosen by a code of the server's is
- * keyed by that code. `words.ts` keeps the English of these under the names
- * that pages not worded yet read, and has a way to say each sentence in the
- * language spoken.
+ * keyed by that code. `words.ts` keeps the English of some under names of its
+ * own, and has a way to say each sentence in the language spoken.
  *
  * Because `words.ts` calls the English functions while another language may be
  * spoken, an English entry here never calls `listOf` or `plural`, which follow
@@ -89,7 +88,9 @@ export const weekKindWords = catalog({
 /**
  * What gave a week its target load, in small letters: `standingAlone` of
  * `words.ts` gives it the capital it has beside its label. In a sentence,
- * `setBySentenceWords`.
+ * `setBySentenceWords`. The limit on fitness gain is the methodology's rule,
+ * which Settings lists; the most the availability holds is the load of the
+ * heaviest week that can be built in it (spec 10.2).
  */
 export const setByWords = catalog({
   en: {

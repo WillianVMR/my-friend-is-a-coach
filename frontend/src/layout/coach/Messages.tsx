@@ -1,9 +1,13 @@
 import { Fragment } from 'react'
+import { explainTurnEnding } from '../../api/explain'
 import type { ShownAbout, ShownMessage } from '../../api/types'
+import { sharedWords } from '../../components/sharedWords'
+import { useWords } from '../../words/useLanguage'
 import { SentChips } from './AboutChips'
 import { ChangesDraftCard } from './ChangesDraftCard'
 import styles from './coach.module.css'
 import { DraftCard } from './DraftCard'
+import { messageWords } from './panelWords'
 import { PlainText } from './PlainText'
 import { SessionsDraftCard } from './SessionsDraftCard'
 import { turnsOf, type LiveTurn, type Notice } from './useTurn'
@@ -28,12 +32,13 @@ export function Messages({
   live: LiveTurn | null
   /** The workouts the message of the running turn points at, as its chips show them. */
   liveAbout: ShownAbout[]
-  /** A sentence about how this conversation's last stored turn ended, if the server holds none. */
+  /** How this conversation's last stored turn ended, if the server holds no sentence of it. */
   notice: Notice | null
   onTryAgain: (message: ShownMessage) => void
   /** The athlete follows a link of a draft's card or of a chip to another screen. */
   onLeave: () => void
 }) {
+  const { tryAgain } = useWords(sharedWords)
   // A turn sent again ("Try again") is stored already: while it runs, what
   // arrives stands for it, since the server sends its stored text first.
   const cut = live
@@ -47,7 +52,7 @@ export function Messages({
         const sentence =
           athlete.ended?.sentence ??
           (notice !== null && notice.clientId === athlete.client_id
-            ? notice.sentence
+            ? explainTurnEnding(notice.ending)
             : null)
         return (
           <div key={athlete.id} className={styles.turn}>
@@ -106,7 +111,7 @@ export function Messages({
                 className={styles.quiet}
                 onClick={() => onTryAgain(athlete)}
               >
-                Try again
+                {tryAgain}
               </button>
             )}
           </div>
@@ -142,9 +147,10 @@ function AthleteMessage({
   about: ShownAbout[]
   onLeave: () => void
 }) {
+  const words = useWords(messageWords)
   return (
     <div className={styles.athlete}>
-      <span className={styles.hidden}>You: </span>
+      <span className={styles.hidden}>{words.you} </span>
       {text}
       <SentChips about={about} onLeave={onLeave} />
     </div>
@@ -160,28 +166,21 @@ function Reply({
   tools: string[]
   unsupported: string[]
 }) {
+  const words = useWords(messageWords)
   return (
     <div className={styles.reply}>
-      <span className={styles.hidden}>The coach: </span>
+      <span className={styles.hidden}>{words.theCoach} </span>
       <PlainText text={text} />
       {tools.length > 0 && (
-        <ul aria-label="What the coach read" className={styles.tools}>
+        <ul aria-label={words.read} className={styles.tools}>
           {tools.map((label, index) => (
             <li key={index}>{label}</li>
           ))}
         </ul>
       )}
       {unsupported.length > 0 && (
-        <p className={styles.warning}>{warningOf(unsupported)}</p>
+        <p className={styles.warning}>{words.unsupported(unsupported)}</p>
       )}
     </div>
   )
-}
-
-/** The warning under a reply with numbers nothing the application gave supports (spec 15.4). */
-function warningOf(numbers: string[]): string {
-  const listed = numbers.join(', ')
-  return numbers.length === 1
-    ? `The application did not give this number: ${listed}. Check it before you rely on it.`
-    : `The application did not give these numbers: ${listed}. Check them before you rely on them.`
 }

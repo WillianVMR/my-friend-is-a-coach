@@ -75,6 +75,7 @@ from app.api.matched import PACE_READ, touches
 from app.athlete import availability as rules
 from app.athlete import critical_speed, css_laps, ftp
 from app.athlete.availability import WEEKDAYS
+from app.athlete.conditions import Said, Stored, conditions_of
 from app.athlete.critical_speed import RunEffort
 from app.athlete.curve import BestEffort
 from app.athlete.ftp import (
@@ -160,6 +161,8 @@ MODELS: dict[str, type[BaseModel]] = {
     "activity-steady.json": steady.SteadyWork,
     # What the athlete said of a workout, as its page reads it and each write answers it.
     "activity-check-in.json": check_in.CheckIn,
+    # A workout's conditions, as a write of what the athlete says of them answers them.
+    "activity-conditions.json": activities.ActivityConditions,
     # A ride fetched from Garmin, which Intervals.icu has not.
     "activity-garmin.json": activities.ActivityDetail,
     "athlete.json": athlete.Profile,
@@ -1809,6 +1812,37 @@ def test_the_adaptation_examples_say_what_the_rules_say() -> None:
         assert each["seconds"] == sum(one["seconds"] for one in each["sessions"]) == 22_080
         assert each["form"] == each["fitness"] - each["fatigue"]
     assert proposes["waiting"] == ["key_not_done"]
+
+
+@pytest.mark.parametrize(
+    ("name", "heat"),
+    [
+        ("activity.json", False),
+        ("activity-run.json", False),
+        ("activity-file.json", False),
+        # Heat is a reason in its check-in, and the athlete removed the mark.
+        ("activity-garmin.json", True),
+    ],
+)
+def test_the_conditions_of_an_activitys_example_are_what_the_rules_say(
+    name: str, heat: bool
+) -> None:
+    example = json.loads((_examples() / name).read_text())
+    shown = example["conditions"]
+    device = shown["temperature_c"] if shown["temperature_source"] == "device" else None
+
+    found = conditions_of(
+        Stored(
+            average_temp=device,
+            average_weather_temp=None,
+            average_altitude=shown["altitude_m"],
+            indoor=example["indoor"],
+        ),
+        Said(**shown["said"]),
+        heat_in_check_in=heat,
+    )
+
+    assert asdict(found) == {**shown, "said": {**shown["said"], "said_at": None}}
 
 
 def test_the_grade_adjusted_pace_examples_hold_together() -> None:
