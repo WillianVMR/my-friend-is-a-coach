@@ -5560,7 +5560,7 @@ account, so that case stays marked **Verify**.
 |---|---|---|
 | Athlete | `GET /athlete/0` | `id`, `name`, `timezone` |
 | Activity list | `GET /athlete/0/activities?oldest=&newest=` | Local ISO dates; newest first. `start_date` is UTC, `start_date_local` is wall-clock time. Power as `icu_average_watts` and `icu_weighted_avg_watts` (normalized), load as `icu_training_load`, indoor as `trainer`. Two years can be asked for in one call. Activities without a power meter have no power fields but still carry a load. A run's or a swim's `icu_training_load` is its heart-rate load: measured on 2026-12-07 on the local copy of a year, it equals `hr_load` on all 7 runs and all 66 swims that count. A swim also carries the threshold pace Intervals.icu used, `threshold_pace`, a speed in metres per second (all 66; R49), and its load from pace, `pace_load` (65, with `pace_load_type` `SWIM`); no run in the copy carries either. Since step 3 of stage 3 the sync keeps the two, where they are JSON numbers, as `intervals_threshold_pace` and `intervals_pace_load` (6, 8.5). An activity also carries Intervals.icu's heart-rate load, `hr_load`, and the LTHR, maximum heart rate and resting heart rate it was worked out with, `lthr`, `athlete_max_hr` and `icu_resting_hr`; on the local copy read on 2026-12-07 all four are JSON numbers where present, and `hr_load_type` is `HRSS` on every activity with a heart-rate load. Since step 4 of stage 3 the sync keeps the four, where they are JSON numbers, as `intervals_hr_load`, `intervals_lthr`, `intervals_max_hr` and `intervals_resting_hr` (6, 8.5, 8.8); anything else there, text or nothing, is kept as nothing. A run also carries Intervals.icu's grade-adjusted pace, `gap`; since step A1 of stage 5 the sync keeps it, where it is a JSON number, as `intervals_gap` (6, 8.3). Its unit is not documented: **Verify**. The measuring command of 8.3 prints, as counts, where its values lie against each run's own average speed read as metres per second, seconds per kilometre and minutes per kilometre, and reads it as metres per second, the unit of the record's other speeds, until that is settled. Some derived fields (`icu_ctl`, `icu_atl`, `icu_rolling_ftp` and the like) change between two fetches of the same activity, so "has this activity changed" must look only at the fields that are stored. Intervals.icu's own zone times were a **Verify** of the Statistics lane, three names that were guesses; settled in part on 2026-12-23 by the athlete's run of `zones_check` (8.1) on the local copy, counts only: of 269 activities that count, `icu_zone_times` is a list on 134, all of them rides, and `icu_hr_zone_times` on 267 (141 rides, 7 runs, 66 swims, 53 others), none of the lists empty. `pace_zone_times` is on none, which does not settle the name, since no run in the copy carries a threshold pace: still **Verify**. Only that the lists are there was looked at, never what they hold, and the sync keeps none of the three in a column of its own. Every record names its streams in `stream_types`. **Verify** on Strava stubs |
-| Activity streams | `GET /activity/{id}/streams?types=` | A list of `{type, data}`; `types` takes a comma-separated list, and only the named streams that exist come back. A Zwift ride has `time`, `watts`, `heartrate`, `cadence`, `velocity_smooth`, `distance`, `altitude`, `torque` and `latlng`; a pool swim has `time`, `heartrate`, `cadence`, `distance` and `velocity_smooth`. Every stream of an activity has the same number of samples. `time` holds each sample's offset from the start in elapsed seconds, and its last value is the activity's elapsed time. A pause shows as a jump in `time`, not as empty samples. **Sampling is not always one per second** (measured on 38 activities on 2026-11-30): Zwift rides, pool swims and runs have one sample per second, but the watch records other activities (outdoor rides, Pilates, strength work) at uneven steps, mostly 2 to 10 seconds. Nothing may assume a fixed rate without reading `time` |
+| Activity streams | `GET /activity/{id}/streams?types=` | A list of `{type, data}`; `types` takes a comma-separated list, and only the named streams that exist come back. A Zwift ride has `time`, `watts`, `heartrate`, `cadence`, `velocity_smooth`, `distance`, `altitude`, `torque` and `latlng`; a pool swim has `time`, `heartrate`, `cadence`, `distance` and `velocity_smooth`. Every stream of an activity has the same number of samples. `time` holds each sample's offset from the start in elapsed seconds, and its last value is the activity's elapsed time. A pause shows as a jump in `time`, not as empty samples. **Sampling is not always one per second** (measured on 38 activities on 2026-11-30): Zwift rides, pool swims and runs have one sample per second, but the watch records other activities (outdoor rides, Pilates, strength work) at uneven steps, mostly 2 to 10 seconds. Nothing may assume a fixed rate without reading `time`. The `latlng` stream is asked for by name only by the probe `check --positions` (below), and never by the sync |
 | Activity intervals | `GET /activity/{id}/intervals` | Added in step A3 of stage 5 (2026-12-18). An object with `id`, `analyzed`, `icu_intervals` and `icu_groups`; an interval has, among 84 fields, `type` (`WORK`, `RECOVERY`), `distance`, `moving_time`, `elapsed_time`, `average_speed`, `start_index`, `end_index` and `label`. The client reads those, each optional, a number sent as anything else being read as nothing, and the names of the fields that came with a value; of the groups only how many. The activity's record gives, for a swim, `pool_length`, `lengths` and `icu_lap_count`, read where they are JSON numbers; the sync stores `pool_length` as `pool_length_m` (6). **Settled on 2026-12-18** by the athlete's run of `check --laps` (below), counts only: of 42 swims in 90 days, 40 pool swims, all 40 answered and none refused; the record carried `pool_length` on 40, `lengths` on 39 and `icu_lap_count` on 40, as numbers; a swim had one interval on 3, 2 to 5 on 16, 6 to 20 on 15 and 21 to 60 on 6; 190 intervals were `WORK` and 177 `RECOVERY`; as many intervals as `icu_lap_count` on 29 of 40, as many as `lengths` on 0 of 39; every interval carried a distance on 3 swims of 40, every moving time was above zero on 40 of 40; an interval of 200 m or longer on 30 swims, of 400 m or longer on 24. So a pool swim's intervals are its sets and its rests, on most swims the device's own laps, never its lengths. Since step A3 they are stored as given (`activity_lap`, 6; 7.2). Whether a work interval's distance is a whole number of pool lengths, a **Verify** then, was answered by the probe's further questions: 177 of 182 were (R361, R418) |
 | Original file | `GET /activity/{id}/file` | The file the activity was made from. Asked by the check of 7.6 alone. The run of 2026-12-23, counts only: it answered for 97 of 97 activities of 90 days, 66 from Garmin and 31 from Zwift, and every one was a plain FIT as the client hands it over, not a gzip; whether the reply is packed on its way was not looked at. The client's method is `get_activity_file`: it asks for any type of content, reads the reply in pieces and stops with an error past the limit it is given, which the check sets to 25 MB. **Verify**: that a GPX or a TCX comes back for an activity made from one, and that there is none for a Strava import. Neither was in the 90 days |
 | Wellness | `GET /athlete/0/wellness?oldest=&newest=` | One record per local day, the day as its `id`. `restingHR`, `hrv`, `sleepSecs`, `sleepScore`, and Intervals.icu's own `ctl`, `atl`, `rampRate`, which are present on every day |
@@ -5597,6 +5597,45 @@ longer and 400 m or longer, and every interval has a moving time above zero. Nev
 time, a pace, a speed, a distance of one swim or one interval, a date, a name, a
 label or an id. Run by the athlete on 2026-12-18; what it found is in the row of
 the call above.
+
+`uv run python -m app.ingestion.check --positions` is the probe of an activity's
+positions (step P4a of the page of an activity, 17), and does that instead of the
+check; it and `--laps` are not run together. It stores nothing, opens no database and
+sends nothing but reads, and only a person runs it, since it asks for real training. It
+lists the activities of the last 90 days and keeps those with data and a distance above
+zero that are outdoors: not marked `trainer`, of no type that starts with `Virtual`, and
+no pool swim (R798). Of the newest 5 of them it asks the streams `time` and `latlng`, one
+call each (R800); an activity whose read fails is counted by the error's kind and status
+and passed.
+
+It prints counts, and names of services, of types and of keys only: the activities
+listed, without data, outdoors with a distance, and asked, with their sources; how many
+were answered and refused; in how many answers a `latlng` stream came, and by source; in
+which shape (two lists, pairs, other, none), and in how many in one of the first two, by
+source; and, of those, on how many there are as many positions as time samples, how many
+points there are and how many are empty, and on how many every position that is not empty
+is two numbers within plus or minus 180. A sample is empty when either half is missing or
+is not a finite number. Of another shape it prints the names of the types and of the plain
+keys. Never a coordinate or anything worked out from one, which is why it does not check
+which half is the latitude (R797), nor an id, a name, a date or a time (R799).
+
+**The probe has not been run yet.** Its counts are written here when the athlete has run
+it. What is known is that a Zwift ride named a `latlng` stream when every stream was asked
+for (the row above); of a recording made outdoors nothing is, and each of these is open:
+
+- **Verify**: the call with a personal key answers a `latlng` stream.
+- **Verify**: its shape, latitudes in `data` and longitudes in `data2`, as the founder's
+  data-model package names them, or one list of pairs.
+- **Verify**: it has as many entries as `time`.
+- **Verify**: how many of its points are empty.
+- **Verify**: positions still come after 2026-12-31, when the terms change (R796).
+
+The check and both probes take `--env-file PATH`, so that they can be run where there is no
+`.env`. With it the key is read as the command of 14.2 reads its own: `INTERVALS_API_KEY`
+from the environment or from the file named, the environment winning, and no other line of
+the file, no other setting and no database URL is used. Without a key there it says so and
+answers 2, having asked nothing. Without the flag nothing changed: the key comes from the
+application's settings.
 
 **The sport settings, read on 2026-12-06** with the real key, by that command, on
 the athlete's yes, for step 2 of stage 3. Only names and yes or no facts were seen:
@@ -30576,10 +30615,38 @@ conflict, the Activities row of the routes' table in 16, kept on both sides. The
 were run again on the merged head `905b786d`, after which only this paragraph changed. All
 passed.
 
-**Planned and not built:** P4, a line of the route. It
-waits for the athlete's decision on positions, which are not stored, to be recorded as
-decision D26 when its part P4b is built, and for Garmin's verdict (whether it lets the server
-in, 7.5).
+**Step P4a, the check of positions.** Built on 2026-12-29 on `activity-page/positions-check`,
+cut from `development`, for a line of the route that is still to build: a read of an
+activity's times and positions (`get_activity_positions` in `app/ingestion/intervals.py`),
+the model of its answer, which takes any shape (`ActivityPositions` in
+`app/ingestion/schemas.py`), the probe `check --positions`, and `--env-file` for the check
+and both its probes (`app/ingestion/check.py`, 7.1). No route, no screen, no table, no
+migration, no dependency and nothing stored; the sync and `ActivityStream` are as they were,
+and the coach is given nothing. Risks R796 to R800.
+
+- **Started before the verdict of 7.5**, on the athlete's word of 2026-12-29. The route is to
+  ask Garmin nothing: its positions come from Intervals.icu at the time of the request, and
+  only for an activity stored from Intervals.icu. A workout stored from Garmin's file, or an
+  upload, gets no route, since positions are never read from a file (7.6). So the verdict does
+  not bear on it. What it depends on is R796.
+- **Tests hold** each line the probe prints, worked out by hand on made-up replies in both
+  shapes, with holes, with fewer positions than times, in another shape and with none; that an
+  error on one activity is counted and passed; that the output and the model's repr hold no
+  coordinate, and the output no id, name or date; that only the client, its schemas and the
+  probe name the stream; and that with `--env-file` no setting is read and no client is built
+  without a key.
+
+**Checks**, on 2026-12-29, on the head of the branch: the backend's lint, format check and type
+check were clean. The tests of the files touched and of what reads them passed with a test
+database, and the client's, the probe's and the isolation tests once more with no database to
+reach. The frontend was not touched and its suite was not run. The whole suites are CI's, on the
+pull request.
+
+- **Not run and not seen:** the probe against the real service, which is the athlete's to run.
+
+**Planned and not built:** P4b, the line of the route, with decision D26 (positions passed
+through and never stored) written in section 2 in its pull request. It waits for the athlete's
+counts of the probe, run once now and once after 2026-12-31.
 
 **Not built and not planned in detail:** the table for a session that is not key; and a link to
 the repeats from the page of the planned session.
