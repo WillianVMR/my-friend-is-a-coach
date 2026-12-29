@@ -5581,7 +5581,7 @@ safe to match on even if the database is rebuilt from scratch (R5).
 | `sync_state` | last success, last failure and its reason, what a sync refused over deletions found, counts from the last success and the first day it asked about, outcome of the last backfill | One row per athlete. There is no backfill cursor: what is left to fetch is read from the activities themselves (7.2). What a refused sync found (`last_refusal`: the two counts and the four days of 7.2) is cleared with the reason, and when a sync or an import fails on an error of Intervals.icu's |
 | `garmin_try` | account (`account_id`), when Garmin was asked (`tried_at`), what came of it (`outcome`: granted, wrong_key, refused, rate_limited, unreachable, other), the status of the answer (`status_code`) | One row for each try at Garmin's door (7.5). It came with migration 0043 (`0043_garmin_try`, step G2 of the Garmin connection, 2026-12-23), empty. Written only by `app/ingestion/garmin_tries.py`: the row before Garmin is asked, its outcome once the answer is in, and never changed after. `outcome` is null until then, and for good when the server stopped before the answer; `status_code` is null when nothing was answered. It holds nothing of the key, the token or the reply. The table holds the six outcomes (`ck_garmin_try_outcome`) and a status from 100 to 599 (`ck_garmin_try_status_code`), and is indexed by account and time. Deleting the account deletes its rows. The downgrade drops the table |
 | `garmin_unread` | athlete, the workout's number at Garmin (`garmin_id`, 64 bits), why its file cannot become an activity (`reason`), when it was tried (`tried_at`) | One row for a workout not to download again (7.8), unique by athlete and number (`uq_garmin_unread_athlete_id_garmin_id`). It came with migration 0045 (step G5 of the Garmin connection, 2026-12-23), empty. Written only by `app/ingestion/garmin_take.py`, and never changed after. The table holds the ten reasons of 7.8 (`ck_garmin_unread_reason`): `reader_fault` and `not_answered` came with migration 0052, whose downgrade deletes the rows that name one of the two. It holds nothing of the file. Deleting the athlete deletes its rows. The downgrade drops the table |
-| `garmin_connection` | account (its key), the sealed token (`token_sealed`), the token's own end (`expires_at`), when it was kept (`set_at`) | One row an account at most: Garmin's access token of the day, encrypted (5.6). It came with migration 0052 (`0052_garmin_fetch`, step G5 of the Garmin connection, part B, 2026-12-29), empty. Read and written only by `app/ingestion/garmin_token.py`: a new token takes the place of the one before, and one is deleted after a run that ended `rate_limited` (429) or `unauthorized` (401), or when the Garmin key was taken out. The Garmin key itself is in no table. Deleting the account deletes its row. The downgrade drops the table |
+| `garmin_connection` | account (its key), the sealed token (`token_sealed`), the token's own end (`expires_at`), when it was kept (`set_at`) | One row an account at most: Garmin's access token of the day, encrypted (5.6). It came with migration 0052 (`0052_garmin_fetch`, step G5 of the Garmin connection, part B, 2026-12-29), empty. Read and written only by `app/ingestion/garmin_token.py`: a new token takes the place of the one before, and one is deleted the moment Garmin answers a 429 or a 401 (7.8), or when the Garmin key was taken out. The Garmin key itself is in no table. Deleting the account deletes its row. The downgrade drops the table |
 | `garmin_fetch` | account (`account_id`), when the run began and ended (`began_at`, `ended_at`), how it ended (`ended`), seven counts (`listed`, `here_already`, `from_garmin`, `unread`, `waiting`, `added`, `days_filled`), the workout whose file it stopped at (`stopped_at`, Garmin's number, 64 bits) | One row for each run of the fetch (7.8). It came with migration 0052 too, empty. Written only by `app/ingestion/garmin_fetch.py`: the row before Garmin is asked, the rest as the run goes. `ended` and `ended_at` are null until it ends, and for good when the server stopped or a fault of ours came first. The table holds the seven ends of 7.8 (`ck_garmin_fetch_ended`) and that no count is below 0, and is indexed by account and time (`ix_garmin_fetch_account_id_began_at`). It holds no date, name or value of a workout. Deleting the account deletes its rows. The downgrade drops the table |
 | `webhook_event` | payload hash, received at, processed at | Idempotency |
 | `conversation` | athlete, when it started (`started_at`), provider, model, title, when it was deleted (`deleted_at`) | One row for each conversation of the athlete with the coach (15). It came with migration 0025 (`0025_conversation`, step C1 of the coach, 2026-12-08), empty. It is pinned to the provider and the model that started it and is never continued on another, because its assistant messages keep the provider's own form of them (`native`, below), which only that provider takes back; a message to a conversation pinned to another provider or model is refused (16). `started_at` is the application's clock. The title is empty when the conversation starts and is set once, by its first message, to that message's first words cut on a word boundary to at most 60 characters, a cut ending in "…" (`title_of`); it is never changed afterwards. Deleting a conversation sets `deleted_at`, and from then on it is not found nor listed; its rows are kept, and a later step may purge them. The table holds that the provider and the model are not empty and that the title is at most 60 characters (`ck_conversation_provider`, `ck_conversation_model`, `ck_conversation_title`). An athlete's conversations are indexed newest first (`ix_conversation_athlete_id_started_at`). Deleting the athlete deletes them |
@@ -6656,12 +6656,13 @@ while Garmin is asked, and nothing is asked twice in a run.
 
 The kept token is thrown away the moment Garmin answers with a limit or a refusal, before the
 numbers and the row's end, so nothing asks Garmin before the next day's request, whatever then
-happens to the run. A fault of ours, or a host that cuts the request, leaves the row
+happens to the run. That request comes 23 hours after the last try (7.5), not after the limit, so
+it can come a few hours after it. A fault of ours, or a host that cuts the request, leaves the row
 without an end (R782).
 
-- **A run erases, hides and marks nothing as gone.** What it could not do, a later one finds in
-  its own list, so a day on which Garmin refuses or limits the server loses nothing: the list
-  looks back 14 days.
+- **A run erases and hides nothing and marks nothing as gone.** What it could not do, a later one
+  finds in its own list, so a day on which Garmin refuses or limits the server loses nothing: the
+  list looks back 14 days.
 - **Which file goes first.** Those no run stopped at, newest first. Then those one did, in its last
   14 days, the one stopped at longest ago first, so that they take turns. So a good file waits
   one run for each file ahead of it that Garmin does not give and that was not stopped at before.
@@ -22717,10 +22718,10 @@ fetch runs by itself (7.8, 2026-12-29) it also has three more fields:
   seven codes of 7.8, or null while it has no end; the counts `listed`, `here_already`,
   `from_garmin`, `unread` and `waiting`; and `added` and `days_filled`, what that run alone
   brought, which no screen shows.
-- `fetch.counts_known` says whether the counts mean anything. It is true exactly when the fetch
-  ended and its list was read: `listed` is above 0, or it ended `done`, `busy` or
-  `out_of_time`. So a run refused at its list says how it ended and no counts, and so does one
-  with no end, whose row is half written.
+- `fetch.counts_known` is true exactly when the fetch ended and either its list counted a workout
+  (`listed` is above 0) or it ended `done`, `busy` or `out_of_time`. It says whether the counts
+  mean anything: a run refused at its list says how it ended and no counts, and so does one with
+  no end, whose row is half written.
 - `key_ends`, the last day of the key, null when the service was not told it; and `key_warning`,
   `soon` from 14 days before that day, `ended` from the day after it, else null, on the
   athlete's today.
@@ -30674,11 +30675,14 @@ line on Settings (4.4, 16) and `GARMIN_KEY_ENDS` (5.6), all under 7.8. Risks R78
 (`tests/ingestion/fake_garmin.py`) with made-up workouts.
 
 - **Other than the plan.** Nothing at a file is given up on its first answer, a 404 or a 403
-  included, but one too large or one that came and cannot be read (7.8). A good file waits one
-  run for each bad one ahead of it, where the plan said two runs at most. The status says whether
-  its counts are known (`counts_known`, 16).
-- **Before it is merged**, the athlete runs the check of 7.8 once more, after 2026-12-31, and its
-  counts are read: they say whether Intervals.icu still passes Garmin's workouts whole (R786).
+  included, but one too large or one that came and cannot be read (7.8). The 3 different
+  days became three different UTC dates and at least 48 hours from the first to the last, since
+  three dates alone can lie within 27 hours. A good file waits one run for each bad one ahead of
+  it, where the plan said two runs at most. The status says whether its counts are known
+  (`counts_known`, 16).
+- **Before it is merged:** the pull request is not opened before the owner has read the counts of
+  the Garmin check (7.8) run after 2026-12-31. They say whether Intervals.icu still passes
+  Garmin's workouts whole (R786).
 - **For the athlete:** set `GARMIN_KEY_ENDS` on Render, and `CREDENTIALS_KEY` if it is not set
   (`docs/deploy.md`), and hide what should not have come back (R790).
 - **It is done when** both sources have run side by side for two weeks; every workout Garmin listed
