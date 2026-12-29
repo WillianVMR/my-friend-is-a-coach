@@ -4,6 +4,7 @@ import { climbsOf, GRADIENT_WINDOW_M, gradientsOf } from './climbs.ts'
 import { readWords, wordedJson } from './words.ts'
 import type {
   AccountLanguage,
+  ActivityConditions,
   ActivityCopy,
   ApplySent,
   ChangedSession,
@@ -50,6 +51,7 @@ import type {
   CheckIn,
   CheckInReason,
   CheckInSent,
+  ConditionMark,
   CopyChoice,
   CurvePoint,
   DataCheck,
@@ -98,6 +100,7 @@ import type {
   NamedTriathlonFormat,
   RaceDay,
   RatingAnswer,
+  SaidConditions,
   RaceLeg,
   RaceLegPublished,
   RaceLegToPublish,
@@ -3205,14 +3208,8 @@ function activity(
     duplicate_group: listed.duplicate_group,
     choice: said.get(id)?.choice ?? null,
     copies,
-    conditions: {
-      temperature_c: null,
-      temperature_source: null,
-      altitude_m: null,
-      hot: { marked: false, by: null, removed: false },
-      at_altitude: { marked: false, by: null, removed: false },
-      said: { hot: null, at_altitude: null, temperature_c: null },
-    },
+    // What was said of it, and a scene, are laid over this by `withConditions`.
+    conditions: conditionsOf(recordedOf(one, serial), NOTHING_SAID, false),
     flags: [
       ...flagged(serial, one),
       ...(recordingScene !== 'flagged' || seconds === null || elapsed === null
@@ -3452,6 +3449,211 @@ function checkIn(
     at: new Date().toISOString(),
   })
   return now()
+}
+
+// --- the conditions of a workout -------------------------------------------------------------
+
+/**
+ * Scenes of the conditions on the page of an activity. Open one with a scene in
+ * the address, `/calendar/activity/<id>?conditions=marked`; it is read like
+ * `recording=`, holds for every activity and goes with any other scene.
+ *
+ *   (none)    a ride or a run outdoors has a device's temperature and a mean
+ *             altitude, anything else has neither, and nothing is said; it is
+ *             marked hot once heat is a reason saved in its check-in
+ *   weather   a temperature by the weather record, and a mean altitude
+ *   typed     a temperature the athlete typed over the device's, and marked hot
+ *             by hand
+ *   marked    marked hot by heat in the check-in, which the check-in's own part
+ *             of the page does not show, and at altitude by hand
+ *   indoors   a device's temperature alone, with no altitude
+ *   none      nothing recorded and nothing said
+ *
+ * A copy set aside keeps what was recorded and has no mark, under any of them.
+ * What is saved is kept, by scene, until the stand-in restarts.
+ */
+const CONDITIONS_SCENES = [
+  'weather',
+  'typed',
+  'marked',
+  'indoors',
+  'none',
+] as const
+type ConditionsScene = (typeof CONDITIONS_SCENES)[number] | 'as-it-is'
+
+function conditionsSceneOf(referer: string | undefined): ConditionsScene {
+  if (referer === undefined) return 'as-it-is'
+  let asked: string | null = null
+  try {
+    asked = new URL(referer).searchParams.get('conditions')
+  } catch {
+    // Not an address: the default scene.
+  }
+  return CONDITIONS_SCENES.find((one) => one === asked) ?? 'as-it-is'
+}
+
+/** What a workout's record holds, each null without one. */
+interface Recorded {
+  weather: number | null
+  device: number | null
+  altitude: number | null
+}
+
+const NOTHING_RECORDED: Recorded = {
+  weather: null,
+  device: null,
+  altitude: null,
+}
+const NOTHING_SAID: SaidConditions = {
+  hot: null,
+  at_altitude: null,
+  temperature_c: null,
+}
+
+/** What each scene starts from, before anything is saved. */
+const UNDER_CONDITIONS: Record<
+  (typeof CONDITIONS_SCENES)[number],
+  { recorded: Recorded; said: SaidConditions; heat: boolean }
+> = {
+  weather: {
+    recorded: { weather: 24, device: 28, altitude: 812 },
+    said: NOTHING_SAID,
+    heat: false,
+  },
+  typed: {
+    recorded: { weather: null, device: 35, altitude: 812 },
+    said: { ...NOTHING_SAID, hot: true, temperature_c: 31 },
+    heat: false,
+  },
+  marked: {
+    recorded: { weather: null, device: 29, altitude: 2350 },
+    said: { ...NOTHING_SAID, at_altitude: true },
+    heat: true,
+  },
+  indoors: {
+    recorded: { weather: null, device: 26, altitude: null },
+    said: NOTHING_SAID,
+    heat: false,
+  },
+  none: { recorded: NOTHING_RECORDED, said: NOTHING_SAID, heat: false },
+}
+
+/** What was recorded of an invented activity: outdoors, on a bike or on foot. */
+function recordedOf(one: Invented, serial: number): Recorded {
+  const outdoors =
+    isARideOutdoors(one) || (one.sport === 'run' && one.indoor !== true)
+  return outdoors && one.minutes !== null
+    ? {
+        weather: null,
+        device: 17 + (serial % 9),
+        altitude: 740 + (serial % 60),
+      }
+    : NOTHING_RECORDED
+}
+
+/** What is shown of a workout's conditions, as the server decides it. */
+function conditionsOf(
+  recorded: Recorded,
+  said: SaidConditions,
+  heat: boolean,
+): ActivityConditions {
+  const mark = (
+    hand: boolean | null,
+    otherwise: 'check_in' | null,
+  ): ConditionMark =>
+    hand === null
+      ? { marked: otherwise !== null, by: otherwise, removed: false }
+      : hand
+        ? { marked: true, by: 'hand', removed: false }
+        : { marked: false, by: null, removed: otherwise !== null }
+  const source =
+    said.temperature_c !== null
+      ? 'typed'
+      : recorded.weather !== null
+        ? 'weather'
+        : recorded.device !== null
+          ? 'device'
+          : null
+  return {
+    temperature_c: said.temperature_c ?? recorded.weather ?? recorded.device,
+    temperature_source: source,
+    altitude_m: recorded.altitude,
+    hot: mark(said.hot, heat ? 'check_in' : null),
+    at_altitude: mark(said.at_altitude, null),
+    said,
+  }
+}
+
+/** What was said of a workout's conditions, by scene and id. */
+const conditionsSaid = new Map<string, SaidConditions>()
+const conditionsKept = (id: string, scene: ConditionsScene) => `${scene} ${id}`
+
+/** The detail of an activity with its conditions as they stand under the scenes. */
+function withConditions(
+  found: ActivityDetail,
+  scene: ConditionsScene,
+  checkInScene: CheckInScene,
+): ActivityDetail {
+  const under = scene === 'as-it-is' ? undefined : UNDER_CONDITIONS[scene]
+  // With no scene nothing was said yet, so the detail holds what was recorded.
+  const recorded = under?.recorded ?? {
+    ...NOTHING_RECORDED,
+    device: found.conditions.temperature_c,
+    altitude: found.conditions.altitude_m,
+  }
+  if (!found.counts) {
+    return { ...found, conditions: conditionsOf(recorded, NOTHING_SAID, false) }
+  }
+  const said =
+    conditionsSaid.get(conditionsKept(found.id, scene)) ??
+    under?.said ??
+    NOTHING_SAID
+  const heat =
+    under?.heat === true ||
+    checkInOf(found, checkInScene).rating.answer?.reasons.includes('heat') ===
+      true
+  return { ...found, conditions: conditionsOf(recorded, said, heat) }
+}
+
+/** The server's sentences, in English, as `words.json` has them. */
+const CONDITIONS_ASIDE =
+  'This recording is set aside. Mark the one that counts.'
+const TEMPERATURE_OUT_OF_RANGE =
+  'A temperature is a whole number from -40 to 60'
+const TEMPERATURE_MIN = -40
+const TEMPERATURE_MAX = 60
+
+/** Keep what is said of a workout's conditions, refusing in the server's order. */
+function sayConditions(
+  found: ActivityDetail | undefined,
+  sent: unknown,
+  scene: ConditionsScene,
+  checkInScene: CheckInScene,
+): { status: number; body: unknown } {
+  if (found === undefined) return NO_SUCH_ACTIVITY
+  if (!found.counts) {
+    return { status: 409, body: { detail: CONDITIONS_ASIDE.slice(0, -1) } }
+  }
+  const said = {
+    ...NOTHING_SAID,
+    ...(sent as Partial<SaidConditions> | undefined),
+  }
+  const typed = said.temperature_c
+  if (
+    typed !== null &&
+    !(
+      Number.isInteger(typed) &&
+      typed >= TEMPERATURE_MIN &&
+      typed <= TEMPERATURE_MAX
+    )
+  ) {
+    return { status: 422, body: { detail: TEMPERATURE_OUT_OF_RANGE } }
+  }
+  conditionsSaid.set(conditionsKept(found.id, scene), said)
+  return {
+    status: 200,
+    body: withConditions(found, scene, checkInScene).conditions,
+  }
 }
 
 // --- the recording of one activity -----------------------------------------------------------
@@ -4391,6 +4593,7 @@ function steadyWork(
 const A_STEADY_WORK = /^GET \/api\/v1\/activities\/([^/]+)\/steady$/
 const A_CHECK_IN =
   /^(?:GET|PUT|DELETE) \/api\/v1\/activities\/([^/]+)\/check-in$/
+const A_CONDITIONS = /^PUT \/api\/v1\/activities\/([^/]+)\/conditions$/
 const A_RECORDING = /^GET \/api\/v1\/activities\/([^/]+)\/recording$/
 const AN_ACTIVITY = /^GET \/api\/v1\/activities\/([^/]+)$/
 const A_CHOICE = /^POST \/api\/v1\/activities\/([^/]+)\/dedup$/
@@ -4415,6 +4618,7 @@ function choose(
   id: string,
   body: unknown,
   scene: Scene,
+  asItStands: (found: ActivityDetail) => ActivityDetail,
 ): { status: number; body: unknown } {
   if (activity(id, scene) === undefined) return NO_SUCH_ACTIVITY
   const choice = (body as { choice?: unknown } | null)?.choice
@@ -4425,7 +4629,8 @@ function choose(
   } else {
     return { status: 422, body: { detail: 'No such choice' } }
   }
-  return { status: 200, body: activity(id, scene) }
+  const now = activity(id, scene)
+  return now ? { status: 200, body: asItStands(now) } : NO_SUCH_ACTIVITY
 }
 
 /**
@@ -19223,6 +19428,7 @@ function answer(
   recordingScene: RecordingScene,
   steadyScene: SteadyScene | null,
   checkInScene: CheckInScene,
+  conditionsScene: ConditionsScene,
 ): { status: number; body?: unknown } | undefined {
   const route = `${method} ${url.pathname}`
   if (route === 'GET /health') return { status: 200, body: { status: 'ok' } }
@@ -19237,7 +19443,27 @@ function answer(
       planScene,
       recordingScene,
     )
-    return found ? { status: 200, body: found } : NO_SUCH_ACTIVITY
+    return found
+      ? {
+          status: 200,
+          body: withConditions(found, conditionsScene, checkInScene),
+        }
+      : NO_SUCH_ACTIVITY
+  }
+  const conditioned = A_CONDITIONS.exec(route)
+  if (conditioned) {
+    return sayConditions(
+      activity(
+        activityIdOf(conditioned[1] ?? ''),
+        scene,
+        sportScene,
+        weightingSet(inputs, sportScene, history),
+        planScene,
+      ),
+      sent,
+      conditionsScene,
+      checkInScene,
+    )
   }
   const wentHow = A_CHECK_IN.exec(route)
   if (wentHow) {
@@ -19339,7 +19565,11 @@ function answer(
     )
   }
   const chosen = A_CHOICE.exec(route)
-  if (chosen) return choose(chosen[1] ?? '', sent, scene)
+  if (chosen) {
+    return choose(chosen[1] ?? '', sent, scene, (found) =>
+      withConditions(found, conditionsScene, checkInScene),
+    )
+  }
   const removal = A_REMOVAL.exec(route)
   if (removal) return removeUpload(removal[1] ?? '', filesScene)
   const raceAsked = A_RACE_DAY.exec(route)
@@ -19669,6 +19899,7 @@ export function mockBackend(): Plugin {
             recordingSceneOf(request.headers.referer),
             steadySceneOf(request.headers.referer),
             checkInSceneOf(request.headers.referer),
+            conditionsSceneOf(request.headers.referer),
           )
           if (found === undefined) {
             next()
