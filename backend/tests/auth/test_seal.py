@@ -1,4 +1,4 @@
-"""The seal on an account's Intervals.icu key (step D2 of stage 5, spec 5.6).
+"""The seal on an account's Intervals.icu key and on its Garmin token (spec 5.6, 7.8).
 
 Every key, secret and id here is made up.
 """
@@ -17,6 +17,37 @@ OTHER_SECRET = SecretStr("another-credentials-key-made-up-for-the-tests-012")
 ACCOUNT = uuid.UUID("01900000-0000-7000-8000-000000000001")
 OTHER_ACCOUNT = uuid.UUID("01900000-0000-7000-8000-000000000002")
 KEY = "made-up-intervals-key"
+# KEY sealed with SECRET for ACCOUNT by the code of before a seal had a purpose.
+SEALED_BEFORE_PURPOSES = bytes.fromhex(
+    "01019e75165dd27302c9e6296c589a56f093832e934af3fdf5b5ccd28ea979e0"
+    "357ae1b7fbbb371ee267f68e6afcbb23961c"
+)
+
+
+def test_a_key_sealed_before_purposes_still_opens() -> None:
+    assert unseal(SECRET, ACCOUNT, SEALED_BEFORE_PURPOSES) == SecretStr(KEY)
+    assert unseal(SECRET, ACCOUNT, SEALED_BEFORE_PURPOSES, purpose="intervals_key") == SecretStr(
+        KEY
+    )
+
+
+def test_a_garmin_token_opens_as_one() -> None:
+    sealed = seal(SECRET, ACCOUNT, SecretStr(KEY), purpose="garmin_token")
+
+    assert unseal(SECRET, ACCOUNT, sealed, purpose="garmin_token") == SecretStr(KEY)
+
+
+def test_a_garmin_token_does_not_open_as_an_intervals_key() -> None:
+    sealed = seal(SECRET, ACCOUNT, SecretStr(KEY), purpose="garmin_token")
+
+    assert unseal(SECRET, ACCOUNT, sealed) is None
+    assert unseal(SECRET, ACCOUNT, sealed, purpose="intervals_key") is None
+
+
+def test_an_intervals_key_does_not_open_as_a_garmin_token() -> None:
+    sealed = seal(SECRET, ACCOUNT, SecretStr(KEY))
+
+    assert unseal(SECRET, ACCOUNT, sealed, purpose="garmin_token") is None
 
 
 @given(key=st.text(), account_id=st.uuids())
