@@ -191,3 +191,88 @@ export const repeatsWords = catalog({
       'Las áreas sombreadas muestran el trabajo planificado: la altura es el rango objetivo y la posición es el momento en que se hizo el trabajo.',
   },
 })
+
+/**
+ * The climbs of the road, under the charts and after the repeats: the table's
+ * heads, its cells and the notes under it. The clock's "0:12:00–0:20:00" is
+ * `repeatsWords`'. `length` and `gradient` are the least a climb is, in the
+ * server's numbers and already formatted.
+ */
+export const climbsWords = catalog({
+  en: {
+    climbs: 'Climbs',
+    /** The heads of the columns. */
+    climb: 'Climb',
+    onTheClock: 'Start and end',
+    length: 'Length',
+    gain: 'Height gained',
+    gradient: 'Gradient',
+    time: 'Time',
+    climbRate: 'Height gained per hour',
+    heartRate: 'Heart rate',
+    power: 'Power',
+    pace: 'Pace',
+    /** The mark of a row. The note under the table starts with the same word. */
+    flagged: 'Flagged',
+    flaggedNote:
+      'Flagged: a check does not trust part of that climb. Its numbers are as recorded.',
+    ruleNote: (length: string, gradient: string) =>
+      `A climb here is ${length} or longer at ${gradient} or steeper.`,
+    timeNote:
+      "The time is on the recording's clock, so a pause on the way up counts.",
+    /** In the place of the table. */
+    noClimb: (length: string, gradient: string) =>
+      `No climb here of ${length} or longer at ${gradient} or steeper.`,
+    /** Under the charts, when boxes are drawn on the altitude. */
+    boxes:
+      'On the altitude chart, the shaded boxes are the climbs: each from its start to its top, as tall as the height gained.',
+  },
+  pt: {
+    climbs: 'Subidas',
+    climb: 'Subida',
+    onTheClock: 'Início e fim',
+    length: 'Extensão',
+    gain: 'Ganho de altitude',
+    gradient: 'Inclinação',
+    time: 'Tempo',
+    climbRate: 'Ganho de altitude por hora',
+    heartRate: 'FC',
+    power: 'Potência',
+    pace: 'Ritmo',
+    flagged: 'Sinalizada',
+    flaggedNote:
+      'Sinalizada: uma verificação não confia em parte dessa subida. Os números estão como foram registrados.',
+    ruleNote: (length, gradient) =>
+      `Aqui, uma subida tem ${length} ou mais, com inclinação de ${gradient} ou mais.`,
+    timeNote:
+      'O tempo é contado do início ao fim da subida no registro, incluindo as pausas no caminho.',
+    noClimb: (length, gradient) =>
+      `Nenhuma subida aqui de ${length} ou mais com inclinação de ${gradient} ou mais.`,
+    boxes:
+      'No gráfico de altitude, as áreas sombreadas são as subidas: cada uma vai do início ao topo, e a altura é o ganho de altitude.',
+  },
+  es: {
+    climbs: 'Subidas',
+    climb: 'Subida',
+    onTheClock: 'Inicio y fin',
+    length: 'Longitud',
+    gain: 'Desnivel',
+    gradient: 'Pendiente',
+    time: 'Tiempo',
+    climbRate: 'Desnivel por hora',
+    heartRate: 'FC',
+    power: 'Potencia',
+    pace: 'Ritmo',
+    flagged: 'Señalada',
+    flaggedNote:
+      'Señalada: una comprobación no confía en parte de esa subida. Sus números están como se registraron.',
+    ruleNote: (length, gradient) =>
+      `Aquí, una subida tiene ${length} o más, con una pendiente del ${gradient} o más.`,
+    timeNote:
+      'El tiempo se cuenta del inicio al fin de la subida en el registro, incluidas las pausas en el camino.',
+    noClimb: (length, gradient) =>
+      `Ninguna subida aquí de ${length} o más con una pendiente del ${gradient} o más.`,
+    boxes:
+      'En el gráfico de altitud, las áreas sombreadas son las subidas: cada una va del inicio a la cima y su altura es el desnivel.',
+  },
+})
