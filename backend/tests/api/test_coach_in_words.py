@@ -8,8 +8,10 @@ up.
 
 import uuid
 from collections.abc import Callable
+from typing import Any
 
 import pytest
+from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from app.api.coach import UNTITLED, sent_to_provider
@@ -22,6 +24,7 @@ from app.chat.contract import (
     ToolCall,
     ToolCallReady,
 )
+from app.db.models import ConversationMessage
 from app.words.languages import Language
 from app.words.wording import in_language
 from tests.api import test_coach as talking
@@ -40,7 +43,7 @@ from tests.api.coach_made_up import (
 )
 from tests.api.test_calendar_in_words import in_each_language
 from tests.api.test_coach import Talk, World
-from tests.chat.standin import MODEL, end
+from tests.chat.standin import MODEL, Call, end
 
 pytestmark = pytest.mark.db
 
@@ -311,3 +314,68 @@ def test_no_provider_is_refused_in_the_language_asked_for(
             "es": ("El entrenador no está conectado: no hay ningún proveedor de modelo definido"),
         }[language],
     )
+
+
+# --- what the model reads and what is stored ----------------------------------------------------
+
+THE_TWO_ROWS_OWN = {"id", "conversation_id", "client_id"}
+
+
+def rows_of(engine: Engine, conversation: uuid.UUID) -> list[dict[str, Any]]:
+    """Every stored column of a conversation's messages, but the ids each has of its own."""
+    table = ConversationMessage.__table__
+    with Session(engine) as session:
+        found = session.execute(
+            select(*table.columns)
+            .where(table.c.conversation_id == conversation)
+            .order_by(table.c.seq)
+        ).mappings()
+        return [
+            {name: value for name, value in row.items() if name not in THE_TWO_ROWS_OWN}
+            for row in found
+        ]
+
+
+@pytest.mark.parametrize("language", ["pt", "es"])
+def test_a_turn_gives_the_model_and_the_store_the_same_as_one_asked_for_in_english(
+    talk: Talk, language: Language
+) -> None:
+    """The instructions, the tools, every message with the workouts' lines and the tools'
+    results: byte for byte, in the first turn and in the one that reads it back."""
+    engine, client = talk.world.engine, talk.world.client
+    # The one title of ours an attached workout has: with no name it is `UNTITLED`.
+    done = talking.an_activity(engine, talk.athlete)
+    unknown = ToolCall("call-3", "no_such_tool", {})
+
+    def two_turns(header: str) -> tuple[list[Call], list[dict[str, Any]]]:
+        conversation = a_conversation(engine, talk.athlete)
+        standin = provide(
+            talk.world.app,
+            [
+                [
+                    TextPiece(REPLIED),
+                    ToolCallReady(ToolCall("call-1", "get_plan", {})),
+                    ToolCallReady(ToolCall("call-2", "get_athlete_state", {})),
+                    ToolCallReady(unknown),
+                    end("tool_use"),
+                ],
+                [TextPiece("Ride easy."), end()],
+                [TextPiece("As I said."), end()],
+            ],
+        )
+        for body in (talking.pointing(("activity", done), text=ASKED), talking.a_body("And now?")):
+            sent = client.post(messages_url(conversation), json=body, headers=asking(header))
+            assert sent.status_code == 200, sent.text
+            # Read in that language between the turns too.
+            client.get(f"{CONVERSATIONS}/{conversation}", headers=asking(header))
+        assert len(standin.calls) == 3
+        return standin.calls, rows_of(engine, conversation)
+
+    calls, rows = two_turns("en")
+    asked_calls, asked_rows = two_turns(language)
+
+    assert repr(asked_calls) == repr(calls)
+    assert repr(asked_rows) == repr(rows)
+    # What was compared holds sentences that have words.
+    assert UNTITLED in repr(calls[0].messages)
+    assert in_language(UNTITLED, language) not in repr(asked_calls)
