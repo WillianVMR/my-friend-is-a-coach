@@ -17,8 +17,9 @@ import {
 import type { WordsOf } from '../../words/catalog'
 import { useWords } from '../../words/useLanguage'
 import styles from './activity.module.css'
+import { ClimbsTable } from './ClimbsTable'
 import own from './recording.module.css'
-import { recordingWords, repeatsWords } from './recordingWords'
+import { climbsWords, recordingWords, repeatsWords } from './recordingWords'
 import { RepeatsTable } from './RepeatsTable'
 import { useWide } from './useWide'
 
@@ -34,6 +35,7 @@ import { useWide } from './useWide'
  *
  * Of an activity that carried out a key session, the planned work stands
  * behind the chart it is read on, and its repeats are a table under them all.
+ * The climbs of the road stand behind the altitude, with a table after that one.
  */
 export function Recording({ id, sport }: { id: string; sport: string }) {
   const words = useWords(recordingWords)
@@ -88,8 +90,8 @@ interface Drawing extends Pick<
   'series' | 'fromZero' | 'upsideDown' | 'highEnd' | 'formatTick' | 'tickSteps'
 > {
   caption: string
-  /** Which work is read on it; none on the altitude. */
-  channel: WorkChannel | null
+  /** What it draws: the planned work stands behind its channel, the climbs behind the altitude. */
+  channel: WorkChannel | 'altitude'
 }
 
 const writePace = (seconds: number) => `${formatPace(seconds)}/km`
@@ -237,7 +239,7 @@ function drawingsOf(recording: Recorded, words: Words): Drawing[] {
   if (altitude !== null) {
     drawings.push({
       caption: `${words.altitude} (m)`,
-      channel: null,
+      channel: 'altitude',
       series: [
         {
           name: words.altitude,
@@ -259,14 +261,25 @@ const boxesOf = ({ work }: Recorded) =>
       found && from !== null && to !== null ? [{ from, to, low, high }] : [],
   )
 
+/** Each climb, from its start to its top: a box behind the altitude. */
+const climbBoxesOf = ({ climbs }: Recorded) =>
+  (climbs?.climbs ?? []).map((row) => ({
+    from: row.starts_at,
+    to: row.ends_at,
+    low: row.from_altitude_m,
+    high: row.to_altitude_m,
+  }))
+
 function Drawn({ recording, sport }: { recording: Recorded; sport: string }) {
   const words = useWords(recordingWords)
   const { boxes: whatTheBoxesAre } = useWords(repeatsWords)
+  const { boxes: whatTheClimbsAre } = useWords(climbsWords)
   const wide = useWide()
   const momentId = useId()
   const tableId = useId()
   const [tableOpen, setTableOpen] = useState(false)
-  const { seconds, flags, point_seconds: pointSeconds, work } = recording
+  const { seconds, flags, point_seconds: pointSeconds } = recording
+  const { work, climbs } = recording
   // From the start: a mouse that leaves a chart goes back there.
   const { shown, choose } = useShown(seconds.length, 0)
 
@@ -286,8 +299,11 @@ function Drawn({ recording, sport }: { recording: Recorded; sport: string }) {
     [flags],
   )
   const boxes = useMemo(() => boxesOf(recording), [recording])
-  const boxed = (channel: WorkChannel | null) =>
-    boxes.length > 0 && channel !== null && channel === work?.channel
+  const climbBoxes = useMemo(() => climbBoxesOf(recording), [recording])
+  const boxed = (channel: Drawing['channel']) =>
+    boxes.length > 0 && channel === work?.channel
+  const climbed = (channel: Drawing['channel']) =>
+    climbBoxes.length > 0 && channel === 'altitude'
 
   /** The whole moment in words, for a screen reader. */
   const describe = (index: number) =>
@@ -334,7 +350,9 @@ function Drawn({ recording, sport }: { recording: Recorded; sport: string }) {
             onChoose={choose}
             describe={describe}
             stretches={stretches}
-            boxes={boxed(channel) ? boxes : undefined}
+            boxes={
+              boxed(channel) ? boxes : climbed(channel) ? climbBoxes : undefined
+            }
             height={wide ? HEIGHT.wide : HEIGHT.phone}
             left={LEFT}
             // The first is the slider of them all.
@@ -358,6 +376,9 @@ function Drawn({ recording, sport }: { recording: Recorded; sport: string }) {
         {drawings.some(({ channel }) => boxed(channel)) && (
           <p>{whatTheBoxesAre}</p>
         )}
+        {drawings.some(({ channel }) => climbed(channel)) && (
+          <p>{whatTheClimbsAre}</p>
+        )}
       </div>
 
       <button
@@ -374,6 +395,7 @@ function Drawn({ recording, sport }: { recording: Recorded; sport: string }) {
       </div>
 
       {work !== null && <RepeatsTable work={work} />}
+      {climbs !== null && <ClimbsTable found={climbs} />}
     </>
   )
 }

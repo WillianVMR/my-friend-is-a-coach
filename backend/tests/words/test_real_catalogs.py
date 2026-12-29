@@ -34,6 +34,7 @@ from tests.words import (
     settings_one,
     settings_two,
     statistics,
+    steady,
 )
 
 LISTED: tuple[str, ...] = (
@@ -47,6 +48,7 @@ LISTED: tuple[str, ...] = (
     *settings_two.SENTENCES,
     *methodologies.SENTENCES,
     *statistics.SENTENCES,
+    *steady.SENTENCES,
 )
 
 ENTRIES = own_catalogs().entries

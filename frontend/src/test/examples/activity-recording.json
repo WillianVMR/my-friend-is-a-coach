@@ -80,5 +80,26 @@
     ],
     "hr_end_seconds": 30,
     "hr_rise_min_seconds": 240
+  },
+  "climbs": {
+    "climbs": [
+      {
+        "starts_at": 2,
+        "ends_at": 11,
+        "seconds": 9,
+        "length_m": 520,
+        "gain_m": 26,
+        "gradient_percent": 5.0,
+        "climb_rate_m_per_h": 10400,
+        "from_altitude_m": 743,
+        "to_altitude_m": 769,
+        "heart_rate": 126,
+        "power": 759,
+        "pace": null,
+        "flagged": true
+      }
+    ],
+    "min_length_m": 500,
+    "min_gradient_percent": 3
   }
 }

@@ -29,9 +29,17 @@ It reads stored rows, writes nothing and asks Intervals.icu nothing. The rules:
    says each of its work steps as found on it (`app.api.matched.recording_work`), from the
    channels of rule 3 with no other read of them, and with the pair the detail names on
    the route's clock. Null for any other.
+11. **The climbs** of a drawn bike ride or run, unless indoors, are found by
+   `app.adaptation.ascents` on the channels of rule 3, with no other read of them, worked
+   out here and stored nowhere. Null for any other, and where there is no road with an
+   altitude to look for them on; an empty list when there is one and it holds none. A
+   climb says power by rule 4's condition and pace on a run alone. Each number is rounded
+   once, by `nearest_whole`, from the climb's own: the gradient to a tenth of a percent, a
+   half going up. So a gain and the two altitudes beside it may differ by a metre.
 
-`drawn` is all the arithmetic (rules 4 to 8), pure: no database and no clock. It answers
-the response's own model, so it stands here rather than beside the thinning.
+`drawn` is the arithmetic of rules 4 to 8 and `recording_climbs` that of rule 11, both
+pure: no database and no clock. They answer the response's own models, so they stand here
+rather than beside the thinning.
 """
 
 import math
@@ -44,11 +52,12 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.adaptation.ascents import MIN_GRADIENT, MIN_LENGTH_M, Ascent, ascents, climb_rate
 from app.adaptation.measured import laid, on_seconds
 from app.adaptation.reads import channels
 from app.adaptation.thinned import thin
 from app.api.activities import NOT_FOUND, FlaggedStretch, flagged_stretches
-from app.api.matched import WORK_UNMEASURED, RecordingWork, recording_work
+from app.api.matched import WORK_UNMEASURED, RecordingWork, recording_work, touches
 from app.athlete.quality import HEART_RATE_FLOOR, POWER_CEILING_WATTS
 from app.athlete.thresholds import today_of
 from app.auth.accounts import session_athlete
@@ -107,6 +116,44 @@ class PaceDrawn(BaseModel):
     axis_slowest: int
 
 
+class ClimbRow(BaseModel):
+    """One climb of the road, as its recording holds it."""
+
+    # Whole seconds on the recording's clock, as `Recording.seconds` and the flags count.
+    starts_at: int
+    ends_at: int
+    # `ends_at` less `starts_at`: on the clock, a pause counted.
+    seconds: int
+    # Whole metres, the gain from its start to its top.
+    length_m: int
+    gain_m: int
+    # The gain over the length, to one decimal.
+    gradient_percent: float
+    # Whole metres climbed per hour of the clock.
+    climb_rate_m_per_h: int
+    # Whole metres at its start and at its top, for the mark on the chart.
+    from_altitude_m: int
+    to_altitude_m: int
+    # Whole beats per minute. Null without a reading, as the two below.
+    heart_rate: int | None
+    # Whole watts; a bike ride whose power was measured only.
+    power: int | None
+    # Whole seconds per kilometre; a run only.
+    pace: int | None
+    # Whether its span touches a stretch a stream check flagged.
+    flagged: bool
+
+
+class RecordingClimbs(BaseModel):
+    """The climbs of an outdoor ride or run, and the least a climb is."""
+
+    # In order. Empty when the road has none.
+    climbs: list[ClimbRow]
+    # The two least numbers of the rule, for the page to say them.
+    min_length_m: int
+    min_gradient_percent: int
+
+
 class Recording(BaseModel):
     """An activity's recording as a chart draws it. Every list of a drawn one is as long
     as `seconds`, null where a point has no reading, as in a pause."""
@@ -130,6 +177,9 @@ class Recording(BaseModel):
     # The work of the key session the activity carried out, step by step. Null unless drawn,
     # and for an activity that carried out no key session with a work step.
     work: RecordingWork | None
+    # The climbs of the road. Null unless drawn, on a sport other than a bike ride or a run,
+    # indoors, and without a road and its altitude to look for them on.
+    climbs: RecordingClimbs | None
 
 
 @router.get(
@@ -142,7 +192,7 @@ def get_recording(
     athlete: Athlete | None = Depends(session_athlete),  # noqa: B008
 ) -> Recording:
     """One activity's recording, thinned to at most 600 points for its page to draw, or why
-    there is nothing to draw; with the planned work found on it."""
+    there is nothing to draw; with the planned work found on it and the climbs of its road."""
     if athlete is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND)
     found = session.execute(
@@ -175,6 +225,7 @@ def get_recording(
     if recording is None:
         return _not_drawn("none", NO_RECORDING)
     recording.flags = flagged_stretches(session, activity_id)
+    flagged = [(one.start_seconds, one.end_seconds) for one in recording.flags]
     recording.work = recording_work(
         session,
         athlete,
@@ -184,7 +235,14 @@ def get_recording(
         measured_power=found.measured_power is True,
         indoor=found.indoor,
         stored=stored,
-        flagged=[(one.start_seconds, one.end_seconds) for one in recording.flags],
+        flagged=flagged,
+    )
+    recording.climbs = recording_climbs(
+        stored,
+        sport=found.sport,
+        measured_power=found.measured_power,
+        indoor=found.indoor,
+        flagged=flagged,
     )
     return recording
 
@@ -202,6 +260,7 @@ def _not_drawn(state: Literal["not_fetched", "refused", "none"], sentence: str) 
         pace=None,
         altitude=None,
         work=None,
+        climbs=None,
     )
 
 
@@ -212,8 +271,8 @@ def drawn(
     measured_power: bool | None,
     indoor: bool | None,
 ) -> Recording | None:
-    """The recording as drawn, without its flags and its planned work; None when there is
-    nothing to draw.
+    """The recording as drawn, without its flags, its planned work and its climbs; None when
+    there is nothing to draw.
 
     `stored` are the stored channels, decoded (NaN for a missing sample), the time channel
     among them."""
@@ -274,11 +333,71 @@ def drawn(
         pace=pace,
         altitude=altitude,
         work=None,
+        climbs=None,
     )
 
 
+def recording_climbs(
+    stored: Mapping[str, Sequence[float]],
+    *,
+    sport: Sport,
+    measured_power: bool | None,
+    indoor: bool | None,
+    flagged: Sequence[tuple[float, float]],
+) -> RecordingClimbs | None:
+    """The climbs of the recording (rule 11), None where they are not looked for.
+
+    `stored` as `drawn` takes them; `flagged` the stretches a stream check flagged.
+    """
+    if sport not in ("bike", "run") or indoor is True:
+        return None
+    time = stored.get("time", ())
+    used = {name: samples for name, samples in stored.items() if len(samples) == len(time)}
+    if "distance" not in used or "altitude" not in used:
+        return None
+    found = ascents(
+        time,
+        used["distance"],
+        used["altitude"],
+        heart_rate=used.get("heart_rate"),
+        power=used.get("power") if sport == "bike" and measured_power is True else None,
+        speed=used.get("speed") if sport == "run" else None,
+    )
+    if found is None:
+        return None
+    return RecordingClimbs(
+        climbs=[climb_row(one, flagged) for one in found],
+        min_length_m=MIN_LENGTH_M,
+        min_gradient_percent=nearest_whole(MIN_GRADIENT * 100),
+    )
+
+
+def climb_row(ascent: Ascent, flagged: Sequence[tuple[float, float]]) -> ClimbRow:
+    """One climb rounded, each number from the climb's own (rule 11)."""
+    return ClimbRow(
+        starts_at=ascent.starts_at,
+        ends_at=ascent.ends_at,
+        seconds=ascent.seconds,
+        length_m=nearest_whole(ascent.length),
+        gain_m=nearest_whole(ascent.gain),
+        # Whole tenths of a percent, then the tenths as a percent.
+        gradient_percent=nearest_whole(ascent.gradient * 1000) / 10,
+        climb_rate_m_per_h=nearest_whole(climb_rate(ascent.gain, ascent.seconds)),
+        from_altitude_m=nearest_whole(ascent.start_height),
+        to_altitude_m=nearest_whole(ascent.top_height),
+        heart_rate=_nearest(ascent.heart_rate),
+        power=_nearest(ascent.power),
+        pace=_nearest(ascent.pace),
+        flagged=touches(ascent.starts_at, ascent.ends_at, flagged),
+    )
+
+
+def _nearest(value: float | None) -> int | None:
+    return None if value is None else nearest_whole(value)
+
+
 def _whole(values: Sequence[float | None]) -> list[int | None]:
-    return [None if value is None else nearest_whole(value) for value in values]
+    return [_nearest(value) for value in values]
 
 
 def _paces(speeds: Sequence[float | None]) -> list[int | None]:

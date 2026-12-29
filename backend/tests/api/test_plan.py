@@ -1477,6 +1477,7 @@ INTERVALS = Made(
     ),
     ftp_step("cooldown", 600, (0.40, 0.55), (100, 138)),
     reason="key",
+    category="high",
 )
 
 # Saturday 23 January at 08:00 outdoors, by heart rate: 5,400 s at 0.69-0.83 of LTHR:
@@ -1510,6 +1511,21 @@ def not_found(api: TestClient, id: str) -> None:
 def athlete_id(engine: Engine) -> uuid.UUID:
     with Session(engine) as session, session.begin():
         return an_athlete(session).id
+
+
+def fuel_said(kind: str, **others: Any) -> dict[str, Any]:
+    """`fuel` as the page answers it: everything null or false but what is given."""
+    return {
+        "kind": kind,
+        "low_g_per_hour": None,
+        "high_g_per_hour": None,
+        "low_g": None,
+        "high_g": None,
+        "lower_end_enough": False,
+        "mix_above_g_per_hour": None,
+        "by_brick": False,
+        **others,
+    }
 
 
 def test_a_planned_session_has_its_steps_targets_and_text(
@@ -1603,6 +1619,8 @@ def test_a_planned_session_has_its_steps_targets_and_text(
         # No ride on its day, which is still to come: neither done nor missed.
         "done": None,
         "missed": False,
+        # A key session of 55 minutes: a small amount or a mouth rinse, no number.
+        "fuel": fuel_said("optional"),
     }
 
 
@@ -2616,6 +2634,105 @@ def test_two_legs_with_one_place_answer_no_brick(
     assert [one["brick"] for one in week["sessions"]] == [None, None]
     assert a_planned_session(api, str(ride))["brick"] is None
     assert a_planned_session(api, str(run))["brick"] is None
+
+
+# --- what a session takes (step F1) -----------------------------------------------------------
+
+
+def easy_ride(seconds: int) -> Made:
+    return Made(
+        date(2027, 1, 23),
+        time(8, 0),
+        "Endurance outdoors",
+        120.0,
+        lthr_step("work", seconds, (0.69, 0.83), (110, 133)),
+        reason="long",
+        environment="outdoor",
+        level=None,
+    )
+
+
+def test_the_page_says_what_a_session_read_alone_takes(
+    api: TestClient, engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    # An easy ride of 40 minutes; one of 3 hours, easy: 3 x 60 = 180 g and 3 x 90 = 270 g,
+    # above 60 g an hour at its high end; and the key ride of 55 minutes.
+    short, long, key = store_plan(
+        engine,
+        athlete_id,
+        MONDAY,
+        [easy_ride(2_400), easy_ride(10_800), INTERVALS],
+        made_at=NOW,
+    )
+
+    assert a_planned_session(api, str(short))["fuel"] == fuel_said("none")
+    assert a_planned_session(api, str(key))["fuel"] == fuel_said("optional")
+    in_all = fuel_said(
+        "range",
+        low_g_per_hour=60,
+        high_g_per_hour=90,
+        low_g=180,
+        high_g=270,
+        lower_end_enough=True,
+        mix_above_g_per_hour=60,
+    )
+    assert a_planned_session(api, str(long))["fuel"] == in_all
+
+    # A skipped session is still answered.
+    edited(engine, long, status="skipped")
+    assert a_planned_session(api, str(long))["fuel"] == in_all
+
+
+def test_the_page_of_a_swim_says_it_has_no_target_in_the_water(
+    api: TestClient, engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    swim = Made(
+        date(2027, 1, 21),
+        time(7, 0),
+        "Easy swim",
+        25.0,
+        PlannedStep(
+            kind="work",
+            seconds=5_400,
+            anchor="css",
+            range=(8.0, 14.0),
+            power_equivalent=None,
+            resolved=(113, 119),
+        ),
+        environment="pool",
+        level=None,
+        snapshot=Snapshot(ftp=None, lthr=None, css=105.0),
+        sport="swim",
+    )
+    (one,) = store_plan(engine, athlete_id, MONDAY, [swim], made_at=NOW)
+
+    assert a_planned_session(api, str(one))["fuel"] == fuel_said("not_in_water")
+
+
+def test_the_page_of_a_leg_says_its_bricks_range_over_its_own_time(
+    api: TestClient, engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    # 5,400 + 1,200 = 6,600 s, 1 h 50 min: 30 to 60 g an hour. The ride's hour and a half
+    # is 45 and 90 g, the run's 20 minutes 10 and 20 g; both legs are easy.
+    ride, run = store_plan(
+        engine, athlete_id, MONDAY, [RIDE_LEG, RUN_LEG], made_at=NOW, parameters=WITH_BRICKS
+    )
+    the_range = {
+        "low_g_per_hour": 30,
+        "high_g_per_hour": 60,
+        "lower_end_enough": True,
+    }
+
+    assert a_planned_session(api, str(ride))["fuel"] == fuel_said(
+        "range", **the_range, low_g=45, high_g=90, by_brick=True
+    )
+    assert a_planned_session(api, str(run))["fuel"] == fuel_said(
+        "range", **the_range, low_g=10, high_g=20, by_brick=True
+    )
+
+    # Left alone by a deletion the run is no brick's leg: 20 easy minutes take none.
+    edited(engine, ride, status="deleted", origin="manual")
+    assert a_planned_session(api, str(run))["fuel"] == fuel_said("none")
 
 
 # --- the week brief (stage 3) ----------------------------------------------------------------

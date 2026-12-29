@@ -97,6 +97,11 @@ export function formatWatts(watts: number): string {
   return `${whole().format(watts)} W`
 }
 
+/** Work the server gives in joules, in kilojoules to one decimal: 17.5 kJ. */
+export function formatKilojoules(joules: number): string {
+  return `${formatNumber(joules / 1000)} kJ`
+}
+
 /** A heart rate in whole beats per minute: 165 bpm. */
 export function formatHeartRate(beatsPerMinute: number): string {
   return `${whole().format(beatsPerMinute)} bpm`
@@ -204,6 +209,11 @@ const percentSign = () =>
  */
 export function formatPercent(percentage: number): string {
   return `${whole().format(percentage)}${percentSign()}`
+}
+
+/** A percentage the server gives to one decimal, always with it: 3.2 as 3.2%, 2 as 2.0%. */
+export function formatPercentToTenth(percentage: number): string {
+  return `${formatNumber(percentage)}${percentSign()}`
 }
 
 /** A share as a percentage without its sign: 0.97 as 97. */
@@ -509,6 +519,16 @@ export function formatDistance(metres: number, sport: string): string {
  */
 export function formatMetres(metres: number): string {
   return `${whole().format(metres)} m`
+}
+
+/** The length of a stretch of road: 850 m, and from a kilometre up 2.1 km. */
+export function formatRoadLength(metres: number): string {
+  return metres < 1000 ? formatMetres(metres) : formatDistance(metres, 'bike')
+}
+
+/** Whole metres climbed in an hour: 934 m/h, 1,050 m/h. */
+export function formatClimbRate(metresPerHour: number): string {
+  return `${whole().format(metresPerHour)} m/h`
 }
 
 const kilometresAsSent = inEachLanguage(

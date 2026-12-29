@@ -96,6 +96,7 @@ class Made:
         snapshot: Snapshot = SNAPSHOT,
         sport: str = "bike",
         brick: int | None = None,
+        category: str = "low",
     ) -> None:
         self.day = day
         self.start = start
@@ -109,6 +110,7 @@ class Made:
         self.sport = sport
         # Its place among the legs of its day's brick, or None for no leg.
         self.brick = brick
+        self.category = category
 
 
 def store_plan(
@@ -232,7 +234,7 @@ def _row(week: PlanWeek, one: Made) -> PlannedSessionRow:
         title=one.title,
         is_key=one.reason == "key",
         reason=one.reason,
-        category="low",
+        category=one.category,
         steps=steps_to_json(one.steps),
         seconds=_seconds(one.steps),
         planned_load=one.load,

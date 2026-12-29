@@ -27,9 +27,18 @@ and nobody has read them yet.
 The eight rows with the path of `recordingWords.ts` and a line above 100 were added on 2026-12-28
 with the table of repeats on an activity's page (spec 4.1), after a blind reading of its
 Portuguese by a model; the athlete has not read them yet.
+The five rows from Climb to Height gained per hour were added on 2026-12-29 with the table of
+climbs on that page (spec 4.1), after a blind reading of its Portuguese by a model; nobody has
+read their Spanish, and the athlete has not read them yet.
+The rows whose path is `P/calendar/steadyWords.ts` were added on 2026-12-29 with the section
+Steady work of that page (spec 4.1), and nobody has read them yet.
 The 29 rows under Statistics of the section Intensity, and the 17 after them of the section Recovery
 signals, were added on 2026-12-28 and were true then; the athlete has not read them either.
+The rows after those, of the pace curve, critical power and the fitted curve, were added on
+2026-12-29, and the athlete has not read them yet.
 The rows of step 8 of the languages were added on 2026-12-29 and were true then.
+The rows whose path is `P/calendar/fuelWords.ts` were added on 2026-12-29 with the part Fuel of a
+planned session's page (spec 4.1), and nobody has read them yet.
 
 ## 1. How the app speaks
 
@@ -130,6 +139,10 @@ Rules for every translator.
 | Highest / Fastest (of the seconds a point stands for) | "highest 312 W" `P/calendar/recordingWords.ts:14` | máxima 312 W / mais rápido 4:05/km | máxima 312 W / más rápido 4:05/km | Agrees with power and heart rate, feminine, and with pace, masculine. |
 | Altitude | "Altitude" `P/calendar/recordingWords.ts:11` | Altitude | Altitud |  |
 | Power curve | "Left out of the power curve" `P/calendar/activityPageWords.ts:193` | Curva de potência | Curva de potencia | **?** The sentence ends "conta como ausência de potência" / "cuenta como ausencia de potencia": "zero de potência" / "potencia cero" says a number the English does not. |
+| Steady work | "Steady work" `P/calendar/steadyWords.ts:9` | Trabalho constante | Trabajo constante | **?** The heading of the part, of a ride at an even power. "Constant" is the power, not the athlete's habit. The part measured: "a parte constante" / "la parte constante"; "not steady enough": "não foi constante o bastante" / "no fue lo bastante constante". |
+| Decoupling | "Decoupling: how much the power" `P/calendar/steadyWords.ts:16` | Desacoplamento | Desacoplamiento | **?** How far power over heart rate changed from one half to the other. Always with its sentence of what it is: the word alone says little. |
+| Power to heart rate | "Power to heart rate fell by" `P/calendar/steadyWords.ts:12` | A relação entre potência e frequência cardíaca | La relación entre potencia y frecuencia cardíaca | One divided by the other. "Fell" / "rose": "caiu" / "subiu", "bajó" / "subió". |
+| First half / Second half (of the steady part) | "from the first half to the second" `P/calendar/steadyWords.ts:12` | Primeira metade / Segunda metade | Primera mitad / Segunda mitad | Feminine in both. In the table the head is "Half", "Metade" / "Mitad", and its rows "Primeira" / "Segunda", "Primera" / "Segunda". |
 | Starts from (a load) | "starts from" `P/planning/reportBlockWords.tsx:38` | Parte de | Parte de | The server says it of the same load: "toda semana parte da carga já feita". |
 | To catch up | "Nothing is added to catch up" `B/words/catalogs/report.yaml:7` | Para compensar | Para compensar | **?** "Recuperar" weighed: it clashes with Recovery and with a session made up. |
 | Worked out as usual | "is worked out as usual" `B/words/catalogs/report.yaml:10` | Calculada normalmente | Se calcula con normalidad | **?** Of a load. "Como sempre" / "como siempre" weighed. |
@@ -147,6 +160,11 @@ Rules for every translator.
 | Furthest distance | "Your furthest distance" `P/settings/whatTrainingShowsWords.tsx:336` | Maior distância | Mayor distancia | In Portuguese and Spanish the line adds "in each duration". |
 | Hills (corrected for) | "corrected for hills" `B/words/catalogs/proposals.yaml:27` | Subidas e descidas | Subidas y bajadas | **?** "Ladeiras" / "cuestas" weighed. |
 | Altitude profile | "with an altitude profile" `B/words/catalogs/proposals.yaml:12` | Perfil de altitude | Perfil de altitud |  |
+| Climb / Climbs (of a road) | "Climbs" `P/calendar/recordingWords.ts:203` | Subida / Subidas | Subida / Subidas | A stretch of road, one row of a table. Of a heart rate say what rises: "a subida da FC". |
+| Length (of a climb) | "Length" `P/calendar/recordingWords.ts:207` | Extensão | Longitud | The head of a column. Not Distance, which is the whole activity's. |
+| Height gained | "Height gained" `P/calendar/recordingWords.ts:208` | Ganho de altitude | Desnivel | From a climb's start to its top. |
+| Gradient | "Gradient" `P/calendar/recordingWords.ts:209` | Inclinação | Pendiente | An average over the climb: "inclinação média" / "pendiente media" in a sentence. |
+| Height gained per hour | "Height gained per hour" `P/calendar/recordingWords.ts:211` | Ganho de altitude por hora | Desnivel por hora | Follows Height gained. In m/h. |
 | Worked out again (a load) | "is worked out again" `P/settings/thresholdsSectionWords.tsx:198` | Recalculada | Se vuelve a calcular | "Calculada de novo" / "recalculada" weighed. |
 | Constant (of a load) | "The constant of the heart-rate load" `P/settings/profileWords.ts:19` | Constante | Constante |  |
 | Beats per minute | "beats per minute" `B/words/catalogs/thresholds.yaml:11` | Batimentos por minuto | Latidos por minuto | In a sentence and in a field's name; beside a figure the unit is bpm. As Beats. |
@@ -300,6 +318,11 @@ Rules for every translator.
 | Top level | "This is the top level" `B/words/catalogs/report.yaml:21` | Nível mais alto | Nivel más alto | "Último nível" / "último nivel" weighed. |
 | Becomes (an easy session) | "so it becomes an easy session" `B/words/catalogs/adapt.yaml:12` | Vira | Se convierte en | PT: "se torna" is formal. |
 | Sets (in training) | "Sets in training" `B/words/catalogs/proposals.yaml:50` | As séries dos treinos | Las series de los entrenamientos | **?** PT: "tiros", the word of Repeats, weighed: a set is of several. |
+| Fuel (the part's heading) | "Fuel" `P/calendar/fuelWords.ts` | Alimentação no treino | Alimentación en el entrenamiento | **?** "Combustível" / "combustible" reads as petrol. During the session only, never the day's meals. |
+| Carbohydrate | "g of carbohydrate an hour" `P/calendar/fuelWords.ts` | Carboidrato | Carbohidrato | The plural in a sentence, "carboidratos" / "carbohidratos", as the page has it. |
+| Grams an hour | "60 g an hour" `P/calendar/fuelWords.ts` | g por hora | g por hora | The unit stays "g", as km and min do. |
+| Mouth rinse | "a mouth rinse" `P/calendar/fuelWords.ts` | Bochecho | Enjuague bucal | **?** A carbohydrate drink held in the mouth and spat out. ES: "enjuague bucal" is also the product sold for the teeth. |
+| Glucose and fructose mix | "a mix of glucose and fructose" `P/calendar/fuelWords.ts` | Mistura de glicose e frutose | Mezcla de glucosa y fructosa |  |
 
 ### Marks and verdicts on a session
 
@@ -332,7 +355,7 @@ Rules for every translator.
 | Held (a ceiling) | "Held." `P/calendar/matchedWords.tsx:50` | Respeitado | Respetado | **?** Agrees with "teto" / "techo". "Mantido" / "Mantenido" weighed. |
 | Over (a ceiling) | "Over." `P/calendar/matchedWords.tsx:51` | Ultrapassado | Superado | **?** PT: it also means out of date. "Acima" / "Por encima" would repeat in the next line. |
 | Held (what a repeat held against its target) | "Held" `P/calendar/recordingWords.ts:114` | Média | Media | The head of a column: the mean of the whole repeat. "Mantido" / "Mantenido" weighed: alone as a column's head it read as a status. Apart from Held of a ceiling, "Respeitado" / "Respetado". |
-| Heart rate since the first (repeat) | "Heart rate since the first" `P/calendar/recordingWords.ts:115` | FC desde o 1º tiro | FC desde la 1.ª serie | The rise in a sentence: "a subida da FC" / "la subida de la FC". "Subida" alone is a climb. |
+| Heart rate since the first (repeat) | "Heart rate since the first" `P/calendar/recordingWords.ts:115` | FC desde o 1º tiro | FC desde la 1.ª serie | The rise in a sentence: "a subida da FC" / "la subida de la FC". "Subida" alone is a climb of the road, the row Climb. |
 | Heart rate at the end (of a repeat) | "Heart rate at the end" `P/calendar/recordingWords.ts:116` | FC no fim | FC al final |  |
 | Read by (a pace) | "Read by the pace as recorded." `B/words/catalogs/sessions.yaml:55` | Leitura pelo ritmo | Lectura por el ritmo | A noun, to avoid agreement. |
 | Already trained | "This session was already trained" `B/words/catalogs/adapt.yaml:29` | Já foi feito | Ya se hizo | **?** The opposite of "não foi feito" / "no se hizo", in the same words. "Já foi treinado" / "ya se entrenó" weighed: neither is said of a session. |
@@ -712,6 +735,26 @@ Rules for every translator.
 | By night | "by night" `P/statistics/recoveryWords.ts:34` | por noite | por noche | The table's caption, after the signal's name. |
 | Sleep below your usual (any night) | "Sleep more than 90 minutes below your usual." `B/words/catalogs/statistics.yaml:16` | Sono mais de 90 minutos abaixo do seu habitual. | Sueño más de 90 minutos por debajo de lo habitual en ti. | Readiness says "Last night's sleep" of last night alone. |
 | Not enough nights for an average | "Not enough nights for an average: it needs 4 of the 7 that end with this one." `B/words/catalogs/statistics.yaml:19` | Não há noites suficientes para uma média: são necessárias 4 das 7 que terminam com esta. | No hay noches suficientes para una media: se necesitan 4 de las 7 que terminan con esta. | **?** The ending: this one is the night shown. |
+| Pace curve | "Pace curve" `P/statistics/paceCurveWords.ts:11` | Curva de ritmo | Curva de ritmo | The heading. Follows Power curve. |
+| Hill-corrected | "Hill-corrected" `P/statistics/paceCurveWords.ts:22` | Ajustado à inclinação | Ajustado a la pendiente | **?** Said of the pace. Follows Grade-adjusted pace. |
+| As recorded | "As recorded" `P/statistics/paceCurveWords.ts:23` | Como registrado | Como se registró | The other form: the hills left in. |
+| On the flat | "would have given on the flat" `P/statistics/paceCurveWords.ts:25` | no plano | en llano | **?** PT: "plano" is also a training plan, in the same section. |
+| The hills left in | "with the hills left in" `P/statistics/paceCurveWords.ts:27` | sem corrigir as subidas e descidas | sin corregir las subidas y bajadas |  |
+| Last 90 days | "Last 90 days" `P/statistics/paceCurveWords.ts:28` | Últimos 90 dias | Últimos 90 días | The name of a line, as the two after it. |
+| The 90 days before | "The 90 days before" `P/statistics/paceCurveWords.ts:29` | 90 dias anteriores | 90 días anteriores |  |
+| All time | "All time" `P/statistics/paceCurveWords.ts:30` | Todo o histórico | Todo el historial |  |
+| No run this long | "No run this long" `P/statistics/paceCurveWords.ts:32` | Nenhuma tão longa | Ninguna tan larga | **?** Short, for a phone: the run is not named, and the feminine agrees with "corrida" / "sesión". |
+| Duration shown | "Duration shown" `P/statistics/paceCurveWords.ts:34` | Duração mostrada | Duración mostrada | Follows Week shown. |
+| Best pace | "Best pace" `P/statistics/paceCurveWords.ts:36` | Melhor ritmo | Mejor ritmo |  |
+| Set on (the day of a best) | "Set on" `P/statistics/paceCurveWords.ts:37` | Dia | Día | The head of a column of days. |
+| Critical speed | "critical speed" `P/statistics/paceCurveWords.ts:45` | velocidade crítica | velocidad crítica | Said as a pace. |
+| With 172 m above it | "with 172 m above it" `P/statistics/paceCurveWords.ts:45` | acima dela | por encima de ella | **?** The distance above critical speed. The number is the server's. |
+| A reading of your best efforts | "a reading of your best efforts" `P/statistics/paceCurveWords.ts:47` | uma leitura dos seus melhores esforços | una lectura de tus mejores esfuerzos | **?** Not a threshold. The same of critical power, in `P/statistics/powerCurveWords.ts`. |
+| Work above it | "of work above it" `P/statistics/powerCurveWords.ts:12` | trabalho acima dela | trabajo por encima de ella | **?** The work above critical power, in kilojoules. |
+| Fitted curve | "Fitted curve" `P/statistics/fittedCurveWords.ts:6` | Curva ajustada | Curva ajustada | **?** The curve fitted to the best efforts, in both sections. |
+| Outside the fit | "Outside the fit" `P/statistics/fittedCurveWords.ts:8` | Fora do ajuste | Fuera del ajuste | **?** At a length of time the fitted curve does not reach. |
+| The thin line with dots | "The thin line with dots" `P/statistics/fittedCurveWords.ts:10` | A linha fina com pontos | La línea fina con puntos | How the chart draws it. |
+| No critical power to show | "Your rides with power of the last 90 days do not reach 3 of the durations" `B/words/catalogs/statistics.yaml:5` | Seus pedais com potência dos últimos 90 dias não cobrem 3 das durações entre 3 e 15 minutos, sendo uma de 5 minutos ou menos e outra de 12 minutos ou mais, por isso não há potência crítica para mostrar | Tus sesiones en bici con potencia de los últimos 90 días no cubren 3 de las duraciones entre 3 y 15 minutos, una de ellas de 5 minutos o menos y otra de 12 minutos o más, por eso no hay ninguna potencia crítica que mostrar | The whole sentence. The screen adds its full stop. |
 
 ## 3. The methodology and template names
 
@@ -839,11 +882,16 @@ de esta forma", the sentence of too little time counted, "sem potência registra
 registrada", "ainda sem cálculo" / "aún sin calcular", and "traços curtos" / "líneas cortas" for the
 lines of the aim.
 
-The 17 rows of Recovery signals, the last under Statistics, were written by the builders of that section
+The 17 rows of Recovery signals, under Statistics too, were written by the builders of that section
 and of its route on 2026-12-28 (spec 4.3), and the athlete has not read them yet. The Spanish has no
 reader. The 3 marked **?** are the first to look at: "Sono curto abaixo de" / "Sueño corto por debajo
 de" for Short under; the endings "com base nos 60 dias anteriores" / "a partir de los 60 días
 anteriores"; and "que terminam com esta" / "que terminan con esta".
+
+The rows of the pace curve, critical power and the fitted curve, the last under Statistics, were
+written by the builders of those sections and of their routes on 2026-12-29 (spec 4.3), and the
+athlete has not read them yet. The Spanish has no reader. The ones marked **?** are the first to look
+at, and "no plano" before the others: the same section says "plano" of a training plan.
 
 Step 5 of the languages, the rules a week breaks, added these. All are open: the athlete had not
 read the step's Portuguese when it was pushed, and for each the wording in the catalogs stands

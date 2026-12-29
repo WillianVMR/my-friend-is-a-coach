@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  formatClimbRate,
   formatDayOfInstant,
   formatDurationToTheSecond,
   formatFactor,
@@ -7,7 +8,9 @@ import {
   formatKilometres,
   formatMetres,
   formatPace,
+  formatPercentToTenth,
   formatRange,
+  formatRoadLength,
   formatSecondsChangeRange,
   formatShareChange,
   formatShareRange,
@@ -71,6 +74,14 @@ describe('a share with its direction', () => {
 
   it('writes no decimal where there is none', () => {
     expect(formatShareChange(0.1)).toBe('+10%')
+  })
+})
+
+describe('a percentage to one decimal, as the server gives it', () => {
+  it('keeps its decimal when that is 0', () => {
+    expect(formatPercentToTenth(3.2)).toBe('3.2%')
+    expect(formatPercentToTenth(2)).toBe('2.0%')
+    expect(formatPercentToTenth(0)).toBe('0.0%')
   })
 })
 
@@ -200,5 +211,19 @@ describe('a distance in whole metres', () => {
   it('writes the metres rounded, with a separator for thousands', () => {
     expect(formatMetres(920)).toBe('920 m')
     expect(formatMetres(7400.4)).toBe('7,400 m')
+  })
+})
+
+describe('the numbers of a climb', () => {
+  it('writes a length under a kilometre in metres, and from there in kilometres', () => {
+    expect(formatRoadLength(500)).toBe('500 m')
+    expect(formatRoadLength(999)).toBe('999 m')
+    expect(formatRoadLength(1000)).toBe('1.0 km')
+    expect(formatRoadLength(12_340)).toBe('12.3 km')
+  })
+
+  it('writes the metres climbed in an hour', () => {
+    expect(formatClimbRate(934)).toBe('934 m/h')
+    expect(formatClimbRate(1050)).toBe('1,050 m/h')
   })
 })

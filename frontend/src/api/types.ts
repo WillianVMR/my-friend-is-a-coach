@@ -90,6 +90,83 @@ export interface PowerCurve {
   today: string | null
   /** The last 90 days, the 90 before them, and all of the history, in that order. */
   curves: WindowCurve[]
+  /** Over the last 90 days. Absent before the first sync. */
+  critical_power?: CriticalPowerReading
+}
+
+/** Critical power read from the efforts the FTP's proposal reads. No threshold: no plan reads it. */
+export interface CriticalPowerReading {
+  /** The period read: the last 90 days, both days included. */
+  first_day: string
+  last_day: string
+  /** Null when the efforts are too few or too close together. */
+  fit: {
+    /** Critical power in whole watts. */
+    watts: number
+    /** The work above it, in whole joules. */
+    w_prime_joules: number
+    /** The efforts fitted, from 3 to 15 minutes, shortest first. */
+    efforts: CurvePoint[]
+    /** What the fit gives from the shortest of them to the longest, in whole watts. */
+    fitted: { seconds: number; watts: number }[]
+  } | null
+  /** The server's sentence for no fit, shown as sent, with no full stop. Null with a fit. */
+  no_fit: string | null
+}
+
+export interface PacePoint {
+  seconds: number
+  /** The furthest covered in that time, to one decimal. */
+  metres: number
+  /** Whole seconds per kilometre. */
+  pace: number
+  /** The day of the run that did it. */
+  day: string
+}
+
+export interface WindowPaceCurve {
+  window: CurveWindow
+  /** The period's first and last day; neither for all of the history. */
+  first_day: string | null
+  last_day: string | null
+  /** How many runs both forms are read from. */
+  runs: number
+  /** Hill-corrected. Shortest duration first, up to the longest any run of the period reaches. */
+  flat: PacePoint[]
+  /** As recorded, of the same runs. */
+  recorded: PacePoint[]
+}
+
+/** Critical speed read from the efforts the threshold pace's proposal reads. No threshold either. */
+export interface CriticalSpeedReading {
+  /** The period read: the last 90 days, both days included. */
+  first_day: string
+  last_day: string
+  /** Null when no fit stands. */
+  fit: {
+    /** The pace of the critical speed, in whole seconds per kilometre. */
+    pace: number
+    /** The distance above it, in whole metres. */
+    d_prime_metres: number
+    /** The hill-corrected efforts fitted, from 3 to 30 minutes, shortest first. */
+    efforts: PacePoint[]
+    /** What the fit gives from the shortest of them to the longest. */
+    fitted: { seconds: number; metres: number; pace: number }[]
+  } | null
+  no_fit: RunThresholdProposal['no_fit']
+  /** The server's sentence for `no_fit`, shown as sent, with no full stop. */
+  why: string | null
+}
+
+export interface PaceCurve {
+  /** The day the periods end on. Null before the first sync. */
+  today: string | null
+  /** The last 90 days, the 90 before them, and all of the history, in that order. */
+  curves: WindowPaceCurve[]
+  /** Over the last 90 days. Null before the first sync. */
+  critical_speed: CriticalSpeedReading | null
+  /** Outdoor runs of the last 90 days a sync still has to read. */
+  waiting: number
 }
 
 /** How many of the things compared agree, where nothing asks for a share of them. */
@@ -1257,6 +1334,74 @@ export interface Recording {
    * drawn, and for an activity that carried out no key session with a work step.
    */
   work: RecordingWork | null
+  /**
+   * The climbs of the road. Null unless drawn, on a sport other than a bike ride or a run,
+   * indoors, and without a road and its altitude to look for them on.
+   */
+  climbs: RecordingClimbs | null
+}
+
+/** The climbs of an outdoor ride or run, and the least a climb is. */
+export interface RecordingClimbs {
+  /** In order. Empty when the road has none. */
+  climbs: ClimbRow[]
+  /** The two least numbers of the rule: whole metres, and whole percent. */
+  min_length_m: number
+  min_gradient_percent: number
+}
+
+/** One climb of the road, as its recording holds it. */
+export interface ClimbRow {
+  /** Whole seconds on the recording's clock, which its points and its flags count on. */
+  starts_at: number
+  ends_at: number
+  /** From one to the other on the clock, a pause counted. */
+  seconds: number
+  /** Whole metres: its length, and the gain from its start to its top. */
+  length_m: number
+  gain_m: number
+  /** The gain over the length, in percent to one decimal. */
+  gradient_percent: number
+  /** Whole metres climbed per hour of the clock. */
+  climb_rate_m_per_h: number
+  /** Whole metres above the sea at its start and at its top. */
+  from_altitude_m: number
+  to_altitude_m: number
+  /** Whole beats per minute. Null without a reading, as the two below. */
+  heart_rate: number | null
+  /** Whole watts; only on a ride whose power was measured. */
+  power: number | null
+  /** Whole seconds per kilometre; only on a run. */
+  pace: number | null
+  /** Whether a flagged stretch touches it. */
+  flagged: boolean
+}
+
+/** The averages of one half of the steady stretch, in whole numbers. */
+export interface SteadyHalf {
+  power_watts: number
+  heart_rate_bpm: number
+}
+
+/**
+ * The steady work of a ride on the trainer: how far power over heart rate went from the
+ * first half of it to the second. Everything but the state is null for an activity that
+ * is no such ride, and everything but the sentence for one not measured.
+ */
+export interface SteadyWork {
+  state: 'measured' | 'not_measured' | 'none'
+  /** Why it is not measured, in the server's words. Null otherwise. */
+  sentence: string | null
+  /** How much power over heart rate fell, in percent to one decimal: below zero when it rose. */
+  decoupling_percent: number | null
+  /** Which way it went, and by how much without a sign. No change is a fall of 0. */
+  direction: 'fell' | 'rose' | null
+  change_percent: number | null
+  /** The stretch on the recording's clock, pauses included. */
+  starts_seconds: number | null
+  ends_seconds: number | null
+  first: SteadyHalf | null
+  second: SteadyHalf | null
 }
 
 /** The work of a key session on the recording of the activity that carried it out. */
@@ -3009,6 +3154,35 @@ export interface PlannedSessionDetail extends PlanSession {
   done: SessionDone | null
   /** True when the session is missed; then `done` is null. */
   missed: boolean
+  /** How much carbohydrate to take during it. */
+  fuel: FuelSaid
+}
+
+/**
+ * How much carbohydrate to take during a planned session, as the server works it
+ * out from its sport, its length and how hard it is; the page words it.
+ */
+export interface FuelSaid {
+  /**
+   * `optional` is a small amount or a mouth rinse, with no number; `not_in_water`
+   * a swim, which has no target.
+   */
+  kind: 'none' | 'optional' | 'range' | 'not_in_water'
+  /** Grams an hour. These two and the two below are null unless the kind is `range`. */
+  low_g_per_hour: number | null
+  high_g_per_hour: number | null
+  /** The same ends over this session's own planned time, in whole grams. */
+  low_g: number | null
+  high_g: number | null
+  /** True for a range of a session of low intensity, which a key session can be. */
+  lower_end_enough: boolean
+  /**
+   * The grams an hour above which a mix of glucose and fructose is needed; null
+   * when the range does not reach above it.
+   */
+  mix_above_g_per_hour: number | null
+  /** True for a leg of a brick, whose legs chose it together; never for a swim. */
+  by_brick: boolean
 }
 
 /** The activity that carried a planned session out, as the session's page shows it. */

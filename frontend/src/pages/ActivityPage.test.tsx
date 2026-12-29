@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { ActivityDetail } from '../api/types'
+import { besideAnActivity } from '../test/activityPage'
 import { coachOffRoutes } from '../test/coach'
 import { loggedIn, stubBackend } from '../test/backend'
 import { itIs } from '../test/clock'
@@ -24,7 +25,6 @@ import {
   thresholdsExample,
 } from '../test/examples'
 import { figures } from '../test/read'
-import { recordingRoute } from '../test/recording'
 import { renderApp } from '../test/render'
 
 const ME = 'GET /api/v1/auth/me'
@@ -40,7 +40,7 @@ function backend(routes: Record<string, () => Response | Promise<Response>>) {
   return stubBackend({
     [ME]: loggedIn,
     ...coachOffRoutes,
-    ...recordingRoute(ID),
+    ...besideAnActivity(ID),
     ...routes,
   })
 }
@@ -632,7 +632,7 @@ describe("a run's pace", () => {
   const RUN_PAGE = `/calendar/activity/${RUN_ID}`
 
   it('shows a hilly run outdoors with its pace and its grade-adjusted pace, per km', async () => {
-    backend({ [RUN]: json(activityRunExample), ...recordingRoute(RUN_ID) })
+    backend({ [RUN]: json(activityRunExample), ...besideAnActivity(RUN_ID) })
 
     renderApp(RUN_PAGE)
 
@@ -655,7 +655,7 @@ describe("a run's pace", () => {
         indoor: true,
         grade_adjusted_pace: null,
       }),
-      ...recordingRoute(RUN_ID),
+      ...besideAnActivity(RUN_ID),
     })
 
     renderApp(RUN_PAGE)
@@ -741,7 +741,7 @@ describe('the other recordings of a workout', () => {
         counts: false,
         copies: [],
       }),
-      ...recordingRoute('019ab2c0-0000-7000-8000-000000000003'),
+      ...besideAnActivity('019ab2c0-0000-7000-8000-000000000003'),
     })
     renderApp(PAGE)
 
@@ -784,7 +784,7 @@ describe('the ways out of the page of an activity', () => {
     backend({
       [`GET /api/v1/activities/${activityFileExample.id}`]:
         json(activityFileExample),
-      ...recordingRoute(activityFileExample.id),
+      ...besideAnActivity(activityFileExample.id),
     })
 
     renderApp(`/calendar/activity/${activityFileExample.id}`)
