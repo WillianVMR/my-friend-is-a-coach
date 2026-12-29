@@ -1,0 +1,71 @@
+# How much carbohydrate to take during a planned session (step F1): none, a small
+# amount as an option, or a range in grams an hour, by the session's planned length
+# and by whether it is easy or hard.
+# PROPOSED, NOT YET ACCEPTED BY THE ATHLETE. Every number in this file is proposed
+# from the sources below, or says beside it that no published source gives it ("no
+# published source (R9)"). A number changed later is reviewed against its sources and
+# accepted again.
+# It is apart from the methodology files, the threshold tests and the race day's
+# numbers, so that no plan's hash moves for it.
+# How it is read: `easy` is a session of category low, `key` one of category moderate
+# or high. A band runs from its `at_least`, included, to the next band's; the first
+# has none and starts at nothing. The length is the session's own, or for a leg of a
+# brick all its legs together. A swim has no target.
+# Beside every number stand its `sources`, each by the first author and the year of a
+# source listed below, or `our_reading`, the words that say what no source gives, or
+# both. One table serves a ride and a run alike: no published source (R9), a reading
+# of ours.
+version: 1
+
+sources:
+  - title: "American College of Sports Medicine Joint Position Statement. Nutrition and Athletic Performance"
+    author: Thomas DT, Erdman KA, Burke LM
+    year: 2016
+    url: https://doi.org/10.1249/MSS.0000000000000852
+    supports: "none needed under 45 minutes; small amounts or a mouth rinse for 45 to 75 minutes of sustained hard work; 30 to 60 g an hour for 1 to 2.5 hours; up to 90 g an hour beyond 2.5 to 3 hours, its highest amount and so the ceiling. A joint position of the Academy of Nutrition and Dietetics, Dietitians of Canada and the American College of Sports Medicine, in Medicine & Science in Sports & Exercise 48(3): 543-568 (also in the Journal of the Academy of Nutrition and Dietetics, doi 10.1016/j.jand.2015.12.006). An erratum was published (Med Sci Sports Exerc 2017;49(1):222, doi 10.1249/MSS.0000000000001162), not read here."
+  - title: "A step towards personalized sports nutrition: carbohydrate intake during exercise"
+    author: Jeukendrup A
+    year: 2014
+    url: https://doi.org/10.1007/s40279-014-0148-z
+    supports: "up to about 60 g an hour for exercise of 2 to 3 hours and about 90 g an hour for ultra-endurance events; the gut's glucose transporter saturates at around 60 g an hour, and at about 90 g an hour the carbohydrate must be of more than one kind (glucose with fructose); at a lower absolute intensity the amounts should be adjusted downwards. In Sports Medicine 44 (Suppl 1): 25-33. One author's review. The article says it was published in a supplement supported by the Gatorade Sports Science Institute, and that its author is an employee of that institute, a division of PepsiCo."
+
+# Nothing above it is ever advised. Later reviews discuss 90 to 120 g an hour for
+# trained athletes; this file does not follow them. The code refuses a ceiling above
+# 90 (CEILING_MOST_G_PER_HOUR in numbers.py), so raising it takes a change of code.
+ceiling_g_per_hour: {value: 90, sources: [thomas-2016]}
+
+mix_above_g_per_hour:
+  value: 60
+  sources: [jeukendrup-2014]
+  our_reading: "a reading of ours: the review says a transporter saturates at around 60 g an hour and asks for more than one kind of carbohydrate at about 90, so a range reaching above 60 is said to need a mix of glucose and fructose"
+
+bands:
+  - easy: {kind: none, sources: [thomas-2016]}
+    key: {kind: none, sources: [thomas-2016]}
+
+  - at_least: 45m
+    sources: [thomas-2016]
+    easy:
+      kind: none
+      our_reading: "no published source (R9), a reading of ours: the position's row for 45 to 75 minutes is about sustained hard work, so an easy session of that length takes none"
+    key: {kind: optional, sources: [thomas-2016]}  # a small amount or a mouth rinse: the source gives no number
+
+  - at_least: 1h15m
+    our_reading: "no published source (R9), a cut point of ours: the position's rows overlap here (45 to 75 minutes, and 1 to 2.5 hours)"
+    easy: {kind: range, low_g_per_hour: 30, high_g_per_hour: 60, sources: [thomas-2016]}
+    key: {kind: range, low_g_per_hour: 30, high_g_per_hour: 60, sources: [thomas-2016]}
+
+  - at_least: 2h30m
+    our_reading: "no published source (R9), a cut point of ours: the position's rows give no one point here (1 to 2.5 hours, then beyond 2.5 to 3 hours)"
+    easy:
+      kind: range
+      low_g_per_hour: 60
+      high_g_per_hour: 90
+      sources: [thomas-2016, jeukendrup-2014]
+      our_reading: "the high end is the position's; the low end is a reading of ours, since the review takes 2 to 3 hours up to about 60 g an hour"
+    key:
+      kind: range
+      low_g_per_hour: 60
+      high_g_per_hour: 90
+      sources: [thomas-2016, jeukendrup-2014]
+      our_reading: "the high end is the position's; the low end is a reading of ours, since the review takes 2 to 3 hours up to about 60 g an hour"

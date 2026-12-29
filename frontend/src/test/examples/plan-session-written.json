@@ -80,5 +80,15 @@
   "test": null,
   "purpose": "Time just under and at threshold, to raise what you can hold for an hour.",
   "done": null,
-  "missed": false
+  "missed": false,
+  "fuel": {
+    "kind": "optional",
+    "low_g_per_hour": null,
+    "high_g_per_hour": null,
+    "low_g": null,
+    "high_g": null,
+    "lower_end_enough": false,
+    "mix_above_g_per_hour": null,
+    "by_brick": false
+  }
 }

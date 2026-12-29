@@ -99,7 +99,7 @@ from app.editing.stored import COMMAND_TYPES
 from app.ingestion.sync import TooManyDeletions
 from app.methodology.loader import INSTALLED_DIR, load_file
 from app.methodology.schema import FillTemplate, KeyTemplate, Sport
-from app.planner import bricks, race
+from app.planner import bricks, fuel, race
 from app.planner.brief import LEAST_PERCENT, STEP_PERCENT, on_the_steps
 from app.planner.fill import STEP, planned_shares
 from app.planner.model import (
@@ -573,6 +573,24 @@ def test_the_page_of_a_planned_session_has_an_example() -> None:
 
     assert route.response_model is plan.PlannedSessionDetail
     assert MODELS["plan-session.json"] is plan.PlannedSessionDetail
+
+
+@pytest.mark.parametrize("name", [n for n, m in MODELS.items() if m is plan.PlannedSessionDetail])
+def test_the_page_examples_say_what_the_rule_says_they_take(name: str) -> None:
+    """Each a session read alone. The answer has no category, so the column is taken from
+    `key`: true of these made-up examples, not a rule, since a key session can be of
+    category low (step F1)."""
+    example = json.loads((_examples() / name).read_text())
+    assert example["brick"] is None
+
+    said = fuel.target(
+        fuel.shipped().file,
+        sport=example["sport"],
+        seconds=example["seconds"],
+        category="high" if example["key"] else "low",
+    )
+
+    assert example["fuel"] == asdict(said)
 
 
 def test_the_refusal_example_says_what_the_code_says_for_its_counts() -> None:
