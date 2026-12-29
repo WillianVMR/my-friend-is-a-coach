@@ -8147,8 +8147,11 @@ The command says how many records hold both, prints neither value, and works wit
 
 **It was run for the first time on 2026-12-29**, with parts 1 to 4 alone. Parts 5 and 6 were
 added after that run and because of it, and the athlete ran the command with them later that
-day. Part 7 was added after that second run and because of it, and has not been run on real
-training. The counts of both runs, and what they settle, are in 8.10.
+day. Part 7 was added after that second run and because of it. The athlete ran the command with
+it on 2026-12-29 too, the third run, from the code of `development` at commit `0df7193b`: of 132
+rides asked, 6 were measured, 3 of them within 1 point of Intervals.icu's number, none over 1 to
+2, 2 over 2 to 5 and 1 over 5, and 2 of the 6 of opposite signs. The counts of the three runs,
+and what they settle, are in 8.10.
 
 **Measured on 2026-11-30**, on the local copy of a year of trainer rides:
 
@@ -8403,7 +8406,7 @@ within it.
 
 **No source gives any of the limits.** The cool-down of 0 leaves nothing out. The other five
 are defaults until the athlete accepts each of them, which has not happened (R666). The counts
-of the two runs, below, settle none of them.
+of the three runs, below, settle none of them.
 
 - **Plain mean power**, not normalized power. It is how Intervals.icu describes its own, so
   ours can be held against theirs; TrainingPeaks uses normalized power. On a stretch this
@@ -8519,8 +8522,39 @@ What they do not settle:
   and it is not shown to be theirs.
 - **The value of any limit.**
 
-Part 7 of the command (8.8) is there for the comparison that matters to a benchmark, the steady
-rides. It needs a third run, which is the athlete's.
+Part 7 of the command (8.8) was added for the comparison that matters to a benchmark, the steady
+rides.
+
+**The third run.** The athlete ran the command themselves on 2026-12-29, with part 7 in it, from
+the code of `development` at commit `0df7193b`. Only part 7's counts are recorded here. What the
+other parts printed in that run is not recorded, so nothing is said of whether it changed.
+
+Part 7 asks every ride with a time, a power and a heart-rate stream whose record names both
+lengths. A ride is measured when it passes our default limits with the record's two lengths left
+out in place of our ten minutes. Rides asked: 132. Measured: 6. Ours against theirs on those, in
+points whatever the sign of the difference:
+
+| Compared | Within 1 | Over 1 to 2 | Over 2 to 5 | Over 5 | Of opposite signs |
+|---|---|---|---|---|---|
+| 6 | 3 | 0 | 2 | 1 | 2 |
+
+What follows is the checker's reading of these counts, not the athlete's:
+
+- **Six rides are too few to conclude anything.** As far as they go, they are not agreement:
+  half of them differ by more than 2 points and two have opposite signs. So the difference is
+  not confined to rides that are not steady (R680).
+- **Whether our formula is Intervals.icu's is still open.** Ours follows the definition written
+  above. It is not shown to be wrong, and it is not shown to be Intervals.icu's number.
+- **None of the five limits is settled**: `WARM_UP_SECONDS`, `KEPT_SECONDS_MIN`,
+  `MISSING_SHARE_MAX`, `HALVES_APART_MAX` and `VARIABILITY_MAX` stay defaults the athlete has
+  not accepted (R666). The checker proposes that they stay as they are.
+- **No part of the command measures a benchmark's steady hour.** The page of an activity that
+  carried out a benchmark does, since step B3 (above, and 10.8), so these counts say nothing of
+  that number.
+
+One question is asked of the athlete and not yet answered: whether the page of an activity
+should say, in one fixed sentence under Steady work, that its decoupling may differ from the
+number Intervals.icu shows. The checker recommends adding it. Nothing is built for it.
 
 ---
 
@@ -31515,6 +31549,13 @@ and leaving out the same seconds does not make our number Intervals.icu's. So th
 its part 7 (8.8), which holds the two together on the rides that are steady by our own limits,
 over the lengths each record names. Nothing an athlete sees changed, and no limit is settled
 (R666). The next run is the athlete's.
+
+**The third run of the check.** Recorded on `benchmarks/third-run`, in the documents alone. The
+athlete ran the command with part 7 in it on 2026-12-29, and that part's counts are recorded in
+8.10: 6 of the 132 rides asked were measured, too few to conclude anything, and as far as they go
+they are not agreement. No limit is settled (R666). Whether the page of an activity should say
+that its decoupling may differ from the number Intervals.icu shows is asked of the athlete and
+not yet answered, and nothing is built for it (R680).
 
 ### The benchmark rides
 
