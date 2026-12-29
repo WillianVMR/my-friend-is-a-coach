@@ -63,13 +63,28 @@ into `main`, merges less than a run apart left production about two and a half h
   revises the newest one on `development` at that moment.
 - Merged into `development` is not live. Until the delivery a change is looked at in the
   mock, and nobody is sent to a screen of the live application for it.
-- A delivery is one pull request from `development` to `main`, opened on the athlete's
-  word and merged by the athlete, with a merge commit. It waits for a green run on
-  `development`, which comes once merges into it pause, and for every line of work to have
-  nothing on `development` it says is not fit to go out. Its migrations run in order at the
-  one start.
-- Nothing else is merged into `main`. If something is, `development` takes `main` in at
-  once.
+- A delivery is one pull request to `main`, opened on the athlete's word and merged by the
+  athlete, with a merge commit. It waits for a green run on `development`, which comes once
+  merges into it pause, and for every line of work to have nothing on `development` it says
+  is not fit to go out. Its migrations run in order at the one start.
+- A delivery is opened from a branch cut for it at `development`'s green head,
+  `delivery/<date>`, not from `development` itself. The repository deletes the head branch
+  of a merged pull request, and GitHub then moves every pull request open against that
+  branch to `main`: the first delivery, on 2026-12-29, was opened from `development` and
+  deleted it. Cut apart, a merge into `development` while the delivery is open changes
+  nothing of what goes out.
+- Fit to go out is judged by what would harm in production: a migration on tables that
+  hold rows, a screen that breaks. A default not yet accepted and a translation not yet
+  read are named, and do not hold a delivery.
+- After a delivery `development` takes `main`'s merge commit in, and every open branch
+  takes `development` in.
+- Nothing else is merged into `main`, but the repair of a delivery that went out red: one
+  pull request against `main` that holds the repair alone, after which `development` is
+  moved forward to `main`. Nothing is deployed from a red `main`, so such a delivery is not
+  live until its repair is green.
+- Two pull requests that pass apart can fail together: on 2026-12-29 a test that walks
+  every screen and a page's new read were merged seconds apart, and neither had the other.
+  The run on `development` after the last merge is what a delivery waits for.
 
 ### Documents that several branches change
 
