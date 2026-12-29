@@ -3,8 +3,7 @@ import { listOf } from '../../words/intl'
 
 /**
  * The words of a week's brief said in lines, as `briefLines.ts` puts them
- * together. As in `planWords.ts`, an English entry never calls `listOf`: it is
- * read while another language may be spoken.
+ * together.
  */
 
 /** The parts of a brief, as a line is named. A long session's line has the name of `longWords`. */
@@ -29,6 +28,40 @@ export const briefPartWords = catalog({
     bricks: 'Bricks',
     days: 'Deportes por día',
     keys: 'Sesiones clave',
+  },
+})
+
+/**
+ * The parts a brief did not set, inside a line of the coach's card: the parts
+ * above, and the long session of a sport that has one, by the sport.
+ */
+export const briefPartInLineWords = catalog({
+  en: {
+    load: 'load',
+    split: 'split',
+    bricks: 'bricks',
+    days: 'sports by day',
+    keys: 'key sessions',
+    bike: 'long ride',
+    run: 'long run',
+  },
+  pt: {
+    load: 'carga',
+    split: 'divisão por esporte',
+    bricks: 'bricks',
+    days: 'esportes por dia',
+    keys: 'treinos-chave',
+    bike: 'pedal longo',
+    run: 'corrida longa',
+  },
+  es: {
+    load: 'carga',
+    split: 'reparto por deporte',
+    bricks: 'bricks',
+    days: 'deportes por día',
+    keys: 'sesiones clave',
+    bike: 'salida larga',
+    run: 'rodaje largo',
   },
 })
 
