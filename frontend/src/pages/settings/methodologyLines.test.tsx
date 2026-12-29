@@ -183,4 +183,20 @@ describe('the lines of a source', () => {
       'Backs: progression.weekly_load',
     ])
   })
+
+  it('lists two that have one title and back the same', async () => {
+    const [first] = methodologyExample.sources
+    const section = await openDetail({
+      sources: [first!, { ...first!, author: 'C. Nobody', year: 2002 }],
+    })
+    const sources = within(section).getByRole('list', { name: 'Sources' })
+    expect(texts(sources, 'li > span')).toEqual([
+      'An invented book on easy riding',
+      'A. Nobody, 2001',
+      'Backs: intensity_distribution.zones',
+      'An invented book on easy riding',
+      'C. Nobody, 2002',
+      'Backs: intensity_distribution.zones',
+    ])
+  })
 })

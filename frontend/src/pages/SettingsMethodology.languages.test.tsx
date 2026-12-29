@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
+import serverWords from '../../mock/words.json'
 import type {
   Methodologies,
   MethodologyDetail,
@@ -16,7 +17,8 @@ import { settingsRoutes } from '../test/settings'
 /**
  * The Methodology section in Portuguese and Spanish: its own words, and what
  * the server says of a methodology shown as it comes. The stubbed answer is in
- * English, so what is the server's is English here. The English is held by
+ * English, so what is the server's is English here, but for what a source backs
+ * in the test that names it. The English is held by
  * `SettingsMethodology.test.tsx` and `settings/methodologyLines.test.tsx`.
  */
 
@@ -396,6 +398,36 @@ describe.each(SAID)('the methodology in $language', (said) => {
     ).toEqual([
       'An invented book on easy riding',
       'A. Nobody, 2001',
+      said.backs,
+    ])
+  })
+
+  it('says what a source backs in the server’s words, under its title and author as published', async () => {
+    const paths = 'intensity_distribution.zones'
+    const worded = serverWords.find(
+      (one) => one.en === 'swim_css_100s (its 10 repeats)',
+    )
+    expect(
+      worded,
+      'mock/words.json does not hold the note: export the words again',
+    ).toBeDefined()
+    expect(serverWords.some((one) => one.en === paths)).toBe(false)
+    const [first] = methodologyExample.sources
+    const { inside } = await openDetail({
+      sources: [
+        { ...first!, supports: worded![said.language] },
+        { ...first!, supports: paths },
+      ],
+    })
+
+    const published = ['An invented book on easy riding', 'A. Nobody, 2001']
+    expect(said.backs).toContain(paths)
+    expect(
+      texts(inside.getByRole('list', { name: said.headings[5] }), 'li > span'),
+    ).toEqual([
+      ...published,
+      said.backs.replace(paths, () => worded![said.language]),
+      ...published,
       said.backs,
     ])
   })

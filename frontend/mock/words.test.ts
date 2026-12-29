@@ -352,6 +352,34 @@ describe('the words of the server', () => {
     },
   )
 
+  it.each(['made_up_polarized', 'made_up_norwegian', 'made_up_long_distance'])(
+    'word what the sources of a methodology back, and leave field paths as written: %s',
+    (id) => {
+      const sourcesIn = (language: string) =>
+        answered<MethodologyDetail>(`/api/v1/methodologies/${id}`, language)
+          .sources
+      const english = sourcesIn('en')
+      const entryOf = (text: string) => words.find((one) => one.en === text)
+      const unworded = english
+        .map((one) => one.supports)
+        .filter((text) => entryOf(text) === undefined)
+
+      expect(unworded).not.toEqual([])
+      expect(unworded.length).toBeLessThan(english.length)
+      for (const text of unworded) {
+        expect(text).toMatch(/^[a-z_]+[._][a-z_.]+(;? [a-z_]+[._][a-z_.]+)*$/)
+      }
+      for (const language of ['pt', 'es'] as const) {
+        expect(sourcesIn(language)).toEqual(
+          english.map((one) => ({
+            ...one,
+            supports: entryOf(one.supports)?.[language] ?? one.supports,
+          })),
+        )
+      }
+    },
+  )
+
   /** The sentence beside the brief of the week Generate would make, which the mock's own day decides. */
   function refused(language: string): string {
     const { next } = answered<{ next: { week_start: string } }>(

@@ -4,8 +4,7 @@ the threshold tests, which become a session's title as a template's name does.
 
 Made from the installed files through the application's own functions, never written here: a
 file that changes a text or a value fails `test_real_catalogs.py` until its entry follows.
-What a source backs, its title and its author are not listed: they leave as the file holds
-them.
+What a source backs is listed in `sources.py`; its title and its author leave as published.
 """
 
 from collections.abc import Iterator

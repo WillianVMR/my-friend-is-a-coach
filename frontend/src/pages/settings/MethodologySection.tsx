@@ -462,8 +462,8 @@ function Detail({ detail }: { detail: MethodologyDetail }) {
           {words.sources}
         </h3>
         <ul aria-labelledby={id('sources')} className={styles.methodologyList}>
-          {detail.sources.map((one) => (
-            <li key={`${one.title} ${one.supports}`}>
+          {detail.sources.map((one, index) => (
+            <li key={index}>
               <span className={styles.methodologyItemName}>
                 {one.url === null ? (
                   one.title
