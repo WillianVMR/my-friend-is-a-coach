@@ -14,6 +14,7 @@ from app.api.coach import NEWER_DRAFT, NO_SUCH_DRAFT
 from app.api.commands import EditedSession, SessionCommandSent
 from app.api.plan import NOT_A_BRIEF, WHY_TOO_LONG
 from app.api.planned import EditViolation
+from app.athlete.check_in import EFFORT_MAX, EFFORT_MIN, FEELS
 from app.chat import prompts
 from app.chat.numbers import holds_a_number, support_of
 from app.chat.prompts import COACH, NOTES_HEADING, instructions
@@ -21,7 +22,7 @@ from app.chat.sentences import ONE_BRIEF
 from app.chat.shown import about_line
 from app.chat.store import About, AboutKind
 from app.chat.tools import TOOLS
-from app.chat.tools.activity import ActivityResult
+from app.chat.tools.activity import ActivityResult, CheckInSaid
 from app.chat.tools.activity import Planned as ActivityPlanned
 from app.chat.tools.adaptation_report import (
     AdaptationReportResult,
@@ -439,6 +440,11 @@ def test_the_prompt_says_how_to_read_double_threshold_days() -> None:
         # Step A6 of stage 5: the run's and the swim's proposals, parts of the changes.
         ("run_proposal", []),
         ("swim_proposal", []),
+        # What the athlete said of a workout (pull request 4 of the check-in).
+        ("check_in", [ActivityResult]),
+        ("effort", [CheckInSaid]),
+        ("feel", [CheckInSaid]),
+        ("reasons", [CheckInSaid]),
     ],
 )
 def test_a_field_the_prompt_names_is_one_its_tool_sends(
@@ -573,6 +579,21 @@ def test_the_prompt_quotes_the_fixed_words_of_a_line_that_points_at_a_workout(
 
     assert fixed.startswith("The athlete points at the ")
     assert f'"{fixed}"' in COACH
+
+
+def test_the_prompt_says_how_to_read_what_the_athlete_said_of_a_workout() -> None:
+    # Pull request 4 of the check-in: get_activity gives it, and the coach takes it as the
+    # athlete's word, never as a measurement nor as a sign of an illness or an injury.
+    paragraphs = COACH.split("\n\n")
+    (where,) = [at for at, one in enumerate(paragraphs) if "check_in" in one]
+    paragraph = paragraphs[where]
+    assert paragraphs[where - 1].startswith("The application's lines may open a user message,")
+    assert "get_activity gives it as check_in, null when they said nothing" in paragraph
+    feels = [re.search(rf"\b{one}\b", paragraph) for one in FEELS]
+    assert all(feels), feels
+    assert f"from {EFFORT_MIN} to {EFFORT_MAX}, {EFFORT_MAX} the hardest" in paragraph
+    assert "not a measurement" in paragraph
+    assert "Never read an illness or an injury out of it." in paragraph
 
 
 def test_the_prompt_quotes_the_editors_sentence_as_planning_shows_it() -> None:
@@ -887,10 +908,14 @@ def test_the_numbers_of_the_prompt_are_the_few_it_means_to_hold() -> None:
     # Every number in the prompt supports the same number in a reply (app.chat.numbers),
     # so one added here is one the coach may state unchecked: 100 for the load of an
     # hour at threshold and for a pace per 100 m, 42 and 7 for the days of fitness,
-    # fatigue and ramp.
+    # fatigue and ramp. Since pull request 4 of the check-in 1 and 10 too, the ends of the
+    # scale of a check-in's effort.
     support = support_of(instructions=COACH, shown=())
 
-    assert support.numbers == {Decimal(100), Decimal(42), Decimal(7)}
+    assert support.numbers == {
+        *(Decimal(100), Decimal(42), Decimal(7)),
+        *(Decimal(1), Decimal(10)),
+    }
     assert support.times == set()
 
 
