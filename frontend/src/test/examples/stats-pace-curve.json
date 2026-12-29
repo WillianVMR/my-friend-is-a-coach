@@ -1,0 +1,494 @@
+{
+  "today": "2026-11-30",
+  "curves": [
+    {
+      "window": "last_90_days",
+      "first_day": "2026-09-02",
+      "last_day": "2026-11-30",
+      "runs": 11,
+      "flat": [
+        {
+          "seconds": 180,
+          "metres": 851.7,
+          "pace": 211,
+          "day": "2026-10-11"
+        },
+        {
+          "seconds": 240,
+          "metres": 1096.2,
+          "pace": 219,
+          "day": "2026-10-11"
+        },
+        {
+          "seconds": 300,
+          "metres": 1338.9,
+          "pace": 224,
+          "day": "2026-10-11"
+        },
+        {
+          "seconds": 360,
+          "metres": 1571.4,
+          "pace": 229,
+          "day": "2026-10-11"
+        },
+        {
+          "seconds": 420,
+          "metres": 1809.6,
+          "pace": 232,
+          "day": "2026-11-22"
+        },
+        {
+          "seconds": 480,
+          "metres": 2040.3,
+          "pace": 235,
+          "day": "2026-11-22"
+        },
+        {
+          "seconds": 600,
+          "metres": 2511.8,
+          "pace": 239,
+          "day": "2026-11-22"
+        },
+        {
+          "seconds": 720,
+          "metres": 2978.5,
+          "pace": 242,
+          "day": "2026-11-22"
+        },
+        {
+          "seconds": 900,
+          "metres": 3672.4,
+          "pace": 245,
+          "day": "2026-11-22"
+        },
+        {
+          "seconds": 1200,
+          "metres": 4831.9,
+          "pace": 248,
+          "day": "2026-11-22"
+        },
+        {
+          "seconds": 1500,
+          "metres": 5998.7,
+          "pace": 250,
+          "day": "2026-11-22"
+        },
+        {
+          "seconds": 1800,
+          "metres": 7152.6,
+          "pace": 252,
+          "day": "2026-11-22"
+        }
+      ],
+      "recorded": [
+        {
+          "seconds": 180,
+          "metres": 838.2,
+          "pace": 215,
+          "day": "2026-10-11"
+        },
+        {
+          "seconds": 240,
+          "metres": 1079.5,
+          "pace": 222,
+          "day": "2026-10-11"
+        },
+        {
+          "seconds": 300,
+          "metres": 1311.0,
+          "pace": 229,
+          "day": "2026-10-11"
+        },
+        {
+          "seconds": 360,
+          "metres": 1548.8,
+          "pace": 232,
+          "day": "2026-11-22"
+        },
+        {
+          "seconds": 420,
+          "metres": 1779.1,
+          "pace": 236,
+          "day": "2026-11-22"
+        },
+        {
+          "seconds": 480,
+          "metres": 2008.4,
+          "pace": 239,
+          "day": "2026-11-22"
+        },
+        {
+          "seconds": 600,
+          "metres": 2464.9,
+          "pace": 243,
+          "day": "2026-11-22"
+        },
+        {
+          "seconds": 720,
+          "metres": 2931.6,
+          "pace": 246,
+          "day": "2026-11-22"
+        },
+        {
+          "seconds": 900,
+          "metres": 3608.3,
+          "pace": 249,
+          "day": "2026-11-22"
+        },
+        {
+          "seconds": 1200,
+          "metres": 4759.0,
+          "pace": 252,
+          "day": "2026-11-22"
+        },
+        {
+          "seconds": 1500,
+          "metres": 5887.4,
+          "pace": 255,
+          "day": "2026-11-22"
+        },
+        {
+          "seconds": 1800,
+          "metres": 7031.5,
+          "pace": 256,
+          "day": "2026-11-22"
+        }
+      ]
+    },
+    {
+      "window": "previous_90_days",
+      "first_day": "2026-06-04",
+      "last_day": "2026-09-01",
+      "runs": 2,
+      "flat": [
+        {
+          "seconds": 180,
+          "metres": 822.6,
+          "pace": 219,
+          "day": "2026-07-19"
+        },
+        {
+          "seconds": 240,
+          "metres": 1068.1,
+          "pace": 225,
+          "day": "2026-07-19"
+        }
+      ],
+      "recorded": [
+        {
+          "seconds": 180,
+          "metres": 815.3,
+          "pace": 221,
+          "day": "2026-07-19"
+        },
+        {
+          "seconds": 240,
+          "metres": 1059.4,
+          "pace": 227,
+          "day": "2026-07-19"
+        }
+      ]
+    },
+    {
+      "window": "all_time",
+      "first_day": null,
+      "last_day": null,
+      "runs": 27,
+      "flat": [
+        {
+          "seconds": 180,
+          "metres": 868.4,
+          "pace": 207,
+          "day": "2026-03-15"
+        },
+        {
+          "seconds": 240,
+          "metres": 1109.7,
+          "pace": 216,
+          "day": "2026-03-15"
+        },
+        {
+          "seconds": 300,
+          "metres": 1338.9,
+          "pace": 224,
+          "day": "2026-10-11"
+        },
+        {
+          "seconds": 360,
+          "metres": 1571.4,
+          "pace": 229,
+          "day": "2026-10-11"
+        },
+        {
+          "seconds": 420,
+          "metres": 1809.6,
+          "pace": 232,
+          "day": "2026-11-22"
+        },
+        {
+          "seconds": 480,
+          "metres": 2040.3,
+          "pace": 235,
+          "day": "2026-11-22"
+        },
+        {
+          "seconds": 600,
+          "metres": 2511.8,
+          "pace": 239,
+          "day": "2026-11-22"
+        },
+        {
+          "seconds": 720,
+          "metres": 2978.5,
+          "pace": 242,
+          "day": "2026-11-22"
+        },
+        {
+          "seconds": 900,
+          "metres": 3672.4,
+          "pace": 245,
+          "day": "2026-11-22"
+        },
+        {
+          "seconds": 1200,
+          "metres": 4831.9,
+          "pace": 248,
+          "day": "2026-11-22"
+        },
+        {
+          "seconds": 1500,
+          "metres": 5998.7,
+          "pace": 250,
+          "day": "2026-11-22"
+        },
+        {
+          "seconds": 1800,
+          "metres": 7152.6,
+          "pace": 252,
+          "day": "2026-11-22"
+        }
+      ],
+      "recorded": [
+        {
+          "seconds": 180,
+          "metres": 861.0,
+          "pace": 209,
+          "day": "2026-03-15"
+        },
+        {
+          "seconds": 240,
+          "metres": 1101.3,
+          "pace": 218,
+          "day": "2026-03-15"
+        },
+        {
+          "seconds": 300,
+          "metres": 1311.0,
+          "pace": 229,
+          "day": "2026-10-11"
+        },
+        {
+          "seconds": 360,
+          "metres": 1548.8,
+          "pace": 232,
+          "day": "2026-11-22"
+        },
+        {
+          "seconds": 420,
+          "metres": 1779.1,
+          "pace": 236,
+          "day": "2026-11-22"
+        },
+        {
+          "seconds": 480,
+          "metres": 2008.4,
+          "pace": 239,
+          "day": "2026-11-22"
+        },
+        {
+          "seconds": 600,
+          "metres": 2464.9,
+          "pace": 243,
+          "day": "2026-11-22"
+        },
+        {
+          "seconds": 720,
+          "metres": 2931.6,
+          "pace": 246,
+          "day": "2026-11-22"
+        },
+        {
+          "seconds": 900,
+          "metres": 3608.3,
+          "pace": 249,
+          "day": "2026-11-22"
+        },
+        {
+          "seconds": 1200,
+          "metres": 4759.0,
+          "pace": 252,
+          "day": "2026-11-22"
+        },
+        {
+          "seconds": 1500,
+          "metres": 5887.4,
+          "pace": 255,
+          "day": "2026-11-22"
+        },
+        {
+          "seconds": 1800,
+          "metres": 7031.5,
+          "pace": 256,
+          "day": "2026-11-22"
+        }
+      ]
+    }
+  ],
+  "critical_speed": {
+    "first_day": "2026-09-02",
+    "last_day": "2026-11-30",
+    "fit": {
+      "pace": 257,
+      "d_prime_metres": 172,
+      "efforts": [
+        {
+          "seconds": 180,
+          "metres": 851.7,
+          "pace": 211,
+          "day": "2026-10-11"
+        },
+        {
+          "seconds": 240,
+          "metres": 1096.2,
+          "pace": 219,
+          "day": "2026-10-11"
+        },
+        {
+          "seconds": 300,
+          "metres": 1338.9,
+          "pace": 224,
+          "day": "2026-10-11"
+        },
+        {
+          "seconds": 360,
+          "metres": 1571.4,
+          "pace": 229,
+          "day": "2026-10-11"
+        },
+        {
+          "seconds": 420,
+          "metres": 1809.6,
+          "pace": 232,
+          "day": "2026-11-22"
+        },
+        {
+          "seconds": 480,
+          "metres": 2040.3,
+          "pace": 235,
+          "day": "2026-11-22"
+        },
+        {
+          "seconds": 600,
+          "metres": 2511.8,
+          "pace": 239,
+          "day": "2026-11-22"
+        },
+        {
+          "seconds": 720,
+          "metres": 2978.5,
+          "pace": 242,
+          "day": "2026-11-22"
+        },
+        {
+          "seconds": 900,
+          "metres": 3672.4,
+          "pace": 245,
+          "day": "2026-11-22"
+        },
+        {
+          "seconds": 1200,
+          "metres": 4831.9,
+          "pace": 248,
+          "day": "2026-11-22"
+        },
+        {
+          "seconds": 1500,
+          "metres": 5998.7,
+          "pace": 250,
+          "day": "2026-11-22"
+        },
+        {
+          "seconds": 1800,
+          "metres": 7152.6,
+          "pace": 252,
+          "day": "2026-11-22"
+        }
+      ],
+      "fitted": [
+        {
+          "seconds": 180,
+          "metres": 871.3,
+          "pace": 207
+        },
+        {
+          "seconds": 240,
+          "metres": 1104.3,
+          "pace": 217
+        },
+        {
+          "seconds": 300,
+          "metres": 1337.3,
+          "pace": 224
+        },
+        {
+          "seconds": 360,
+          "metres": 1570.3,
+          "pace": 229
+        },
+        {
+          "seconds": 420,
+          "metres": 1803.3,
+          "pace": 233
+        },
+        {
+          "seconds": 480,
+          "metres": 2036.4,
+          "pace": 236
+        },
+        {
+          "seconds": 600,
+          "metres": 2502.4,
+          "pace": 240
+        },
+        {
+          "seconds": 720,
+          "metres": 2968.4,
+          "pace": 243
+        },
+        {
+          "seconds": 900,
+          "metres": 3667.5,
+          "pace": 245
+        },
+        {
+          "seconds": 1200,
+          "metres": 4832.5,
+          "pace": 248
+        },
+        {
+          "seconds": 1500,
+          "metres": 5997.6,
+          "pace": 250
+        },
+        {
+          "seconds": 1800,
+          "metres": 7162.7,
+          "pace": 251
+        }
+      ]
+    },
+    "no_fit": null,
+    "why": null
+  },
+  "waiting": 2
+}
