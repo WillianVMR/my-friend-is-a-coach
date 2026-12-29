@@ -107,6 +107,7 @@ _FIELDS = {
             "total_distance",
             "avg_heart_rate",
             "avg_power",
+            "avg_temperature",
             "pool_length",
         }
     ),
@@ -278,6 +279,10 @@ class Recording:
     distance_m: float | None
     average_heart_rate: int | None
     average_watts: int | None
+    # By the watch's own summary, in degrees Celsius: the watch's warmth, not the air's.
+    average_temp_c: float | None
+    # The mean of the samples that have an altitude, in metres. None without one.
+    average_altitude_m: float | None
     measured_power: bool
     device: str | None
     pool_length_m: float | None
@@ -577,6 +582,8 @@ def _recording(
         distance_m=_first_number(session, ("total_distance",)),
         average_heart_rate=_average(session, "avg_heart_rate", channels.get("heart_rate", [])),
         average_watts=_average(session, "avg_power", power),
+        average_temp_c=_first_number(session, ("avg_temperature",)),
+        average_altitude_m=_mean(channels.get("altitude", [])),
         measured_power=sport == "bike" and any(watts is not None and watts > 0 for watts in power),
         device=device,
         pool_length_m=pool_length,
@@ -759,11 +766,17 @@ def _average(session: _Values, name: str, samples: Sequence[float | None]) -> in
     given = _whole(session, name)
     if given is not None:
         return given
+    mean = _mean(samples)
+    return None if mean is None else round(mean)
+
+
+def _mean(samples: Sequence[float | None]) -> float | None:
+    """Each sample counts the same, however long it stands for. None without one."""
     values = [value for value in samples if value is not None]
     if not values:
         return None
     try:
-        return round(math.fsum(values) / len(values))
+        return math.fsum(values) / len(values)
     except OverflowError:
         # Finite numbers whose sum is not, which only a damaged or a made-up file holds.
         return None
