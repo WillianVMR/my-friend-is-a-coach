@@ -754,9 +754,43 @@ second by second, a pool swim lap by lap, while a plan counts a whole step by it
 week under way shows what you have done so far beside the plan of the whole week. Nothing
 there judges you.
 
+## The pace curve and critical power on Statistics
+
+**Pace curve**, right after **Power curve**, shows the fastest pace you held for each length of time
+from 3 to 30 minutes on your outdoor runs, as Power curve shows the highest power you held on the
+trainer. Both draw three lines: the last 90 days, the 90 days before and all time. The numbers of
+one length of time stand above the chart: choose another with a finger, a mouse or the arrow keys.
+A faster pace stands higher.
+
+**Pace** chooses between two forms of the same runs:
+
+- **Hill-corrected:** what the same effort would have given on the flat.
+- **As recorded:** the pace as you ran it, with the hills left in.
+
+Only runs with an altitude profile are read, in both forms; a treadmill run never is.
+
+Under each chart is a reading of your best efforts of the last 90 days. A curve is fitted to them,
+from 3 to 15 minutes on the bike and from 3 to 30 minutes on the run, and gives:
+
+- **Critical power**, in watts, and the work above it, in kilojoules.
+- **Critical speed**, said as a pace, and the distance above it, in metres.
+
+The thin line with dots is that **fitted curve**. Its dots are not efforts you made: they show what
+the reading rests on, and how near your efforts lie to it. On the runs it is drawn over the
+hill-corrected form alone.
+
+It is a reading, not a threshold. It changes no plan and no target, and it does not say how much you
+have left in a session. It rests on what you happened to ride and run: if your hardest efforts were
+not as hard as you could go, it can be too high or too low. An FTP or a threshold pace is still
+[yours to confirm](#thresholds) on Settings.
+
+Where there are too few efforts, or none long or short enough, a sentence says so in place of the
+reading, and the lines still show what there is. **Pace curve** also says how many runs still wait
+for a sync: once read, they may bring a reading or change it.
+
 ## Recovery signals on Statistics
 
-**Recovery signals**, between Power curve and Data checks, shows your nights over time: **HRV**,
+**Recovery signals**, between Pace curve and Data checks, shows your nights over time: **HRV**,
 **Resting heart rate** or **Sleep**, one at a time, for the last **3 months**, **6 months** or
 **1 year**. Each dot is a night. The numbers of one night stand above the chart, the newest
 recorded to start with: choose another with a finger, a mouse or the arrow keys. **Show as

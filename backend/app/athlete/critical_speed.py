@@ -33,8 +33,8 @@ come from production.
 The functions above the line are pure: nothing there reads a stream or touches the
 database, chooses a day or writes a threshold. Below it, `evidence` reads the stored
 curves of the runs of the last 90 days, as `app.athlete.ftp.evidence` reads the rides',
-and writes nothing; `GET /athlete/threshold-proposals` and taking the pace
-(`app.athlete.thresholds`) read it.
+and writes nothing; `GET /athlete/threshold-proposals`, taking the pace
+(`app.athlete.thresholds`) and Statistics' pace curve (`app.api.stats_pace_curve`) read it.
 """
 
 import math
@@ -47,8 +47,8 @@ from typing import Literal, cast
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
-from app.athlete.compute import MODEL_VERSION, RUN_FLAT_CURVE, to_compute
-from app.athlete.curve import windows
+from app.athlete.compute import MODEL_VERSION, RUN_CURVE, RUN_FLAT_CURVE, to_compute
+from app.athlete.curve import Window, windows
 from app.athlete.run_curve import CURVE_DURATIONS
 from app.db.models import Activity, ActivityCurve
 from app.ingestion.streams import to_fetch
@@ -182,6 +182,22 @@ class Fit:
     # Metres: the intercept.
     d_prime: float
 
+    @property
+    def d_prime_metres(self) -> int:
+        """The distance above critical speed in whole metres, a half going up."""
+        return math.floor(self.d_prime + 0.5)
+
+
+@dataclass(frozen=True)
+class FittedPace:
+    """What the fit gives at one duration: the distance, and its pace."""
+
+    seconds: int
+    # Unrounded.
+    metres: float
+    # Whole seconds per kilometre.
+    pace: int
+
 
 @dataclass(frozen=True)
 class Assessment:
@@ -287,6 +303,32 @@ def pace_of(critical_speed: float) -> int:
     return math.floor(METRES_PER_KILOMETRE / critical_speed + 0.5)
 
 
+def pace_over(metres: float, seconds: float) -> int | None:
+    """The pace of a distance covered in a time, in whole seconds per kilometre, rounded as
+    `pace_of` rounds: a half going to the slower. None for no distance, which has no pace."""
+    if metres <= 0:
+        return None
+    return math.floor(METRES_PER_KILOMETRE * seconds / metres + 0.5)
+
+
+def fitted_curve(found: Fit) -> tuple[FittedPace, ...]:
+    """The distance the fit gives, critical speed x seconds + D', and its pace, at each of
+    `CURVE_DURATIONS` from the shortest effort fitted to the longest.
+
+    A duration at which the line gives no distance is left out: it has no pace.
+    """
+    first, last = found.efforts[0].seconds, found.efforts[-1].seconds
+    points = []
+    for seconds in CURVE_DURATIONS:
+        if not first <= seconds <= last:
+            continue
+        metres = found.critical_speed * seconds + found.d_prime
+        pace = pace_over(metres, seconds)
+        if pace is not None:
+            points.append(FittedPace(seconds=seconds, metres=metres, pace=pace))
+    return tuple(points)
+
+
 def assess(efforts: Sequence[RunEffort], in_force: int | None) -> Assessment:
     """The fit, its pace and the verdict against the pace in force (None: none).
 
@@ -343,55 +385,72 @@ class Evidence:
     waiting: int
 
 
-def evidence(session: Session, athlete_id: uuid.UUID, today: date) -> Evidence:
-    """The best efforts of the runs that count in the 90 days that end `today`, in `WAY`.
+def stored_runs(session: Session, athlete_id: uuid.UUID, period: Window) -> list[RunCurves]:
+    """The stored curves of the runs of `period`, whichever way they are to be read.
 
-    `today` is today on the athlete's calendar. Only the curves of runs that count
-    (`Activity.counts`) and carry numbers of the current formulas are read, as for the
-    rides (`app.athlete.ftp.evidence`): a curve of older formulas waits to be computed
-    again. An indoor run never feeds the fit, whatever is stored for it. Reads a few
-    columns and writes nothing.
+    Only of runs that count (`Activity.counts`) and carry numbers of the current formulas,
+    as for the rides (`app.athlete.ftp.evidence`): a curve of older formulas waits to be
+    computed again. A run with no stored curve is not among them, and an indoor one is, for
+    `curves_for` to leave out. The grade factor is not read: only `recorded_flat`, which is
+    not the athlete's way (`WAY`), asks for it.
     """
-    period = windows(today)[0]
-    first_day, last_day = cast(date, period.first_day), cast(date, period.last_day)
-    within = (
-        Activity.athlete_id == athlete_id,
-        Activity.counts,
-        Activity.local_date.between(first_day, last_day),
-        Activity.sport == "run",
-    )
-    runs = [
+    runs: dict[uuid.UUID, tuple[date, bool | None, dict[str, dict[int, float]]]] = {}
+    within = [Activity.athlete_id == athlete_id, Activity.counts, Activity.sport == "run"]
+    if period.first_day is not None:
+        within.append(Activity.local_date >= period.first_day)
+    if period.last_day is not None:
+        within.append(Activity.local_date <= period.last_day)
+    for activity_id, day, indoor, kind, durations, best_values in session.execute(
+        select(
+            Activity.id,
+            Activity.local_date,
+            Activity.indoor,
+            ActivityCurve.kind,
+            ActivityCurve.durations,
+            ActivityCurve.best_values,
+        )
+        .join(ActivityCurve, ActivityCurve.activity_id == Activity.id)
+        .where(
+            *within,
+            Activity.model_version == MODEL_VERSION,
+            ActivityCurve.kind.in_((RUN_CURVE, RUN_FLAT_CURVE)),
+        )
+    ):
+        _, _, curves = runs.setdefault(activity_id, (day, indoor, {}))
+        curves[kind] = dict(zip(durations, best_values, strict=True))
+    return [
         RunCurves(
             day=day,
             indoor=indoor,
             grade_factor=None,
-            recorded={},
-            flat=dict(zip(durations, best_values, strict=True)),
+            recorded=curves.get(RUN_CURVE, {}),
+            flat=curves.get(RUN_FLAT_CURVE),
         )
-        for day, indoor, durations, best_values in session.execute(
-            select(
-                Activity.local_date,
-                Activity.indoor,
-                ActivityCurve.durations,
-                ActivityCurve.best_values,
-            )
-            .join(ActivityCurve, ActivityCurve.activity_id == Activity.id)
-            .where(
-                *within,
-                Activity.model_version == MODEL_VERSION,
-                ActivityCurve.kind == RUN_FLAT_CURVE,
-            )
-        )
+        for day, indoor, curves in runs.values()
     ]
+
+
+def evidence(session: Session, athlete_id: uuid.UUID, today: date) -> Evidence:
+    """The best efforts of the runs that count in the 90 days that end `today`, in `WAY`.
+
+    `today` is today on the athlete's calendar. The runs are those of `stored_runs`. An
+    indoor run never feeds the fit, whatever is stored for it. Reads a few columns and
+    writes nothing.
+    """
+    period = windows(today)[0]
+    first_day, last_day = cast(date, period.first_day), cast(date, period.last_day)
     # The way's own choice of runs (only `flat_equivalent` is ever read here).
-    chosen = curves_for(WAY, runs)
+    chosen = curves_for(WAY, stored_runs(session, athlete_id, period))
     waiting = session.scalars(
         select(func.count())
         .select_from(Activity)
         # The same two conditions the sync goes by, so what waits here is what it will do;
         # an indoor run would bring nothing.
         .where(
-            *within,
+            Activity.athlete_id == athlete_id,
+            Activity.counts,
+            Activity.local_date.between(first_day, last_day),
+            Activity.sport == "run",
             Activity.indoor.is_not(True),
             or_(and_(*to_fetch()), and_(*to_compute())),
         )

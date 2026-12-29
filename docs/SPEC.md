@@ -2997,7 +2997,8 @@ decided by the athlete with the plan of step 5 of stage 3).
     a threshold is confirmed or the profile saved, as every read under `/stats`. It is
     written in the three languages, as they are.
 - Since 2026-12-28 (pull request D of the Statistics lane, 17), a section "Recovery signals",
-  between Power curve and Data checks: overnight HRV, resting heart rate and sleep over time,
+  between Power curve and Data checks (after Pace curve since the next day, below): overnight
+  HRV, resting heart rate and sleep over time,
   with the lines readiness judges them by (8.7). Every number and every flag is the server's
   (`GET /stats/wellness`, 16), worked out when read and stored nowhere.
   - **The controls.** "Signal" offers HRV, which opens first, Resting heart rate and Sleep,
@@ -3031,6 +3032,51 @@ decided by the athlete with the plan of step 5 of stage 3).
     signal chosen says "No night in this period has this signal." and keeps the controls.
     It is asked again after a sync, as every read under `/stats`. It is written in the three
     languages, as the sections of a bar a week are.
+- Since 2026-12-29 (pull request 1 of the curves, 17), a section "Pace curve", right after Power
+  curve and before Recovery signals: the fastest pace held for each length of time from 3 to 30
+  minutes on outdoor runs, over the power curve's three periods. Every number is the server's
+  (`GET /stats/pace-curve`, 16), worked out when read and stored nowhere (8.3).
+  - **The control.** "Pace" offers "Hill-corrected", which opens first and is what the same
+    effort would have given on the flat, and "As recorded", with the hills left in. Both are of
+    the same runs, those the threshold pace's proposal reads, so a run with no altitude profile
+    is in neither.
+  - **The chart** draws one line a period, in the power curve's colors: "Last 90 days", "The 90
+    days before" and "All time". Its lengths of time are on a logarithmic axis, and its paces
+    upside down, so a faster pace stands higher.
+  - **The duration shown, as text**, opens on 20 minutes, or on the longest there is without
+    them. Each period has its best pace and the day it was set on, or "No run this long". On a
+    phone each name stands whole on a line of its own, with its pace and its day under it. A
+    table on request holds the paces of every duration.
+  - **Under the chart** one sentence says on which day the last 90 days end and how many runs
+    each period was read from.
+- The same day the Power curve and the Pace curve each show **a reading of the last 90 days**
+  under the chart, and the curve it comes from over it.
+  - **The reading** is one sentence with the server's numbers. For the rides: "The curve fitted
+    to your best efforts from 3 min to 15 min in the last 90 days gives a critical power of ... W,
+    with ... kJ of work above it." (8.2). For the runs, hill-corrected whichever form is chosen, "a
+    critical speed of" a pace, "with ... m above it" (8.3). The two lengths of time are the
+    shortest and the longest effort fitted, the kilojoules have one decimal, and the critical
+    speed is said as a pace and never as a speed.
+  - **Where no fit stands** the server's sentence of why is shown as sent, with the full stop
+    the screen adds. The runs' end "so there is no pace to propose", since they are the
+    proposal's (R639).
+  - **A second sentence always stands there**: "Critical power is a reading of your best efforts,
+    not a threshold, and it changes no plan.", and the same of critical speed. Nothing says how
+    much is left above either (decided by the athlete with the plan, 17).
+  - **The fitted curve** is drawn from the server's points, from the shortest effort fitted to
+    the longest: dots on a thin line, in the ink, faint. It is named "Fitted curve" in the text,
+    where a duration it does not reach says "Outside the fit", in the table, and in a sentence
+    under the chart. Over the runs it is drawn on the hill-corrected form alone, to whose efforts
+    it was fitted (R641).
+  - Under the runs' reading a sentence says how many outdoor runs of the last 90 days still wait
+    for a sync to read them, when any does, and that they may bring a pace or change it, in the
+    words Settings uses. The rides' says nothing of rides that wait (R638).
+  - **The states of Pace curve.** Before the first sync it says what Volume says, alone. With no
+    run read in any period it says "No outdoor run of 3 minutes or more with an altitude profile
+    yet.", and how many still wait. With runs and no fit the lines show, and the server's
+    sentence. It loads and fails by itself.
+  - Pace curve is written in the three languages, and so are the reading and the fitted curve's
+    words in both sections. The rest of the Power curve section is English inside (R642).
 
 How the screen behaves:
 
@@ -5341,6 +5387,24 @@ per kilometre or per 100 m, to the nearest whole second, a half going up. The
 order of the run's and the swim's groups, the rounding, and leaving out a pace
 outside its bounds are rulings of step 2 of stage 3.
 
+**A temperature and an altitude in an activity's record** are a **Verify**. Before a log of heat
+and altitude is built (17), a command counts which fields of Intervals.icu's stored records hold
+one: `python -m app.ingestion.conditions_check`, on a development database, run by a person. It is
+read-only and prints counts and the names of the record's own fields, never a value, a date, an id
+or a name of an activity.
+
+- It guesses at no field: it looks at every top-level key whose name holds `temp`, `weather`,
+  `feels`, `altitude` or `elevation`, whatever its capitals. For each it says on how many
+  activities that count the key is there, and on how many it holds a number, by sport and by
+  outdoors or indoors.
+- For each two keys that hold `temp` and are both numbers, it says on how many activities they lie
+  under 2, from 2 to 5 or over 5 apart. It also says how many outdoor activities have no number
+  under such a key, and how many activities have a stored altitude stream.
+- It relies on columns every revision since migration 0006 has, so it runs on a copy far behind.
+  An activity not known to be indoors or not counts as outdoors.
+- Built on 2026-12-29. **Its counts are still to come**: the athlete has not run it, nothing in the
+  code reads what it finds, and which field holds which is not known until then (R644, R646).
+
 ### 7.2 Triggers
 
 **Baseline: scheduled reconciliation.** Every run pulls activities and wellness for the
@@ -6499,6 +6563,27 @@ not reviewed (R9, R527).
       efforts stood above the FTP in use by the margin (more than 2%) on 0 days, and
       neither estimate was proposed on any: over that year the step would have proposed
       nothing.
+  - **Critical power as a reading of its own** (2026-12-29, pull request 1 of the curves, 17;
+    `critical_power_of` in `app/athlete/ftp.py`). Statistics shows the cross-check's own fit
+    beside the power curve (4.3): critical power in whole watts, and the work above it, the
+    fit's `W′`, in whole joules, a half going up in both.
+    - It is read from the efforts the proposal reads: the last 90 days, the rides that count, the
+      current formulas. A test holds it equal to the critical power
+      `GET /athlete/threshold-proposals` answers for the same data.
+    - **It is shown only when the fit may stand alone**, the condition of the estimate from
+      shorter efforts above (`stands_alone`), a ruling of the checker's. Otherwise there is one
+      fixed sentence, its numbers taken from that condition's constants (`NO_CRITICAL_POWER`):
+      "Your rides with power of the last 90 days do not reach 3 of the durations from 3 to 15
+      minutes, one of them 5 minutes or less and one 12 minutes or more, so there is no critical
+      power to show". Settings' cross-check asks for two durations only, so it could show a critical
+      power where Statistics shows none; a ride that reaches 20 minutes has all nine, so that is
+      not expected.
+    - **The fitted curve** (`fitted_curve`) is what the fit gives, critical power plus `W′` over
+      the seconds, in whole watts, at each duration of the power curve from the shortest effort
+      fitted to the longest. The screen draws these points and works out none.
+    - It is no threshold: nothing takes it, no plan reads it, and it proposes nothing. The estimate
+      from shorter efforts is now worked out from the same function, and no rule of either
+      estimate changed: their tests pass unedited (R636, R637).
 - Outdoor rides have no power. They contribute to load through heart rate (8.5),
   from stage 3 on. Until then they bring Intervals.icu's own load (8.9).
 
@@ -6691,6 +6776,25 @@ Step A2's second half (2026-12-21), the backend:
   not try the fit (R393), so the first real proposals come from production. The
   hole's 30 s, the fall's 1 m and the band 0.98 to 1.02 were not named and stay
   proposed.
+
+**The pace curve and critical speed as a reading** (2026-12-29, pull request 1 of the curves, 17).
+Statistics shows the runs' best efforts and the fit above (4.3, 16). The proposal is unchanged, and
+its tests pass unedited.
+
+- **One read of the stored curves**, `stored_runs` in `critical_speed.py`: the runs that count, with
+  numbers of the current formulas and a stored curve, in a period. The proposal's evidence and the
+  pace curve both read it, and both leave out an indoor run and one with no flat-equivalent curve
+  (`curves_for`). So the hill-corrected points of the last 90 days are the efforts the proposal
+  fits, which a test holds. The recorded form is of those same runs.
+- **One function turns a distance over a time into a pace**, `pace_over`, in whole seconds per
+  kilometre, a half going to the slower, as `pace_of` rounds the critical speed. No distance has no
+  pace, and such an effort is left out.
+- **The reading** is the fit's critical speed as a pace and its `D′`, the distance above it, in
+  whole metres, a half going up; or the case of no fit with its sentence (`NO_FIT_SENTENCES`). A test
+  holds the pace equal to the one `GET /athlete/threshold-proposals` answers for the same data.
+- **The fitted curve** (`fitted_curve`) is the distance the line gives, `CS × t + D′`, and its pace,
+  at each stored duration from the shortest effort fitted to the longest.
+- It is no threshold and changes no plan (R636, R637).
 
 The swim's CSS is proposed the same way, from the laps of pool swims, since step A4 of
 stage 5 (8.4): the same verdicts, the same 2% and the same rule that only a faster
@@ -18723,6 +18827,8 @@ would have to change the same number; the table is the list:
 | `DeletionsRefused.detail` (step 7) | `api/sync.py` | `POST /sync/run`, `POST /sync/backfill`, when either is refused over deletions |
 | `SyncStatus.last_error` (step 7) | `api/sync.py` | `GET /sync/status` |
 | `WellnessTrend.label`, `FlagSentences.hrv`, `FlagSentences.resting_hr`, `FlagSentences.sleep`, `NotEnoughSentences.baseline`, `NotEnoughSentences.recent` (pull request D of the Statistics lane) | `api/stats_wellness.py` | `GET /stats/wellness` |
+| `CriticalPowerReading.no_fit` (pull request 1 of the curves) | `api/stats.py` | `GET /stats/power-curve` |
+| `CriticalSpeedReading.why` (pull request 1 of the curves) | `api/stats_pace_curve.py` | `GET /stats/pace-curve` |
 
 A conversation of the coach is `POST /coach/conversations` and
 `GET /coach/conversations/{id}`. Readiness, a target not shown and a session's reason are
@@ -18834,7 +18940,7 @@ error." A test over the application's own catalogs holds it
 | Commands | `POST /commands/preview` (the week before and after a list of commands, and the token; writes nothing), `POST /commands/apply` (stores the change), `GET /commands/options?week_start=` (what an edit of a generated week may hold now; writes nothing), `GET /changes?week_start=` (the history of a generated week; writes nothing). The first two are built in step 11 of stage 3, the options in step 12, the history in step 13. A revert is the eleventh command, `revert_change`, sent through the preview and the apply: the `POST /changes/{id}/revert` once listed here is not built and will not be, since a revert is a command like the others and gets the same preview, token and stored change (a ruling approved with the plan of step 13 of stage 3). Since step 14 of stage 3 "Make again" and "Apply thresholds" are the commands `regenerate_week` and `apply_threshold`, through the same two routes, with no route of their own |
 | Activities | `GET /activities/{id}` (the detail of one activity), `POST /activities/{id}/dedup` (the athlete's word on its copies). Since 2026-12-23, `GET /activities/{id}/recording` (what was recorded of it, thinned for its charts, and since 2026-12-28 the planned work found on it; writes nothing). Since 2026-12-29, `GET /activities/{id}/steady` (how far power over heart rate fell in a steady ride on the trainer; writes nothing). Since step G4 of the Garmin connection, `POST /activities/files` (store what a FIT file recorded, 7.7) and `DELETE /activities/{id}` (remove an upload; since step G5 also hide a workout from Garmin, 7.8). A list of activities is what `GET /calendar` gives |
 | Calendar | `GET /calendar?from=&to=` (planned, completed, matches, week summaries; since step 12 of stage 2 the planned sessions and the completed activities, and week summaries of both sides; the matches since step 2 of stage 4; readiness on today since step 4 of stage 4) |
-| Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods), `/stats/thresholds` (not built: since step 5 of stage 3 the screen's thresholds over time read `GET /athlete/thresholds`, 4.3), `/stats/volume?weeks=` (the hours and load of each week by sport, beside what was planned) and `/stats/compliance?weeks=` (the planned sessions of each week counted by the class the matching gives them), both built on 2026-12-23 (17), with `weeks` from 1 to 52, 12 when not said, `/stats/distribution?weeks=` (the time done in each zone in each week, counted in two ways, beside the planned time and the aim, built on 2026-12-28, 17, with the same `weeks`), `/stats/wellness?days=` (HRV, resting heart rate and sleep on each day, with the lines readiness judges them by, built on 2026-12-28, 17, with `days` from 1 to 366, 90 when not said), `/stats/data-check` (days and rides, from stored data, with loads worked out with Intervals.icu's FTP when read, and `rides_on_another_ftp`, 8.8; since step 3 of stage 3 also `runs_and_swims`: the tolerance, `runs` and `swims` each as compared and agreeing, `on_another_threshold`, and every run and swim compared, newest first, with its day, name, Intervals.icu id, sport, our load on Intervals.icu's threshold, `intervals_pace_load`, the difference and whether it agrees, and no `met`, 8.8; since step 4 of stage 3 also `heart_rate`: `weighting_set`, the tolerance, `rides_with_power`, `outdoor_rides`, `runs`, `swims` and `others` each as compared and agreeing, `on_other_heart_rates`, and every activity compared, newest first, with its day, name, Intervals.icu id, group, our heart-rate load on Intervals.icu's heart rates, `intervals_hr_load`, the difference and whether it agrees, and no `met`; with no weighting set the counts are none and the list is empty, and the weighting itself is never in it, 8.8; since step A1 of stage 5 also `grade_adjusted_pace`: `pace_tolerance_share`, `load_tolerance_share`, `load_tolerance_points`, `paces`, `loads_on_recorded_distance` and `loads_on_graded_distance` each as compared and agreeing, and every run compared, newest first, with its day, name, Intervals.icu id, `grade_factor`, `grade_adjusted_pace`, `intervals_grade_adjusted_pace`, `pace_difference` and `pace_agrees` (null without a `gap`), `intervals_pace_load`, and each load of ours with whether it agrees (null without a load from pace), and no `met`, 8.8), `/stats/data-check/power-curve` (asks Intervals.icu; since 2026-12-22 the screen asks this route and `/stats/data-check` only once its group of data checks is opened, 4.3; 409, 502 or 503 when it cannot; it also lists the rides set aside for flagged power, 8.8) |
+| Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods, and since 2026-12-29 the critical power of the last 90 days), `/stats/pace-curve` (the outdoor runs' best pace per duration over the same periods, hill-corrected and as recorded, and the critical speed of the last 90 days, built on 2026-12-29, 17), `/stats/thresholds` (not built: since step 5 of stage 3 the screen's thresholds over time read `GET /athlete/thresholds`, 4.3), `/stats/volume?weeks=` (the hours and load of each week by sport, beside what was planned) and `/stats/compliance?weeks=` (the planned sessions of each week counted by the class the matching gives them), both built on 2026-12-23 (17), with `weeks` from 1 to 52, 12 when not said, `/stats/distribution?weeks=` (the time done in each zone in each week, counted in two ways, beside the planned time and the aim, built on 2026-12-28, 17, with the same `weeks`), `/stats/wellness?days=` (HRV, resting heart rate and sleep on each day, with the lines readiness judges them by, built on 2026-12-28, 17, with `days` from 1 to 366, 90 when not said), `/stats/data-check` (days and rides, from stored data, with loads worked out with Intervals.icu's FTP when read, and `rides_on_another_ftp`, 8.8; since step 3 of stage 3 also `runs_and_swims`: the tolerance, `runs` and `swims` each as compared and agreeing, `on_another_threshold`, and every run and swim compared, newest first, with its day, name, Intervals.icu id, sport, our load on Intervals.icu's threshold, `intervals_pace_load`, the difference and whether it agrees, and no `met`, 8.8; since step 4 of stage 3 also `heart_rate`: `weighting_set`, the tolerance, `rides_with_power`, `outdoor_rides`, `runs`, `swims` and `others` each as compared and agreeing, `on_other_heart_rates`, and every activity compared, newest first, with its day, name, Intervals.icu id, group, our heart-rate load on Intervals.icu's heart rates, `intervals_hr_load`, the difference and whether it agrees, and no `met`; with no weighting set the counts are none and the list is empty, and the weighting itself is never in it, 8.8; since step A1 of stage 5 also `grade_adjusted_pace`: `pace_tolerance_share`, `load_tolerance_share`, `load_tolerance_points`, `paces`, `loads_on_recorded_distance` and `loads_on_graded_distance` each as compared and agreeing, and every run compared, newest first, with its day, name, Intervals.icu id, `grade_factor`, `grade_adjusted_pace`, `intervals_grade_adjusted_pace`, `pace_difference` and `pace_agrees` (null without a `gap`), `intervals_pace_load`, and each load of ours with whether it agrees (null without a load from pace), and no `met`, 8.8), `/stats/data-check/power-curve` (asks Intervals.icu; since 2026-12-22 the screen asks this route and `/stats/data-check` only once its group of data checks is opened, 4.3; 409, 502 or 503 when it cannot; it also lists the rides set aside for flagged power, 8.8) |
 | Intervals.icu key | `GET /intervals/connection`, `PUT /intervals/key`, `DELETE /intervals/key` (step D2 of stage 5; the session's account's, below) |
 | Language | `GET /language`, `PUT /language` (step 1 of the languages, D23; the session's account's, below) |
 | Sync | `GET /sync/status`, `POST /sync/run`, `POST /sync/backfill?months=&confirm_deletions=`, `POST /sync/streams`, `GET /destinations/checklist`. The last is not built: the checklist on Settings asks the server nothing (4.4, step 13 of stage 2) |
@@ -19207,6 +19313,35 @@ Before the first sync `days` is empty, and the label, the sentences and the rule
 works for the session's athlete, writes nothing, and reads the wellness days in one query whatever
 the period, from 60 days before the first day answered. The day readiness judges on the Calendar
 has the same states here, which a test holds. The readiness itself is not in the answer.
+
+**`GET /stats/power-curve`** answers one field more since 2026-12-29 (pull request 1 of the curves,
+17; 8.2): `critical_power`, left out before the first sync. It has `first_day` and `last_day`, the
+last 90 days; and `fit`, or null with `no_fit`, the sentence of why. A `fit` has `watts`, whole;
+`w_prime_joules`, the work above it, whole; `efforts`, those fitted, each with its `seconds`, `watts`
+and `day`; and `fitted`, the `seconds` and whole `watts` of the fitted curve. The rest of the answer
+is as it was. The lines read every stored curve and the fit only those of the current formulas, so
+one may be there without the other (R638).
+
+**`GET /stats/pace-curve`** (the same day; 4.3, 8.3) takes nothing and answers:
+
+- `today`, on the athlete's calendar, null before the first sync;
+- `curves`, three periods as on the power curve, `last_90_days`, `previous_90_days` and `all_time`, in
+  that order, each with its `window`, its `first_day` and `last_day` (null for all of the history),
+  `runs`, how many it was read from, and two lists: `flat`, hill-corrected, and `recorded`. A point
+  has `seconds`, `metres` to one decimal, `pace` in whole seconds per kilometre, worked out before
+  that rounding, and the `day` of the run;
+- `critical_speed`, null before the first sync, with `first_day` and `last_day`, the last 90 days;
+  `fit`, with `pace`, `d_prime_metres`, `efforts` as points and `fitted`, each `seconds`, `metres` and
+  `pace`; or `fit` null with `no_fit`, the case (8.3), and `why`, its sentence. The critical speed is
+  answered as a pace and never as a speed;
+- `waiting`, how many outdoor runs of the last 90 days still wait for their recording or their
+  numbers.
+
+Before the first sync `curves` is empty and `waiting` is 0. Mind the two names: `no_fit` is the
+sentence on the power curve and the case on the pace curve, where the proposals' names are kept.
+
+Both work for the session's athlete and write nothing. No tool of the coach returns a model or a
+field of either, which a test holds.
 
 **`GET /athlete`** (step 1 of stage 3) answers with the profile of 3.1:
 `timezone`, the time zone the last sync copied from Intervals.icu's profile, and
@@ -28275,6 +28410,81 @@ frontend's 2,844 tests, lint, format, type check and build; the whole backend su
 again on it. Not run: any command against real training, and the real-call check of the coach,
 since no tool, schema or prompt changed.
 
+### Statistics: curves, strength and conditions
+
+Begun after stage 5 and outside its list, from gaps 12 and 14 of the comparison with other
+products: a pace curve and critical power, strength, and a log of heat and altitude. The plan was
+approved by the athlete on 2026-12-29 ("Approve all four", said of this plan and three others, and
+passed on by the session that started them), every pick as recommended:
+
+1. The pace curve shows both forms, hill-corrected opening first.
+2. Critical power and critical speed are shown on Statistics as readings, with one plain sentence
+   and the fitted curve drawn. Nothing says how much is left above either.
+3. Strength comes in as a log of what was done, with no plan and no exercise builder.
+4. A temperature is what the athlete typed, else the weather's, else the device's, always said to
+   be the device's. The order is fixed after the count of what the records hold.
+5. A session is marked hot, or at altitude, by two numbers of the athlete's own, empty to start,
+   and by the athlete's hand, which wins.
+6. A mark changes no sum: the sections built say that a week holds a marked session.
+7. An indoor session is never marked by itself.
+8. The count before a hot race is a plain count, with no target.
+9. The curves come first, then the count, then the rest; strength whenever it is picked up.
+
+It has four pull requests:
+
+- **1.** The pace curve and critical power, with the command that counts temperatures and altitudes.
+- **2.** What is stored of a session's conditions, and the activity's page.
+- **3.** The log of heat and altitude on Statistics.
+- **S.** Strength told apart in Volume, which changes a non-goal of 1.5 and enters the decision log
+  when it is built.
+
+Only the first is built. 2 and 3 wait for the athlete's run of the count (7.1).
+
+**Pull request 1** was built on 2026-12-29 on `statistics/pace-curve` (4.3, 7.1, 8.2, 8.3, 16):
+
+- **Critical power as a reading:** `critical_power_of` and `fitted_curve` in `app/athlete/ftp.py`,
+  pure, which the estimate from shorter efforts now reads too.
+- **Critical speed as a reading:** `stored_runs`, `pace_over` and `fitted_curve` in
+  `app/athlete/critical_speed.py`.
+- **The routes:** `GET /stats/pace-curve` in `app/api/stats_pace_curve.py`, and `critical_power` on
+  `GET /stats/power-curve` in `app/api/stats.py`. One new sentence, in `statistics.yaml`; those of the
+  runs were in `proposals.yaml`.
+- **The count:** `app/ingestion/conditions_check.py`, `python -m app.ingestion.conditions_check`,
+  read-only, counts only, run by a person.
+- **The screen:** `PaceCurveSection.tsx` and `paceCurveWords.ts` in `src/pages/statistics`; the reading
+  in `PowerCurveSection.tsx` with `powerCurveWords.ts`; and what the two share, `fittedCurve.ts`,
+  `FittedRow.tsx` and `fittedCurveWords.ts`. The words are in the three languages. Both readouts
+  stand one name a line on a phone.
+- **The mock** answers both routes with invented efforts, the same Settings shows in the same scene:
+  `/statistics` has both fits, `?runs=none` too few efforts and one run waiting, `?runs=unread` no run
+  read and two waiting, and `?rides=below` too few efforts for a critical power.
+
+**Decided by the checker** while it was built:
+
+- **Critical power is shown only when its fit may stand alone**, the condition the athlete accepted
+  for the estimate from shorter efforts (8.2).
+- **The server gives the fitted curve's points**, so no screen works one out.
+- **The fitted curve is told apart by its shape and its name.** `LineChart.tsx` was not changed: it is
+  drawn with the options the chart had. The builder's check of the ink against the colors of the
+  three periods passed at full ink; as drawn, fainter, it lies close to the gray of "All time" (R641).
+
+No migration, no pass, no change of the formula version, no new dependency. No rule of the FTP's
+estimates or of the pace's proposal changed. The coach is given none of it, which a test holds, and
+no tool changed. Risks R636 to R647.
+
+Checked on 2026-12-29, by the checker's own runs, under the rule of that day
+(`docs/development.md`, "Before a push"): no whole backend suite before the push, which is CI's
+on the pull request. On `776e0a8d`, the last commit that changed the backend: the tests of the files
+touched and of what reads them, the two proposals' own tests among them, unedited, and
+`tests/words`, with a database and, for the test files added or changed, with none reachable;
+ruff, format and mypy. On `f02df8fa`, the last commit that changed the frontend: its whole
+suite, lint, format, type check and build. The checker looked at both sections in the mock at
+desktop width in English and at phone width in Portuguese, the pace curve with a fit and with
+too few efforts; "As recorded", Spanish and the states of loading and failing were looked at by
+the builder or are held by tests alone. Not run: `conditions_check` against anything but a test
+database, any command against real training, and the real-call check of the coach, since no
+tool, schema or prompt changed.
+
 ### The page of an activity
 
 Begun after stage 5 and outside its list. The athlete approved the plan on 2026-12-23, two
@@ -28920,6 +29130,18 @@ fallen and risen, and two of the states not measured.
 | R587 | Over a year on a phone the bottom axis of the chart shows one label (4.3, pull request D of the Statistics lane) | The athlete cannot tell the months from the axis | Open, small: the day shown stands as text above the chart, and the table names every day |
 | R588 | The mock has no scene of a period with no value of a signal (17, pull request D of the Statistics lane) | "No night in this period has this signal." was not looked at | Left as it is: a test holds it |
 | R589 | The lines and the flag of a past day are worked out when read, from the values stored now (8.7, pull request D of the Statistics lane) | A night that arrived late, or was corrected, makes the section flag a day the Calendar did not when it was today, or the reverse | By design, as every number worked out when read. What readiness said on a day is kept nowhere |
+| R636 | Critical power and critical speed on Statistics are fits of best efforts, not of all-out trials (4.3, 8.2, 8.3, pull request 1 of the curves), as the estimates that read the same fits are (R380, R394) | An effort held below its limit moves the fit, and the reading may be too high or too low | Accepted with the plan: the screen calls each a reading of best efforts and not a threshold, and no plan reads it |
+| R637 | The condition for a critical power to be shown asks how many efforts there are and how long, not what the fit gives; and a fit of the runs is refused for a critical speed of zero or below, not for the distance above it (`stands_alone`, `fit_or_why`, 8.2, 8.3, pull request 1 of the curves) | Best efforts that hang together badly could give a critical power, a work above it or a distance above critical speed of zero or below, and the screen would show it as given | Open. A guard would be a rule of the fit, and none was changed here |
+| R638 | The power curve's lines read the curves of every formula version, and its critical power only those of the current one (8.2, 16, pull request 1 of the curves). The section does not say how many rides wait | After a change of the formulas the lines show while the reading says there are too few efforts, until the syncs have worked through the rides | Open, small: the pace curve reads the current formulas in both and says how many runs wait |
+| R639 | Why there is no critical speed is said in the proposal's sentences, which end "so there is no pace to propose" (`NO_FIT_SENTENCES`, 8.3, pull request 1 of the curves) | On Statistics, where nothing is proposed, the end reads out of place | Accepted: one sentence for one case, shown as sent. Words of their own would be a second entry for each case |
+| R640 | The pace curve rests on outdoor runs with a recording, and the local copy held 4 of them and no day of its year with a fit (R393; 4.3, pull request 1 of the curves) | The section may show few durations, or none, and no critical speed for a long time | Open: it says why. It fills as outdoor runs come in |
+| R641 | The dots of the fitted curve are what a formula gives, not efforts that were held, and as drawn, faint, its ink lies close to the gray of "All time" (`fittedSeries`, 4.3, pull request 1 of the curves) | A dot may be read as a best effort, or the line as the period's | The shape, the name and a sentence under the chart tell it apart, never the color alone. The chart's own file was left to the lane that owns it |
+| R642 | The Power curve section is English inside but for the reading and the fitted curve's words (4.3, pull request 1 of the curves) | A section in two languages at once, once the languages are offered | Accepted until the languages' step for Statistics. Nothing an athlete sees: only English is offered until the last step |
+| R643 | The Portuguese and Spanish of the pace curve, the two readings and the new sentence of the server were not read by the athlete, and Spanish has no reader (R443, pull request 1 of the curves) | Wrong or odd words on the two sections once the languages are offered | Open. The terms are in `docs/glossary.md`, under Statistics |
+| R644 | `conditions_check` matches a field by the letters of its name (7.1, pull request 1 of the curves): `tempo` holds `temp`, and a field the athlete defined at Intervals.icu is listed by the name the athlete gave it. A copy far behind does not say which activities came from a file, whose records hold no such field | A field that is no temperature counts in the lines on temperatures, a name of the athlete's own may be printed, and uploads count among the activities without one | Left as it is: the names are printed for a person to tell them apart, and the output is read by the athlete before it is shared |
+| R645 | In Portuguese "no plano" is said of the flat in the pace curve's first sentence, and "nenhum plano" of a training plan in its last (`paceCurveWords.ts`, pull request 1 of the curves) | The first may be read as a pace of the training plan | Open, for the athlete's read of the Portuguese (R643) |
+| R646 | Which fields of Intervals.icu's record hold a temperature or a mean altitude is not known (7.1, 17, pull request 1 of the curves) | The order of the sources, and what pull requests 2 and 3 store, rest on names nobody has seen in a record | **Verify**, by the athlete's run of `conditions_check`. Neither pull request starts before it |
+| R647 | A run with no altitude profile is in neither form of the pace curve, as recorded included, since both are of the runs the proposal reads (8.3, pull request 1 of the curves) | A fast run on a flat road with a watch that records no altitude is missing, and the athlete's best may not be there | By design: the two forms compare the same runs. The section says that it counts outdoor runs with an altitude profile |
 | R666 | Every limit of a steady ride's decoupling is a default no source gives, and none was measured: the 10 minutes left out, the 40 minutes kept, the tenth with no reading, the 5% between the halves and the 1.05 of variability (8.10) | A ride a person would call steady is not measured, or an uneven one is | Open. The athlete runs `python -m app.athlete.decoupling_check` (8.8), which counts what each limit alone changes, and then accepts the limits or changes them |
 | R667 | The stretch goes to the end of the recording (8.10): nothing finds a cool-down or a hard finish, and only the two limits of steadiness keep them out | A short cool-down or a last effort inside those limits lies in the second half and moves the number | Accepted for this pull request. A benchmark session, when it is built, has a planned steady stretch to measure instead |
 | R668 | Halves up to 5% apart in power count as steady, and heart rate is not in proportion to power: a rider's ratio changes with the power alone (8.10) | A second half ridden a little easier shows a fall, and one ridden a little harder a rise, with no drift of the heart rate. By the writer's arithmetic on a made-up rider, whose heart rate is 60 beats and 0.4 for each watt, going from 200 W to 190 W gives 2.2% | Open. The page shows the power of both halves beside the number. The command counts what 3% in place of 5% would leave out |

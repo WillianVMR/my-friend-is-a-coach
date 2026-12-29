@@ -34,6 +34,7 @@ import type {
   Plan,
   PlannedSessionDetail,
   PlanWeeks,
+  PaceCurve,
   PowerCurve,
   PowerCurveCheck,
   Preferences,
@@ -118,6 +119,7 @@ import curveCheck from './examples/stats-data-check-power-curve.json'
 import dataCheck from './examples/stats-data-check.json'
 import distribution from './examples/stats-distribution.json'
 import load from './examples/stats-load.json'
+import paceCurve from './examples/stats-pace-curve.json'
 import powerCurve from './examples/stats-power-curve.json'
 import volume from './examples/stats-volume.json'
 import wellness from './examples/stats-wellness.json'
@@ -151,6 +153,7 @@ type AsJson<T> = T extends string
         : T
 
 const checkedLoad: AsJson<LoadSeries> = load
+const checkedPaceCurve: AsJson<PaceCurve> = paceCurve
 const checkedPowerCurve: AsJson<PowerCurve> = powerCurve
 const checkedDataCheck: AsJson<DataCheck> = dataCheck
 const checkedCurveCheck: AsJson<PowerCurveCheck> = curveCheck
@@ -232,6 +235,7 @@ const checkedRaceDay10k: AsJson<RaceDay> = raceDay10k
 const checkedLanguage: AsJson<AccountLanguage> = language
 
 export const loadExample = checkedLoad as LoadSeries
+export const paceCurveExample = checkedPaceCurve as PaceCurve
 export const powerCurveExample = checkedPowerCurve as PowerCurve
 export const dataCheckExample = checkedDataCheck as DataCheck
 export const curveCheckExample = checkedCurveCheck as PowerCurveCheck
