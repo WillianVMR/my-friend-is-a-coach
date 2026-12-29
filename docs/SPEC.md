@@ -30859,16 +30859,18 @@ other names, `session_rpe` has a value on 1 record, and `perceived_exertion`,
 
 What follows is the checker's reading, not the athlete's decision:
 
-- **Settled.** The list sends both fields, since every record names them: a record without a value
-  is empty at Intervals.icu, not left out of the list. A value, when there is one, has the form
-  assumed, on one sample of each field. A rating does not land under `perceived_exertion`.
+- **Settled.** The list sends both fields, since every record names them: a field without a value
+  is empty in the list, not left out of it. That the list holds what one activity's own record
+  holds stays **Verify** (R812). A value, when there is one, has the form assumed, on one sample of
+  each field.
 - **Not settled.** Whether a rating given on the watch reaches Intervals.icu: a record's service
   says where the workout came from, not where its rating was given, and a rating typed at
   Intervals.icu looks the same. Whether the watch asks at all. The ends of the two ranges, and
   which end of `feel` is the strongest: one value cannot show them, and they stay **Verify**
   (R612).
 - **The other names.** `session_rpe` is taken to be Intervals.icu's own figure, worked out from the
-  effort and the workout's length (**Verify**). The second half would not read it. The three
+  effort and the workout's length (**Verify**). The second half would not read it. On the
+  one rated record, the rating is not under `perceived_exertion`, which no record fills. The three
   `feels_like` names are weather, matched by their letters alone (R811).
 - **Where it stands.** The counts are none of the five cases cleanly, and nearest the first. The
   checker proposes that the second half is not built on one rating in 89. That is the athlete's
