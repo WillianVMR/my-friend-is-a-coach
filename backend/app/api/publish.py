@@ -122,7 +122,7 @@ class OutsideSession(BaseModel):
     day: date
     # "HH:MM" on the athlete's own clock.
     start: str
-    title: str
+    title: Sentence
     sport: Sport
     # `differs` or `missing`.
     kind: Kind

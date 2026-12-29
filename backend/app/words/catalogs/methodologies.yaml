@@ -1,0 +1,80 @@
+# What an installed methodology says of itself, and the sentences the code builds from what
+# its file holds (app/api/methodologies.py). The names and the summaries stand in the files of
+# app/methodology/files, which are never touched for their words: an entry is a file's text
+# without the line break at its end. A built sentence is a fixed entry of the values the files
+# hold today: tests/words/methodologies.py makes the list from the files, so a value that
+# changes fails until its entry follows.
+
+# app/api/methodologies.py: the refusal of an id. No full stop: the screen adds it.
+- en: "That methodology is not installed"
+  pt: "Essa metodologia não está instalada"
+  es: "Esa metodología no está instalada"
+
+# The names.
+- en: "Polarized 80/20"
+  pt: "Polarizado 80/20"
+  es: "Polarizado 80/20"
+- en: "Pyramidal"
+  pt: "Piramidal"
+  es: "Piramidal"
+- en: "Norwegian"
+  pt: "Norueguês"
+  es: "Noruego"
+- en: "Long distance"
+  pt: "Longa distância"
+  es: "Larga distancia"
+
+# The summaries.
+- en: "Most training time at low intensity, a small share at high intensity, and as little as possible in between. For the bike, the run and the swim."
+  pt: "A maior parte do tempo de treino em intensidade baixa, uma proporção pequena em intensidade alta e o mínimo possível entre as duas. Para a bike, a corrida e a natação."
+  es: "La mayor parte del tiempo de entrenamiento en intensidad baja, una proporción pequeña en intensidad alta y lo mínimo posible entre las dos. Para la bici, la carrera a pie y la natación."
+- en: "Most training time at low intensity, a clear share at moderate intensity around threshold, and the smallest share at high intensity. For the bike, the run and the swim."
+  pt: "A maior parte do tempo de treino em intensidade baixa, uma proporção clara em intensidade moderada, em torno do limiar, e a menor proporção em intensidade alta. Para a bike, a corrida e a natação."
+  es: "La mayor parte del tiempo de entrenamiento en intensidad baja, una proporción clara en intensidad moderada, en torno al umbral, y la proporción más pequeña en intensidad alta. Para la bici, la carrera a pie y la natación."
+- en: "Most training time at low intensity, with frequent threshold work held just below threshold by power, pace and a heart rate ceiling, and a small share at high intensity. Single threshold sessions, and double-threshold days, two short threshold sessions on one day, on the weekdays the athlete names. An approximation of the Norwegian method without lactate control. For the bike, the run and the swim."
+  pt: "A maior parte do tempo de treino em intensidade baixa, com esforços de limiar frequentes, mantidos logo abaixo do limiar pela potência, pelo ritmo e por um teto de frequência cardíaca, e uma proporção pequena em intensidade alta. Treinos simples de limiar e dias de limiar duplo, com dois treinos curtos de limiar no mesmo dia, nos dias da semana que você indicar. Uma aproximação do método norueguês sem controle de lactato. Para a bike, a corrida e a natação."
+  es: "La mayor parte del tiempo de entrenamiento en intensidad baja, con trabajo de umbral frecuente, mantenido justo por debajo del umbral mediante la potencia, el ritmo y un techo de frecuencia cardíaca, y una proporción pequeña en intensidad alta. Sesiones simples de umbral y días de doble umbral, con dos sesiones cortas de umbral en un mismo día, los días de la semana que tú indiques. Una aproximación al método noruego sin control de lactato. Para la bici, la carrera a pie y la natación."
+- en: "Pyramidal's general training, then eight race-specific weeks of race-pace sessions and long sessions that end with a block at race effort, and a two-week taper. For a half or a full distance triathlon."
+  pt: "O treinamento geral da metodologia Piramidal, depois oito semanas específicas de prova, com treinos em ritmo de prova e treinos longos que terminam com um bloco em esforço de prova, e um polimento de duas semanas. Para um triathlon de meia distância ou de distância completa."
+  es: "El entrenamiento general de la metodología Piramidal, después ocho semanas específicas de competición, con sesiones a ritmo de competición y sesiones largas que terminan con un bloque a esfuerzo de competición, y un afinamiento de dos semanas. Para un triatlón de media distancia o de distancia completa."
+
+# app/methodology/schema.py: what a file is meant for (MeantFor), its double threshold days
+# (DoubleDays, which speaks to the athlete here) and a heart rate ceiling (HrCeiling).
+- en: "Meant for a half or a full distance triathlon."
+  pt: "Pensada para um triathlon de meia distância ou de distância completa."
+  es: "Pensada para un triatlón de media distancia o de distancia completa."
+- en: "Double threshold days: two threshold sessions on one day, on the weekdays the athlete names, in build weeks only, each at its template's first level, the second starting at least 6 hours after the first ends; at most 2 double days a week."
+  pt: "Dias de limiar duplo: dois treinos de limiar no mesmo dia, nos dias da semana que você indicar, só em semanas de construção, cada um no primeiro nível do seu modelo de treino, o segundo começando pelo menos 6 horas depois do fim do primeiro; no máximo 2 dias de limiar duplo por semana."
+  es: "Días de doble umbral: dos sesiones de umbral en un mismo día, los días de la semana que tú indiques, solo en semanas de construcción, cada una en el primer nivel de su plantilla, y la segunda empieza al menos 6 horas después del final de la primera; 2 días de doble umbral por semana como máximo."
+- en: "A heart rate ceiling on every work step: 5 beats below LTHR."
+  pt: "Um teto de frequência cardíaca em cada etapa de esforço: 5 batimentos abaixo do LTHR."
+  es: "Un techo de frecuencia cardíaca en cada paso de trabajo: 5 latidos por debajo del LTHR."
+
+# app/methodology/primitives.py: the progressions of the load, then the rules.
+- en: "Three weeks of building, each 6% above the build week before it, then one lighter week at 65% of the last build week."
+  pt: "Três semanas de construção, cada uma 6% acima da semana de construção anterior, e depois uma semana mais leve, com 65% da última semana de construção."
+  es: "Tres semanas de construcción, cada una un 6\u00A0% por encima de la semana de construcción anterior, y luego una semana más suave, al 65\u00A0% de la última semana de construcción."
+- en: "Two weeks of tapering, at 65% then 45% of the load of the last week before the taper, keeping the intensity."
+  pt: "Duas semanas de polimento, com 65% e depois 45% da carga da última semana antes do polimento, mantendo a intensidade."
+  es: "Dos semanas de afinamiento, al 65\u00A0% y luego al 45\u00A0% de la carga de la última semana antes del afinamiento, manteniendo la intensidad."
+- en: "At most one hard day in a row."
+  pt: "Nunca dois dias fortes seguidos."
+  es: "Nunca dos días fuertes seguidos."
+- en: "At least 48 hours between two key sessions."
+  pt: "Pelo menos 48 horas entre dois treinos-chave."
+  es: "Al menos 48 horas entre dos sesiones clave."
+- en: "At least 44 hours between two key sessions."
+  pt: "Pelo menos 44 horas entre dois treinos-chave."
+  es: "Al menos 44 horas entre dos sesiones clave."
+- en: "Fitness rises by at most 5 a week."
+  pt: "O condicionamento aumenta no máximo 5 por semana."
+  es: "La condición física aumenta 5 por semana como máximo."
+- en: "At most two sessions on a day."
+  pt: "No máximo dois treinos em um dia."
+  es: "Dos sesiones en un día como máximo."
+- en: "Key bike sessions above low intensity are ridden on the trainer, by power."
+  pt: "Os treinos-chave de bike acima da intensidade baixa são feitos no rolo, por potência."
+  es: "Las sesiones clave de bici por encima de la intensidad baja se hacen en rodillo, por potencia."
+- en: "A recovery week at least every four weeks."
+  pt: "Uma semana de recuperação pelo menos a cada quatro semanas."
+  es: "Una semana de recuperación al menos cada cuatro semanas."

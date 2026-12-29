@@ -8121,27 +8121,31 @@ function saveProfile(
  * chosen and a choice is refused in the server's sentence.
  *
  *   (none), none  nothing chosen yet
- *   chosen        the made-up polarized methodology chosen
+ *   chosen        Polarized 80/20 chosen
  *   gone          a methodology chosen before that is no longer installed
- *   not-meant     the Made-up long distance chosen, meant for a half or a
+ *   not-meant     Long distance chosen, meant for a half or a
  *                 full distance triathlon, with a goal it is not meant for:
  *                 Settings' Methodology and Planning's Generate say the
  *                 server's warning (`not_meant_for_goal`), and nothing is
  *                 refused (best as `/settings?methodology=not-meant` and
  *                 `/planning?methodology=not-meant`)
  *
- * With no `methodology=` in the address, the `double` plan scene has the
- * Made-up Norwegian chosen, since it offers the double threshold days on
+ * With no `methodology=` in the address, the `double` plan scene has
+ * Norwegian chosen, since it offers the double threshold days on
  * Settings (a scene of its own, `norwegian`, not named in an address), and
- * the `long-distance` plan scene the Made-up long distance, whose goal is a
+ * the `long-distance` plan scene Long distance, whose goal is a
  * half distance triathlon, so no warning (`long-distance`, not named either).
  * Under every other scene the goal is not a half or a full distance
- * triathlon: whichever scene chooses the Made-up long distance on Settings
+ * triathlon: whichever scene chooses Long distance on Settings
  * then has the warning, on Settings and on Planning.
  *
- * Five methodologies are installed, each invented with its numbers, its
- * sentences and its sources. Each scene keeps its choice while this server
- * runs; an id that is not installed is refused as on the server.
+ * Five methodologies are installed. Three stand for files of the server and
+ * say what those say, word for word, so that `words.json` words them:
+ * Polarized 80/20, Norwegian and Long distance; their numbers, their shapes
+ * and their sources are invented. Made-up hills and Made-up sweet spot are
+ * invented whole, and stay in English but for a rule they share with those.
+ * Each scene keeps its choice while this server runs; an id that is not
+ * installed is refused as on the server.
  */
 const METHODOLOGY_SCENES = ['none', 'chosen', 'gone', 'not-meant'] as const
 type MethodologyScene =
@@ -8173,10 +8177,10 @@ const zone = (target: number, min: number, max: number) => ({
   max,
 })
 
-/** The id of the Made-up long distance (step 20 of stage 3). */
+/** The id of the mock's Long distance (step 20 of stage 3). */
 const LONG_DISTANCE_ID = 'made_up_long_distance'
 
-/** A key template of the Made-up long distance, invented. */
+/** A key template of Long distance: the file's words, the rest invented. */
 const ldKey = (
   id: string,
   name: string,
@@ -8199,40 +8203,40 @@ const ldKey = (
   long,
 })
 
-/** The Made-up long distance's key templates of every distance. */
+/** Long distance's key templates of every distance. */
 const LONG_DISTANCE_GENERAL: MethodologyTemplate[] = [
   ldKey(
     'bike_threshold_intervals',
-    'Made-up threshold intervals',
-    'Invented repeats just under FTP on the trainer, one more at each level.',
+    'Threshold intervals',
+    'Repeats of six to eight minutes just below FTP with two easy minutes between, after a long warm-up. More or longer repeats at each level.\n',
     'bike',
     'trainer',
     'moderate',
   ),
   ldKey(
     'run_tempo_intervals',
-    'Made-up tempo run',
-    'Invented repeats a little slower than threshold pace outside.',
+    'Tempo intervals',
+    'Repeats of ten minutes at a steady pace below threshold with two easy minutes between, after a long warm-up. One more repeat at each level.\n',
     'run',
     'outdoor',
     'moderate',
   ),
   ldKey(
     'swim_css_100s',
-    'Made-up CSS 100s',
-    'Invented repeats of 100 m at CSS in the pool.',
+    'CSS hundreds',
+    'Repeats of one hundred metres at CSS pace with a short easy rest between, after a long warm-up. More repeats at each level.\n',
     'swim',
     'pool',
     'moderate',
   ),
 ]
 
-/** The Made-up long distance's family for the half distance, in the file's order. */
+/** Long distance's family for the half distance, in the file's order. */
 const LONG_DISTANCE_HALF: MethodologyTemplate[] = [
   ldKey(
     'bike_half_durability',
-    'Made-up half durability ride',
-    'An invented long ride outside that ends with a block at race effort.',
+    'Long ride with a late race block',
+    'A long easy ride outdoors by heart rate that ends with a block at half distance race effort, then ten easy minutes. Longer at each level.\n',
     'bike',
     'outdoor',
     'moderate',
@@ -8241,8 +8245,8 @@ const LONG_DISTANCE_HALF: MethodologyTemplate[] = [
   ),
   ldKey(
     'run_half_race_pace',
-    'Made-up half race-pace run',
-    'Invented repeats at the pace of a half distance run outside.',
+    'Half distance race-pace run',
+    'Repeats of ten to fifteen minutes at half distance race pace with two easy minutes between, after a long warm-up. More or longer repeats at each level.\n',
     'run',
     'outdoor',
     'moderate',
@@ -8250,8 +8254,8 @@ const LONG_DISTANCE_HALF: MethodologyTemplate[] = [
   ),
   ldKey(
     'swim_half_race_pace',
-    'Made-up half race-pace swim',
-    'Invented repeats of 200 m at race pace in the pool.',
+    'Half distance race-pace swim',
+    'Repeats of four hundred metres at half distance race pace with thirty easy seconds between, after a long warm-up. One more repeat at each level.\n',
     'swim',
     'pool',
     'moderate',
@@ -8259,8 +8263,8 @@ const LONG_DISTANCE_HALF: MethodologyTemplate[] = [
   ),
   ldKey(
     'bike_half_race_pace',
-    'Made-up half race-pace ride',
-    'Invented long repeats at race power on the trainer.',
+    'Half distance race-pace ride',
+    'Repeats of twelve to twenty minutes at half distance race power with three easy minutes between, after a long warm-up. More or longer repeats at each level.\n',
     'bike',
     'trainer',
     'moderate',
@@ -8268,8 +8272,8 @@ const LONG_DISTANCE_HALF: MethodologyTemplate[] = [
   ),
   ldKey(
     'run_half_durability',
-    'Made-up half durability run',
-    'An invented long run outside that ends at race pace.',
+    'Long run with a late race block',
+    'A long easy run that ends with a block at half distance race pace, then five easy minutes. Longer at each level.\n',
     'run',
     'outdoor',
     'moderate',
@@ -8278,12 +8282,12 @@ const LONG_DISTANCE_HALF: MethodologyTemplate[] = [
   ),
 ]
 
-/** The Made-up long distance's family for the full distance, in the file's order. */
+/** Long distance's family for the full distance, in the file's order. */
 const LONG_DISTANCE_FULL: MethodologyTemplate[] = [
   ldKey(
     'bike_full_durability',
-    'Made-up full durability ride',
-    'An invented very long ride outside with blocks at race effort.',
+    'Long ride with a late Ironman block',
+    'A long easy ride outdoors by heart rate that ends with a block at full distance race effort, then ten easy minutes. Longer at each level.\n',
     'bike',
     'outdoor',
     'moderate',
@@ -8292,8 +8296,8 @@ const LONG_DISTANCE_FULL: MethodologyTemplate[] = [
   ),
   ldKey(
     'run_full_tempo_intervals',
-    'Made-up full tempo run',
-    'Invented long repeats a little faster than race pace outside.',
+    'Tempo intervals',
+    'Repeats of ten minutes at a steady pace below threshold with two easy minutes between, after a long warm-up. One more repeat at each level.\n',
     'run',
     'outdoor',
     'moderate',
@@ -8301,7 +8305,11 @@ const LONG_DISTANCE_FULL: MethodologyTemplate[] = [
   ),
 ]
 
-/** The methodologies this stand-in has installed, by name. Every word and number is invented. */
+/**
+ * The methodologies this stand-in has installed. Every number and source is
+ * invented. The words of the three that stand for the server's files are those
+ * files' own, with the line break their longer texts end in there.
+ */
 const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
   {
     id: 'made_up_hills',
@@ -8376,10 +8384,10 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
   },
   {
     id: 'made_up_polarized',
-    name: 'Made-up polarized',
+    name: 'Polarized 80/20',
     version: 3,
     summary:
-      'An invented methodology: most of the week easy, a little of it hard, and almost nothing in between.',
+      'Most training time at low intensity, a small share at high intensity, and as little as possible in between. For the bike, the run and the swim.\n',
     sports: ['bike', 'run', 'swim'],
     meant_for: null,
     sha256: 'b2'.repeat(32),
@@ -8427,9 +8435,9 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
     templates: [
       {
         id: 'bike_made_up_short_intervals',
-        name: 'Made-up short intervals',
+        name: 'Short intervals',
         description:
-          'Invented short repeats well above FTP on the trainer, more of them at each level.',
+          'Repeats of four to five minutes above FTP with easy spinning between, after a long warm-up. More or longer repeats at each level.\n',
         kind: 'key',
         sport: 'bike',
         environment: 'trainer',
@@ -8440,9 +8448,9 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
       },
       {
         id: 'bike_made_up_long_intervals',
-        name: 'Made-up long intervals',
+        name: 'Long intervals',
         description:
-          'Invented long repeats just above FTP on the trainer, each a little longer at each level.',
+          'Repeats of eight minutes just above FTP with two easy minutes between, after a long warm-up. One more repeat at each level.\n',
         kind: 'key',
         sport: 'bike',
         environment: 'trainer',
@@ -8453,9 +8461,9 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
       },
       {
         id: 'run_made_up_intervals',
-        name: 'Made-up run intervals',
+        name: 'Short run intervals',
         description:
-          'Invented repeats faster than threshold pace outside, one more at each level.',
+          'Repeats of four minutes faster than threshold pace with easy running between, after a long warm-up. One more repeat at each level.\n',
         kind: 'key',
         sport: 'run',
         environment: 'outdoor',
@@ -8466,9 +8474,9 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
       },
       {
         id: 'swim_made_up_sets',
-        name: 'Made-up swim sets',
+        name: 'Short swim intervals',
         description:
-          'Invented repeats faster than CSS in the pool, with easy swimming between.',
+          'Repeats of one hundred metres faster than CSS pace with easy swimming between, after a long warm-up. Two more repeats at each level.\n',
         kind: 'key',
         sport: 'swim',
         environment: 'pool',
@@ -8479,8 +8487,8 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
       },
       {
         id: 'bike_made_up_easy_trainer',
-        name: 'Made-up easy ride indoors',
-        description: 'An invented easy ride on the trainer, by power.',
+        name: 'Endurance ride indoors',
+        description: 'A steady easy ride on the trainer, by power.',
         kind: 'fill',
         sport: 'bike',
         environment: 'trainer',
@@ -8491,8 +8499,8 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
       },
       {
         id: 'bike_made_up_easy_outdoor',
-        name: 'Made-up easy ride outdoors',
-        description: 'An invented easy ride outside, by heart rate.',
+        name: 'Endurance ride outdoors',
+        description: 'A steady easy ride outside, by heart rate.',
         kind: 'fill',
         sport: 'bike',
         environment: 'outdoor',
@@ -8503,8 +8511,8 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
       },
       {
         id: 'run_made_up_easy_outdoor',
-        name: 'Made-up easy run outdoors',
-        description: 'An invented easy run outside, by pace.',
+        name: 'Endurance run outdoors',
+        description: 'A steady easy run outside, by pace.',
         kind: 'fill',
         sport: 'run',
         environment: 'outdoor',
@@ -8515,8 +8523,8 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
       },
       {
         id: 'swim_made_up_easy_pool',
-        name: 'Made-up easy swim in the pool',
-        description: 'An invented easy swim in the pool, by pace.',
+        name: 'Endurance swim in the pool',
+        description: 'A steady easy swim in the pool, by pace.',
         kind: 'fill',
         sport: 'swim',
         environment: 'pool',
@@ -8531,7 +8539,7 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
       { sport: 'run', max_share_of_week: 0.25 },
     ],
     progression:
-      'Three weeks of building, each 5% above the build week before it, then one lighter week at 65% of the last build week.',
+      'Three weeks of building, each 6% above the build week before it, then one lighter week at 65% of the last build week.',
     rules: [
       {
         rule: 'max_hard_days_in_row',
@@ -8546,7 +8554,8 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
       {
         rule: 'key_bike_power_sessions_on_trainer',
         invariant: 'S-ENV',
-        sentence: 'Key bike sessions by power are done on the trainer.',
+        sentence:
+          'Key bike sessions above low intensity are ridden on the trainer, by power.',
       },
       {
         rule: 'recovery_week_every',
@@ -8563,7 +8572,7 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
         per_week_min: 1,
         per_week_max: 1,
         progression:
-          'Three weeks of building, each 5% above the build week before it, then one lighter week at 65% of the last build week.',
+          'Three weeks of building, each 6% above the build week before it, then one lighter week at 65% of the last build week.',
         double_days: null,
         weeks: null,
         key_templates: null,
@@ -8576,7 +8585,7 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
         per_week_min: 2,
         per_week_max: 2,
         progression:
-          'Three weeks of building, each 5% above the build week before it, then one lighter week at 65% of the last build week.',
+          'Three weeks of building, each 6% above the build week before it, then one lighter week at 65% of the last build week.',
         double_days: null,
         weeks: 6,
         key_templates: null,
@@ -8589,7 +8598,7 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
         per_week_min: 1,
         per_week_max: 2,
         progression:
-          'Two weeks of tapering, at 70% then 50% of the load of the last week before the taper, keeping the intensity.',
+          'Two weeks of tapering, at 65% then 45% of the load of the last week before the taper, keeping the intensity.',
         double_days: null,
         weeks: null,
         key_templates: null,
@@ -8688,10 +8697,10 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
   },
   {
     id: 'made_up_norwegian',
-    name: 'Made-up Norwegian',
+    name: 'Norwegian',
     version: 1,
     summary:
-      'An invented methodology: much easy training, two or three controlled threshold sessions a week under a heart rate ceiling, and a little that is hard.',
+      'Most training time at low intensity, with frequent threshold work held just below threshold by power, pace and a heart rate ceiling, and a small share at high intensity. Single threshold sessions, and double-threshold days, two short threshold sessions on one day, on the weekdays the athlete names. An approximation of the Norwegian method without lactate control. For the bike, the run and the swim.\n',
     sports: ['bike', 'run', 'swim'],
     meant_for: null,
     sha256: 'd4'.repeat(32),
@@ -8732,9 +8741,9 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
     templates: [
       {
         id: 'bike_threshold_8min',
-        name: 'Made-up threshold 8-minute repeats',
+        name: 'Threshold 8-minute repeats',
         description:
-          'Invented repeats of eight minutes just under FTP on the trainer, one more at each level.',
+          'Repeats of eight minutes just under FTP with two easy minutes between, after a long warm-up. Hold the effort controlled and under threshold, and heart rate at or below the ceiling; if easing off does not bring it back under, end the session there. One more repeat at each level.\n',
         kind: 'key',
         sport: 'bike',
         environment: 'trainer',
@@ -8746,9 +8755,9 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
       },
       {
         id: 'bike_vo2_intervals',
-        name: 'Made-up hard intervals',
+        name: 'VO2max intervals',
         description:
-          'Invented short repeats well above FTP on the trainer, one more at each level.',
+          'Repeats of four to five minutes above FTP with easy spinning between, after a long warm-up. More or longer repeats at each level.\n',
         kind: 'key',
         sport: 'bike',
         environment: 'trainer',
@@ -8759,9 +8768,9 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
       },
       {
         id: 'run_threshold_6min',
-        name: 'Made-up threshold 6-minute run repeats',
+        name: 'Threshold 6-minute run repeats',
         description:
-          'Invented repeats of six minutes a little slower than threshold pace outside, one more at each level.',
+          'Repeats of six minutes a little slower than threshold pace with one easy minute between, after a long warm-up. Hold the effort controlled and under threshold, and heart rate at or below the ceiling; if easing off does not bring it back under, end the session there. One more repeat at each level.\n',
         kind: 'key',
         sport: 'run',
         environment: 'outdoor',
@@ -8773,9 +8782,9 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
       },
       {
         id: 'swim_threshold_100s',
-        name: 'Made-up threshold 100 m swim repeats',
+        name: 'Threshold 100 m swim repeats',
         description:
-          'Invented repeats of 100 m a little slower than CSS in the pool, more of them at each level.',
+          'Repeats of one hundred metres a little slower than CSS pace with a short easy rest between, after a long warm-up. Hold the effort controlled and under threshold, never faster than the pace given. More repeats at each level.\n',
         kind: 'key',
         sport: 'swim',
         environment: 'pool',
@@ -8786,8 +8795,8 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
       },
       {
         id: 'bike_endurance_trainer',
-        name: 'Made-up easy ride indoors',
-        description: 'An invented easy ride on the trainer, by power.',
+        name: 'Endurance ride indoors',
+        description: 'A steady easy ride on the trainer, by power.',
         kind: 'fill',
         sport: 'bike',
         environment: 'trainer',
@@ -8798,8 +8807,8 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
       },
       {
         id: 'run_endurance_outdoor',
-        name: 'Made-up easy run outdoors',
-        description: 'An invented easy run outside, by pace.',
+        name: 'Endurance run outdoors',
+        description: 'A steady easy run outside, by pace.',
         kind: 'fill',
         sport: 'run',
         environment: 'outdoor',
@@ -8810,8 +8819,8 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
       },
       {
         id: 'swim_endurance_pool',
-        name: 'Made-up easy swim in the pool',
-        description: 'An invented easy swim in the pool, by pace.',
+        name: 'Endurance swim in the pool',
+        description: 'A steady easy swim in the pool, by pace.',
         kind: 'fill',
         sport: 'swim',
         environment: 'pool',
@@ -8826,7 +8835,7 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
       { sport: 'run', max_share_of_week: 0.3 },
     ],
     progression:
-      'Three weeks of building, each 5% above the build week before it, then one lighter week at 65% of the last build week.',
+      'Three weeks of building, each 6% above the build week before it, then one lighter week at 65% of the last build week.',
     rules: [
       {
         rule: 'min_hours_between_key_sessions',
@@ -8838,10 +8847,10 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
   },
   {
     id: LONG_DISTANCE_ID,
-    name: 'Made-up long distance',
+    name: 'Long distance',
     version: 1,
     summary:
-      'An invented methodology for a long triathlon: general training, then race-specific weeks and a taper.',
+      "Pyramidal's general training, then eight race-specific weeks of race-pace sessions and long sessions that end with a block at race effort, and a two-week taper. For a half or a full distance triathlon.\n",
     sports: ['bike', 'run', 'swim'],
     // The server's sentence, copied from `MeantFor.describe` in
     // `app/methodology/schema.py`.
@@ -8883,8 +8892,8 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
       ...LONG_DISTANCE_GENERAL,
       {
         id: 'bike_endurance_outdoor',
-        name: 'Made-up easy ride outdoors',
-        description: 'An invented easy ride outside, by heart rate.',
+        name: 'Endurance ride outdoors',
+        description: 'A steady easy ride outside, by heart rate.',
         kind: 'fill',
         sport: 'bike',
         environment: 'outdoor',
@@ -8895,8 +8904,8 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
       },
       {
         id: 'run_endurance_outdoor',
-        name: 'Made-up easy run outdoors',
-        description: 'An invented easy run outside, by pace.',
+        name: 'Endurance run outdoors',
+        description: 'A steady easy run outside, by pace.',
         kind: 'fill',
         sport: 'run',
         environment: 'outdoor',
@@ -8907,8 +8916,8 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
       },
       {
         id: 'swim_endurance_pool',
-        name: 'Made-up easy swim in the pool',
-        description: 'An invented easy swim in the pool, by pace.',
+        name: 'Endurance swim in the pool',
+        description: 'A steady easy swim in the pool, by pace.',
         kind: 'fill',
         sport: 'swim',
         environment: 'pool',
@@ -8923,7 +8932,7 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
       { sport: 'run', max_share_of_week: 0.35 },
     ],
     progression:
-      'Three weeks of building, each 5% above the build week before it, then one lighter week at 65% of the last build week.',
+      'Three weeks of building, each 6% above the build week before it, then one lighter week at 65% of the last build week.',
     rules: [
       {
         rule: 'min_hours_between_key_sessions',
@@ -8940,7 +8949,7 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
         per_week_min: 2,
         per_week_max: 3,
         progression:
-          'Three weeks of building, each 5% above the build week before it, then one lighter week at 65% of the last build week.',
+          'Three weeks of building, each 6% above the build week before it, then one lighter week at 65% of the last build week.',
         double_days: null,
         weeks: null,
         key_templates: null,
@@ -8953,7 +8962,7 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
         per_week_min: 2,
         per_week_max: 3,
         progression:
-          'Three weeks of building, each 5% above the build week before it, then one lighter week at 65% of the last build week.',
+          'Three weeks of building, each 6% above the build week before it, then one lighter week at 65% of the last build week.',
         double_days: null,
         weeks: 4,
         key_templates: null,
@@ -8966,7 +8975,7 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
         per_week_min: 3,
         per_week_max: 4,
         progression:
-          'Three weeks of building, each 4% above the build week before it, then one lighter week at 70% of the last build week.',
+          'Three weeks of building, each 6% above the build week before it, then one lighter week at 65% of the last build week.',
         double_days: null,
         weeks: 8,
         // The general templates, then the half's family and the full's, as
@@ -8985,7 +8994,7 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
         per_week_min: 1,
         per_week_max: 3,
         progression:
-          'Two weeks of tapering, at 70% then 50% of the load of the last week before the taper, keeping the intensity.',
+          'Two weeks of tapering, at 65% then 45% of the load of the last week before the taper, keeping the intensity.',
         double_days: null,
         weeks: null,
         key_templates: [
@@ -9040,7 +9049,10 @@ function methodologies(
   inputs: Inputs,
   history: History,
 ): Methodologies {
-  const installed = INSTALLED_METHODOLOGIES.map(summaryOf)
+  // By their English names, as the server lists them.
+  const installed = INSTALLED_METHODOLOGIES.map(summaryOf).sort((a, b) =>
+    a.name < b.name ? -1 : 1,
+  )
   if (!hasAthlete(inputs, history)) {
     return {
       athlete: false,
@@ -9068,7 +9080,7 @@ const NOT_MEANT_FOR_GOAL =
 
 /**
  * The warning when the methodology chosen is not meant for the goal, as the
- * server works it out: the Made-up long distance alone says what it is meant
+ * server works it out: Long distance alone says what it is meant
  * for, and only the `long-distance` scene's goal is a half distance
  * triathlon.
  */
@@ -9207,7 +9219,7 @@ const A_METHODOLOGY = /^GET \/api\/v1\/methodologies\/([^/]+)$/
  *                    "Thresholds applied"; its revert brings the notice back.
  *                    Generate again is refused with the sentence of a week
  *                    holding a locked session
- *   norwegian        the triathlon scene's plan made with the Made-up
+ *   norwegian        the triathlon scene's plan made with the
  *                    Norwegian file, its week's key ride Threshold 8-minute
  *                    repeats, whose work steps have a heart rate ceiling of
  *                    160 bpm (5 beats below the bike's LTHR of 165), and its
@@ -9234,15 +9246,15 @@ const A_METHODOLOGY = /^GET \/api\/v1\/methodologies\/([^/]+)$/
  *   c-event          the same with a C event on the week's Wednesday in place
  *                    of the B event: no session that day, two key sessions,
  *                    and a brick asked on the Wednesday left out
- *   long-distance    the triathlon scene's sports with a plan made with the
- *                    Made-up long distance for a half distance triathlon, its
- *                    week the peak's first: the Made-up half race-pace ride
+ *   long-distance    the triathlon scene's sports with a plan made with
+ *                    Long distance for a half distance triathlon, its
+ *                    week the peak's first: the Half distance race-pace ride
  *                    on Tuesday, run on Wednesday and swim on Thursday, and
- *                    the Made-up half durability ride, the bike's long key
+ *                    the Long ride with a late race block, the bike's long key
  *                    session, on Saturday. Its Made from says the half
  *                    distance (`distance`), and its brief's key templates
- *                    say which is its sport's long session. Settings has the
- *                    Made-up long distance chosen under it when the address
+ *                    say which is its sport's long session. Settings has
+ *                    Long distance chosen under it when the address
  *                    names no methodology, with no warning, since the goal
  *                    is a half distance triathlon
  *   focus            a plan of the triathlon scene's sports with no event that
@@ -9528,7 +9540,7 @@ function withAMondayRide(week: PlannedWeek): PlannedWeek {
       0,
       '18:00',
       60,
-      'Endurance ride on the trainer',
+      'Endurance ride indoors',
       'fill',
       43,
     ),
@@ -9583,7 +9595,7 @@ function plannedWeek(
       6,
       '08:00',
       90,
-      'Endurance ride on the trainer',
+      'Endurance ride indoors',
       'fill',
       64.5,
     ),
@@ -9808,10 +9820,10 @@ function norwegianWeek(monday: string, madeOn: string): PlannedWeek {
  * The `long-distance` scene's week from `monday`, invented: the peak's first
  * week for a half distance triathlon. The triathlon scene's easy sessions
  * stay, the long run moved to Friday; its key sessions are the half's
- * family: Made-up half race-pace ride (Tuesday, 75 min, load 82.5),
- * Made-up half race-pace run (Wednesday, 53 min, load 70), Made-up half
- * race-pace swim (Thursday, 1,461 s, load 32.5) and the Made-up half
- * durability ride, the bike's long key session, on Saturday (3 h, load 165).
+ * family: Half distance race-pace ride (Tuesday, 75 min, load 82.5),
+ * Half distance race-pace run (Wednesday, 53 min, load 70), Half distance
+ * race-pace swim (Thursday, 1,461 s, load 32.5) and the Long ride with a
+ * late race block, the bike's long key session, on Saturday (3 h, load 165).
  * Its sums are its sessions', as on the server.
  */
 function longDistanceWeek(monday: string, madeOn: string): PlannedWeek {
@@ -9853,7 +9865,7 @@ function longDistanceWeek(monday: string, madeOn: string): PlannedWeek {
       1,
       '18:00',
       4500,
-      'Made-up half race-pace ride',
+      'Half distance race-pace ride',
       'bike',
       'trainer',
       'key',
@@ -9863,7 +9875,7 @@ function longDistanceWeek(monday: string, madeOn: string): PlannedWeek {
       2,
       '07:00',
       3180,
-      'Made-up half race-pace run',
+      'Half distance race-pace run',
       'run',
       'outdoor',
       'key',
@@ -9873,7 +9885,7 @@ function longDistanceWeek(monday: string, madeOn: string): PlannedWeek {
       3,
       '06:30',
       1461,
-      'Made-up half race-pace swim',
+      'Half distance race-pace swim',
       'swim',
       'pool',
       'key',
@@ -9903,7 +9915,7 @@ function longDistanceWeek(monday: string, madeOn: string): PlannedWeek {
       5,
       '07:00',
       10800,
-      'Made-up half durability ride',
+      'Long ride with a late race block',
       'bike',
       'outdoor',
       'key',
@@ -10018,7 +10030,7 @@ function testWeek(monday: string, madeOn: string): PlannedWeek {
       1,
       '18:00',
       3600,
-      'Endurance ride on the trainer',
+      'Endurance ride indoors',
       'bike',
       'trainer',
       'fill',
@@ -10748,7 +10760,7 @@ function triathlonPlan(monday: string, madeOn: string): StoredPlan {
 }
 
 /**
- * The `norwegian` scene's plan: the triathlete's, made with the Made-up
+ * The `norwegian` scene's plan: the triathlete's, made with the
  * Norwegian file. It read the run's LTHR for the ceiling of its key runs, and
  * found none confirmed, so `run_lthr` is null.
  */
@@ -10757,7 +10769,7 @@ function norwegianPlan(monday: string, madeOn: string): StoredPlan {
     ...triathlonPlan(monday, madeOn),
     methodology: {
       id: 'made_up_norwegian',
-      name: 'Made-up Norwegian',
+      name: 'Norwegian',
       installed: true,
       changed: false,
     },
@@ -10765,8 +10777,8 @@ function norwegianPlan(monday: string, madeOn: string): StoredPlan {
 }
 
 /**
- * The `long-distance` scene's plan: the triathlete's, made with the Made-up
- * long distance for an invented half distance triathlon on the Sunday of its
+ * The `long-distance` scene's plan: the triathlete's, made with Long
+ * distance for an invented half distance triathlon on the Sunday of its
  * sixth week, so its first week is the peak's and it took the half's family
  * (`distance`).
  */
@@ -10776,7 +10788,7 @@ function longDistancePlan(monday: string, madeOn: string): StoredPlan {
     ...plan,
     methodology: {
       id: LONG_DISTANCE_ID,
-      name: 'Made-up long distance',
+      name: 'Long distance',
       installed: true,
       changed: false,
     },
@@ -10931,7 +10943,7 @@ function planTowardsEvent(
     is_next: true,
     methodology: {
       id: 'made_up_polarized',
-      name: 'Made-up polarized',
+      name: 'Polarized 80/20',
       installed: true,
       changed: marked,
     },
@@ -11419,7 +11431,7 @@ const SEVERAL_TEMPLATES: WeekBriefOptions['keys']['templates'] = [
   },
   {
     id: 'swim_css_set',
-    name: 'CSS set',
+    name: 'CSS hundreds',
     sport: 'swim',
     long: false,
     levels: null,
@@ -11429,7 +11441,7 @@ const SEVERAL_TEMPLATES: WeekBriefOptions['keys']['templates'] = [
 
 /**
  * The key templates of the `long-distance` scene's week, the peak's of the
- * Made-up long distance for a half distance triathlon: its general ones, then
+ * Long distance for a half distance triathlon: its general ones, then
  * its half's family, each saying whether it is its sport's long session.
  */
 // A plan towards a half is offered the half's own group alone in a peak week,
@@ -11438,7 +11450,7 @@ const LONG_DISTANCE_BRIEF_TEMPLATES: WeekBriefOptions['keys']['templates'] =
   LONG_DISTANCE_HALF.map((one) => ({
     id: one.id,
     name: one.name,
-    // Every template of the Made-up long distance is of a planned sport.
+    // Every template of Long distance is of a planned sport.
     sport: one.sport as PlannedSport,
     long: one.long,
     levels: 3,
@@ -11450,7 +11462,7 @@ const LONG_DISTANCE_BRIEF_TEMPLATES: WeekBriefOptions['keys']['templates'] =
  * scene's own terms: the bike alone has no split, no brick day and no long
  * run; the scenes of three sports have them all, the brick and brief scenes
  * the brick scene's two brick days, and the long-distance scene the peak's
- * templates of the Made-up long distance.
+ * templates of Long distance.
  */
 function briefOptions(scene: PlanScene, monday: string): WeekBriefOptions {
   const date = (day: Weekday) => daysAfter(monday, WEEKDAYS.indexOf(day))
@@ -11923,7 +11935,7 @@ const BIKE_EDIT_TEMPLATES: MockTemplate[] = [
   ),
   easyTemplate(
     'bike_endurance_trainer',
-    'Endurance ride on the trainer',
+    'Endurance ride indoors',
     'bike',
     'trainer',
   ),
@@ -11946,7 +11958,7 @@ const SEVERAL_EDIT_TEMPLATES: MockTemplate[] = [
     3180,
     'outdoor',
   ),
-  keyTemplate('swim_css_set', 'CSS set', 'swim', null, 2700, 'pool'),
+  keyTemplate('swim_css_set', 'CSS hundreds', 'swim', null, 2700, 'pool'),
   BIKE_EDIT_TEMPLATES[2]!,
   BIKE_EDIT_TEMPLATES[3]!,
   easyTemplate(
@@ -12170,7 +12182,7 @@ function madeShorter(one: PlanSession): PlanSession {
     'Endurance run on the treadmill': EASY_RUN_TEXT,
     'Endurance swim in the pool': EASY_SWIM_TEXT,
     'Endurance ride outdoors': OUTDOORS_TEXT,
-    'Endurance ride on the trainer': TRAINER_TEXT,
+    'Endurance ride indoors': TRAINER_TEXT,
   }
   const table = texts[one.title]
   if (table === undefined) return one
@@ -13413,7 +13425,7 @@ function weekHistory(
  *
  *   day i - 1  Short intervals, key, 17:30, 60 min, load 72.5 (none on a Monday)
  *   day i      Long intervals, key, 17:30, 75 min, load 82.5
- *   day i + 2  Endurance ride on the trainer, 18:00, 60 min, load 43 (when it is Saturday or before)
+ *   day i + 2  Endurance ride indoors, 18:00, 60 min, load 43 (when it is Saturday or before)
  *   Sunday     Endurance ride outdoors, the long ride, 07:00, 180 min, load 150 (unless today is Sunday)
  *
  * Its History holds two changes, each with its reason, invented: the long
@@ -13457,7 +13469,7 @@ function underWayWeek(monday: string, madeOn: string): PlannedWeek {
             index + 2,
             '18:00',
             60,
-            'Endurance ride on the trainer',
+            'Endurance ride indoors',
             'fill',
             43,
           ),
@@ -14082,7 +14094,7 @@ const HARDER_MINUTES: Record<string, { moderate: number; high: number }> = {
   'Threshold 100 m swim repeats': { moderate: 824 / 60, high: 0 },
 }
 
-/** The base phase of the made-up polarized file, which every week here is of. */
+/** The base phase of the mock's Polarized 80/20, which every week here is of. */
 const BASE_PHASE: Record<Zone, { target: number; min: number; max: number }> = {
   low: { target: 0.85, min: 0.8, max: 0.95 },
   moderate: { target: 0.05, min: 0, max: 0.1 },
@@ -14215,7 +14227,7 @@ function plannedOnCalendar(scene: PlanScene): Map<string, CalendarPlan> {
           6,
           '08:00',
           60,
-          'Endurance ride on the trainer',
+          'Endurance ride indoors',
           'fill',
           42.5,
         ),
@@ -14231,7 +14243,7 @@ function plannedOnCalendar(scene: PlanScene): Map<string, CalendarPlan> {
           0,
           '06:30',
           45,
-          'Endurance ride on the trainer',
+          'Endurance ride indoors',
           'fill',
           32.5,
         ),
@@ -14647,7 +14659,7 @@ const THRESHOLD_100_SWIM_TEXT =
   'Warm-up\n- 400mtr 1:48/100m-1:54/100m Pace\n\n8x\n- 100mtr 1:41/100m-1:44/100m Pace\n- 50mtr 1:48/100m-1:54/100m Pace\n\nCool-down\n- 200mtr 1:48/100m-1:54/100m Pace'
 
 /**
- * Made-up half race-pace ride, 75 min, of the `long-distance` scene: a 20 min
+ * Half distance race-pace ride, 75 min, of the `long-distance` scene: a 20 min
  * warm-up, three times 12 min at 80–85% of FTP (250 × 0.80 = 200 W; 250 ×
  * 0.85 = 212.5, a half up, 213 W) with 3 min of recovery, and a 10 min
  * cool-down. 20 + 3 × (12 + 3) + 10 = 75 min.
@@ -14667,7 +14679,7 @@ const HALF_RACE_PACE_RIDE_TEXT =
   'Warm-up\n- 20m 56-75%\n\n3x\n- 12m 80-85%\n- 3m 45-55%\n\nCool-down\n- 10m 45-65%'
 
 /**
- * Made-up half race-pace run, 53 min, of the `long-distance` scene: 15 min
+ * Half distance race-pace run, 53 min, of the `long-distance` scene: 15 min
  * easy, twice 12 min at 88–92% (270 / 0.92 = 293.5, 293 s; 270 / 0.88 =
  * 306.8, 307 s) with 2 min at 65–78% (346 s; 415 s), and 10 min easy. 15 +
  * 2 × (12 + 2) + 10 = 53 min.
@@ -14687,7 +14699,7 @@ const HALF_RACE_PACE_RUN_TEXT =
   'Warm-up\n- 15m 5:07/km-5:46/km Pace\n\n2x\n- 12m 4:53/km-5:07/km Pace\n- 2m 5:46/km-6:55/km Pace\n\nCool-down\n- 10m 5:07/km-5:46/km Pace'
 
 /**
- * Made-up half race-pace swim, 1,461 s, of the `long-distance` scene: 400 m
+ * Half distance race-pace swim, 1,461 s, of the `long-distance` scene: 400 m
  * easy at +8 to +14 s (444 s), three times 200 m at +3 to +6 s (103–106 s;
  * 104.5 s a 100 m, 209 s) with 50 m easy (56 s), and 200 m easy (222 s).
  * 444 + 3 × (209 + 56) + 222 = 1,461 s.
@@ -14707,7 +14719,7 @@ const HALF_RACE_PACE_SWIM_TEXT =
   'Warm-up\n- 400mtr 1:48/100m-1:54/100m Pace\n\n3x\n- 200mtr 1:43/100m-1:46/100m Pace\n- 50mtr 1:48/100m-1:54/100m Pace\n\nCool-down\n- 200mtr 1:48/100m-1:54/100m Pace'
 
 /**
- * Made-up half durability ride, 3 h, of the `long-distance` scene: 140 min
+ * Long ride with a late race block, 3 h, of the `long-distance` scene: 140 min
  * easy outside at 69–83% of LTHR (114–137 bpm), then 40 min at race effort,
  * 84–90% (165 × 0.84 = 138.6, 139 bpm; 165 × 0.90 = 148.5, a half up, 149
  * bpm).
@@ -14799,13 +14811,13 @@ function stepsOf(
       return { steps: SHORT_SWIM_INTERVALS, text: SHORT_SWIM_INTERVALS_TEXT }
     case 'Threshold 100 m swim repeats':
       return { steps: THRESHOLD_100_SWIM, text: THRESHOLD_100_SWIM_TEXT }
-    case 'Made-up half race-pace ride':
+    case 'Half distance race-pace ride':
       return { steps: HALF_RACE_PACE_RIDE, text: HALF_RACE_PACE_RIDE_TEXT }
-    case 'Made-up half race-pace run':
+    case 'Half distance race-pace run':
       return { steps: HALF_RACE_PACE_RUN, text: HALF_RACE_PACE_RUN_TEXT }
-    case 'Made-up half race-pace swim':
+    case 'Half distance race-pace swim':
       return { steps: HALF_RACE_PACE_SWIM, text: HALF_RACE_PACE_SWIM_TEXT }
-    case 'Made-up half durability ride':
+    case 'Long ride with a late race block':
       return { steps: HALF_DURABILITY_RIDE, text: HALF_DURABILITY_RIDE_TEXT }
     case 'Endurance run outdoors':
     case 'Endurance run on the treadmill':
@@ -18502,7 +18514,7 @@ function inventedReport(
         day: longPlanned,
         start: '09:00',
         sport: 'bike',
-        title: 'Long ride',
+        title: 'Endurance ride outdoors',
         template_id: 'bike_endurance_outdoor',
         key: false,
         seconds: 10800,
@@ -18524,7 +18536,7 @@ function inventedReport(
             day: on(6),
             start: '17:00',
             sport: 'bike',
-            title: 'Endurance on the trainer',
+            title: 'Endurance ride indoors',
             template_id: 'bike_endurance_trainer',
             key: false,
             seconds: 2700,
@@ -18545,7 +18557,7 @@ function inventedReport(
             day: on(6),
             start: '17:00',
             sport: 'bike',
-            title: 'Endurance on the trainer',
+            title: 'Endurance ride indoors',
             template_id: 'bike_endurance_trainer',
             key: false,
             seconds: 2700,

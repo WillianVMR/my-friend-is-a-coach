@@ -144,7 +144,7 @@ class PlanSession(BaseModel):
     # "HH:MM" on the athlete's own clock.
     start: str
     seconds: int
-    title: str
+    title: Sentence
     sport: Sport
     environment: Environment
     key: bool

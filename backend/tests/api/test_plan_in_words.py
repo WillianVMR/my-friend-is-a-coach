@@ -20,7 +20,7 @@ from app.methodology.loader import INSTALLED_DIR, Installed, load_file
 from tests.api import test_plan as plans
 from tests.api import test_plan_adapted as adapted
 from tests.api.made_up_plans import store_plan, store_planned
-from tests.api.test_calendar_in_words import answer, in_each_language
+from tests.api.test_calendar_in_words import SHORT_INTERVALS, answer, in_each_language
 from tests.editing import stored_week
 from tests.editing.test_store_marker import marker_copy
 from tests.strategies import shipped_threshold_tests
@@ -35,6 +35,7 @@ ready = plans.ready
 with_an_event = plans.with_an_event
 
 WEEK = "plan/weeks?from=2027-01-18&to=2027-01-24"
+POLARIZED = {"en": "Polarized 80/20", "pt": "Polarizado 80/20", "es": "Polarizado 80/20"}
 
 # --- a generated week -----------------------------------------------------------------------------
 
@@ -316,6 +317,10 @@ def test_what_the_weekly_rules_changed(
                 "Hay suficientes sesiones que cuentan en este nivel, por eso subes un nivel.",
             ],
         }[language]
+        assert [one["name"] for one in changes if one["part"] == "template"] == [
+            SHORT_INTERVALS[language]
+        ]
+        assert plan["plan"]["methodology"]["name"] == POLARIZED[language]
     # The plan keeps the English, whatever was asked.
     newest = adapted.plans(engine)[-1]
     assert [one["sentence"] for one in newest.parameters["rules_changed"]] == [
@@ -325,6 +330,27 @@ def test_what_the_weekly_rules_changed(
 
 
 # --- the week's brief -----------------------------------------------------------------------------
+
+
+@in_each_language
+def test_the_key_sessions_a_brief_offers_and_the_ones_it_set(
+    api: TestClient, ready: uuid.UUID, header: str | None, language: str
+) -> None:
+    long_intervals = {
+        "en": "Long intervals",
+        "pt": "Intervalos longos",
+        "es": "Intervalos largos",
+    }[language]
+    template = "bike_long_intervals"
+
+    options = answer(api, header, "plan/brief?week_start=2027-01-18")
+    plans.generated_with(api, {"keys": [{"template": template, "level": 1}]})
+    (week,) = answer(api, header, WEEK)["weeks"]
+
+    offered = {one["id"]: one["name"] for one in options["keys"]["templates"]}
+    assert offered[template] == long_intervals
+    assert week["brief"]["keys"] == [{"template": template, "name": long_intervals, "level": 1}]
+    assert [one["title"] for one in week["sessions"] if one["key"]] == [long_intervals]
 
 
 @in_each_language
