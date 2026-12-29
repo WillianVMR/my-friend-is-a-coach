@@ -9,6 +9,7 @@ import { timing } from '../api/wake'
 import { AppRoutes } from '../AppRoutes'
 import { formatDateTime } from '../format'
 import { loggedIn, stubBackend } from '../test/backend'
+import { noSeriesRoutes } from '../test/benchmarks'
 import {
   availabilityExample,
   availabilityOverridesExample,
@@ -90,6 +91,7 @@ async function open(
     [REMOVE]: () => Response.json((connection = without)),
     'GET /api/v1/athlete': json(profileExample),
     'GET /api/v1/athlete/thresholds': json(thresholdsExample),
+    ...noSeriesRoutes,
     'GET /api/v1/athlete/threshold-proposals': json(thresholdProposalsExample),
     'GET /api/v1/goals': json(goalsExample),
     'GET /api/v1/availability': json(availabilityExample),

@@ -25,8 +25,10 @@ Since step 14 of stage 3 a week can be made again around what is kept
 (`RegenerateWeek`, "Make again"), by the week builder itself with the week as
 `Editing.rebuild` gives it, and set on the thresholds in force
 (`ApplyThreshold`, "Apply thresholds") by the planner's own `on_thresholds`.
-Both are changes of the week like any other, each alone in its list (decided by
-the athlete on 2026-12-09, step 14 of stage 3).
+A benchmark ride (step B2) is left as it is by both: it is ridden at the same watts
+every time, and only the athlete puts one in a week or takes it out. Both are
+changes of the week like any other, each alone in its list (decided by the athlete
+on 2026-12-09, step 14 of stage 3).
 """
 
 import dataclasses
@@ -39,6 +41,7 @@ from typing import Literal, get_args
 from uuid import UUID
 
 from app.athlete.week import Week, week_of
+from app.methodology.benchmark_rides import Benchmark, is_benchmark
 from app.methodology.loader import LoadedMethodology
 from app.methodology.schema import (
     PHASE_NAMES,
@@ -53,7 +56,14 @@ from app.planner.distance import hold_distance, planned_phase
 from app.planner.model import SECONDS_IN_A_DAY, PlannedSession, Snapshot
 from app.planner.plan import refusal_text, title_of
 from app.planner.schedule import free_windows
-from app.planner.sessions import can_resolve, can_set, fill_session, key_session, on_thresholds
+from app.planner.sessions import (
+    benchmark_session,
+    can_resolve,
+    can_set,
+    fill_session,
+    key_session,
+    on_thresholds,
+)
 from app.planner.week import BuiltWeek, WeekInputs, build_week
 from app.planner.week import Refusal as WeekRefusal
 from app.planner.written import WrittenRefusal, WrittenSession, week_as_written
@@ -538,6 +548,12 @@ class Editing:
     the rules that adapt the week under way mark a key session not done skipped as they
     make it up (the checker's ruling of step 8 of stage 4). Only their read fills it:
     the editing by hand and the coach's commands leave it empty.
+
+    `benchmark` is the benchmark ride a replace or an add may name beside the templates,
+    with the FTP of the athlete's open series, in whole watts, which it is made on
+    whatever the week's thresholds are (step B2); None by default, and then its id is no
+    template. Its id is a shipped one's, since a stored session is known as a benchmark
+    by its id alone (`is_benchmark`).
     """
 
     week: Week
@@ -553,6 +569,7 @@ class Editing:
     distance: NamedFormat | None = None
     trained: frozenset[UUID] = frozenset()
     not_done: frozenset[UUID] = frozenset()
+    benchmark: tuple[Benchmark, int] | None = None
 
     def __post_init__(self) -> None:
         hold_distance(self.distance)
@@ -590,6 +607,12 @@ class Editing:
             raise ValueError("an editing's thresholds in force are a snapshot")
         if self.tests is not None and not isinstance(self.tests, LoadedThresholdTests):
             raise ValueError("an editing's threshold tests are the loaded file")
+        if self.benchmark is not None:
+            ride, ftp = self.benchmark
+            if not isinstance(ride, Benchmark) or not is_benchmark(ride.id):
+                raise ValueError("an editing's benchmark is a shipped one")
+            if not _whole(ftp) or ftp <= 0:
+                raise ValueError("a benchmark's FTP is a whole number of watts above zero")
 
     def _holds_to_the_rebuild(self, rebuild: WeekInputs) -> None:
         """Refuse a week to build again that is not the editing's own week."""
@@ -674,6 +697,8 @@ class _Applying:
         ).key_sessions.templates
         self.every_key = phase.key_sessions.templates
         self.fills = phase.fill_sessions.templates
+        # The benchmark ride a replace or an add may name, or none.
+        self.benchmarks = () if editing.benchmark is None else (editing.benchmark[0],)
 
     # --- what every command that names a session checks first --------------------------
 
@@ -700,14 +725,20 @@ class _Applying:
         if day < self.editing.today:
             raise _Refused("past_day")
 
-    def template(self, template_id: str) -> KeyTemplate | FillTemplate:
-        templates: tuple[KeyTemplate | FillTemplate, ...] = (*self.keys, *self.fills)
+    def template(self, template_id: str) -> KeyTemplate | FillTemplate | Benchmark:
+        templates: tuple[KeyTemplate | FillTemplate | Benchmark, ...] = (
+            *self.keys,
+            *self.fills,
+            *self.benchmarks,
+        )
         found = next((one for one in templates if one.id == template_id), None)
         if found is None:
             raise _Refused("no_such_template")
         if found.sport not in self.editing.sports:
             raise _Refused("sport_not_planned")
-        self.resolvable(found)
+        # A benchmark is made on its series' FTP, which is always there.
+        if not isinstance(found, Benchmark):
+            self.resolvable(found)
         return found
 
     def resolvable(self, template: KeyTemplate | FillTemplate) -> None:
@@ -803,9 +834,18 @@ class _Applying:
             second, dataclasses.replace(b, day=a.day, start=a.start, brick=a.brick)
         )
 
+    def a_benchmark(self, day: date, start: time) -> PlannedSession:
+        """The benchmark ride, on the week's thresholds with the FTP of its series."""
+        if self.editing.benchmark is None:
+            # Cannot happen: `template` finds one only when the editing holds it.
+            raise ValueError("the editing holds no benchmark")
+        ride, ftp = self.editing.benchmark
+        snapshot = dataclasses.replace(self.editing.snapshot, ftp=float(ftp))
+        return benchmark_session(ride, snapshot, day=day, start=start)
+
     def made(
         self,
-        template: KeyTemplate | FillTemplate,
+        template: KeyTemplate | FillTemplate | Benchmark,
         level: int | None,
         seconds: int,
         *,
@@ -819,6 +859,8 @@ class _Applying:
         if isinstance(template, KeyTemplate):
             made = key_session(template, level, day=day, start=start, snapshot=snapshot)
             return dataclasses.replace(made, brick=brick)
+        if isinstance(template, Benchmark):
+            return dataclasses.replace(self.a_benchmark(day, start), brick=brick)
         return fill_session(
             template, seconds, day=day, start=start, snapshot=snapshot, long=long, brick=brick
         )
@@ -903,7 +945,13 @@ class _Applying:
             if command.level is not None:
                 raise _Refused("no_levels")
             level = None
-            seconds = self.a_length(command.seconds)
+            if isinstance(template, Benchmark):
+                # Its length is its file's: none is taken, as for a key session.
+                if command.seconds is not None:
+                    raise _Refused("key_length")
+                seconds = 0
+            else:
+                seconds = self.a_length(command.seconds)
         new = self.made(
             template,
             level,
@@ -959,7 +1007,9 @@ class _Applying:
         day where a standing leg is locked (a brick is kept whole), and every skipped
         and every deleted session. Every other session, standing from today on, is
         replaced. A trained session kept stands, so the builder counts it as it counts
-        every other kept session that stands.
+        every other kept session that stands. A standing benchmark ride is kept too, locked
+        or not (step B2): the athlete put it there, and the builder plans none. The other
+        legs of a brick it is a leg of are kept with it, as with a locked one.
 
         The week builder is asked with `Editing.rebuild` changed in three things only:
         the kept sessions that stand are its kept; every day before today has no
@@ -997,13 +1047,17 @@ class _Applying:
         locked_brick_days = {
             one.session.day
             for one in given
-            if one.status == "planned" and one.locked and one.session.brick is not None
+            if one.status == "planned"
+            and (one.locked or is_benchmark(one.session.template_id))
+            and one.session.brick is not None
         }
 
         def kept(one: Held) -> bool:
             if one.session.day < today or one.status != "planned" or one.locked:
                 return True
             if one.id is not None and one.id in editing.trained:
+                return True
+            if is_benchmark(one.session.template_id):
                 return True
             return one.session.brick is not None and one.session.day in locked_brick_days
 
@@ -1062,13 +1116,16 @@ class _Applying:
         """Every session that stands on a day from today on, locked or not, set on the
         thresholds in force (`on_thresholds`); its origin, lock, status and title stay
         (R11, a ruling approved with the plan, step 14 of stage 3). Sessions of days
-        before today, skipped and deleted ones are not touched.
+        before today, skipped and deleted ones are not touched, and neither is a benchmark
+        ride (step B2), which keeps the FTP of its series and so its watts: the change never
+        holds one, since the week's thresholds are read from the sessions it set
+        (`app.editing.history.applied_thresholds`).
 
         `thresholds_cannot_make` when the thresholds cannot set one of them (`can_set`;
         a confirmed threshold is never removed, so it should not happen, and is a
         refusal, not a fault), checked of every session to set before any is set;
         `thresholds_already` when no session would change, a week with no standing
-        session from today on included (a ruling of step 14 of stage 3: no
+        session to set from today on included (a ruling of step 14 of stage 3: no
         session there is off the thresholds in force). An editing without
         `thresholds` is the caller's fault, and raises.
         """
@@ -1078,7 +1135,9 @@ class _Applying:
         setting = [
             at
             for at in range(len(self.held))
-            if self.held[at].status == "planned" and self.held[at].session.day >= self.editing.today
+            if self.held[at].status == "planned"
+            and self.held[at].session.day >= self.editing.today
+            and not is_benchmark(self.held[at].session.template_id)
         ]
         if any(not can_set(self.held[at].session, thresholds) for at in setting):
             raise _Refused("thresholds_cannot_make")

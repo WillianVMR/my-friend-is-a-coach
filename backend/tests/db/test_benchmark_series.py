@@ -19,7 +19,13 @@ STARTED = date(2026, 10, 5)
 
 
 def a_series(athlete: Athlete, **values: Any) -> BenchmarkSeries:
-    values = {"benchmark_id": "made_up", "ftp": 240, "started_on": STARTED, **values}
+    values = {
+        "benchmark_id": "made_up",
+        "ftp": 240,
+        "steady_w": 168,
+        "started_on": STARTED,
+        **values,
+    }
     return BenchmarkSeries(athlete_id=athlete.id, ride_sha256="ab" * 32, **values)
 
 
@@ -47,6 +53,8 @@ def test_the_table_takes_ended_series_beside_one_open_for_each_athlete_and_bench
     ("values", "constraint"),
     [
         ({"ftp": 0}, "ck_benchmark_series_ftp"),
+        ({"steady_w": 0}, "ck_benchmark_series_steady_w"),
+        ({"steady_w": None}, "steady_w"),
         ({"ended_on": date(2026, 10, 4)}, "ck_benchmark_series_ended_on"),
         # Beside the open one the test adds first.
         ({}, "uq_benchmark_series_open"),
@@ -81,4 +89,5 @@ def test_the_downgrade_drops_the_table_and_the_upgrade_brings_it_back(
     assert "benchmark_series" not in inspect(engine).get_table_names()
 
     command.upgrade(config, "head")
-    assert "benchmark_series" in inspect(engine).get_table_names()
+    columns = {one["name"]: one for one in inspect(engine).get_columns("benchmark_series")}
+    assert columns["steady_w"]["nullable"] is False

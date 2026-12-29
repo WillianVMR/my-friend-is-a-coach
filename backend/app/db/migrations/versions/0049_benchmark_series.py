@@ -1,4 +1,4 @@
-"""The series of the benchmark ride: the FTP its watts come from, from start to end.
+"""The series of the benchmark ride: its FTP and its watts, from start to end.
 
 Step B2. The table starts empty and only the athlete's own start and end fill it
 (`app.athlete.benchmark_series`). The version of the code before this one does not name it, so
@@ -30,6 +30,7 @@ def upgrade() -> None:
         sa.Column("athlete_id", sa.Uuid(), nullable=False),
         sa.Column("benchmark_id", sa.Text(), nullable=False),
         sa.Column("ftp", sa.Integer(), nullable=False),
+        sa.Column("steady_w", sa.Integer(), nullable=False),
         sa.Column("ride_sha256", sa.Text(), nullable=False),
         sa.Column("started_on", sa.Date(), nullable=False),
         sa.Column("ended_on", sa.Date(), nullable=True),
@@ -40,6 +41,7 @@ def upgrade() -> None:
             nullable=False,
         ),
         sa.CheckConstraint("ftp > 0", name=op.f("ck_benchmark_series_ftp")),
+        sa.CheckConstraint("steady_w > 0", name=op.f("ck_benchmark_series_steady_w")),
         sa.CheckConstraint(
             "ended_on is null or ended_on >= started_on",
             name=op.f("ck_benchmark_series_ended_on"),

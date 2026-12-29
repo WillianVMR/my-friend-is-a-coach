@@ -46,7 +46,7 @@ class Series(BaseModel):
     started_on: date
     # Null while it is open.
     ended_on: date | None
-    # The FTP it was started with, and the watts of its rides' steady part on that FTP.
+    # The FTP it was started with, and the watts of its rides' steady part, as stored then.
     ftp_w: int
     steady_w: int
     # The FTP in force today is another, or there is none.
@@ -146,7 +146,7 @@ def _answer(session: Session, athlete: Athlete | None, request: Request) -> Benc
             started_on=one.started_on,
             ended_on=one.ended_on,
             ftp_w=one.ftp,
-            steady_w=rules.watts(ride, one.ftp),
+            steady_w=one.steady_w,
             ftp_moved=rules.ftp_moved(one, ftp_today),
             ride_changed=rules.ride_changed(one, loaded.ride_sha256),
             takes_a_ride=rules.takes_a_ride(one, loaded.ride_sha256),

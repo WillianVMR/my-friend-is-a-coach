@@ -150,6 +150,18 @@ def test_a_changed_ride_is_said_and_takes_no_ride(two: TwoAccounts) -> None:
     assert said(two.owner.post(SERIES))["open"]["id"] != first["id"]
 
 
+def test_the_watts_said_are_the_stored_ones(two: TwoAccounts) -> None:
+    """Open and ended alike: 172 W, which 70% of 250 W is not."""
+    confirm_ftp(two, 250, two.owner_id)
+    said(two.owner.post(SERIES))
+    with Session(two.engine) as session, session.begin():
+        session.execute(update(BenchmarkSeries).values(steady_w=172))
+
+    assert said(two.owner.get(SERIES))["open"]["steady_w"] == 172
+    (earlier,) = said(two.owner.post(END))["earlier"]
+    assert (earlier["ftp_w"], earlier["steady_w"]) == (250, 172)
+
+
 def test_the_day_is_the_athletes_and_not_the_servers(two: TwoAccounts) -> None:
     """At 01:00 UTC on the 2nd it is still the 1st in São Paulo."""
     two.app.state.clock = lambda: datetime(2026, 12, 2, 1, 0, tzinfo=UTC)

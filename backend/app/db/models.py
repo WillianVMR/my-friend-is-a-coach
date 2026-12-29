@@ -1585,16 +1585,18 @@ class GarminUnread(Base):
 
 
 class BenchmarkSeries(Base):
-    """A series of the benchmark ride: the FTP every ride of it is made on (step B2).
+    """A series of the benchmark ride: the FTP every ride of it is made on, and the watts of
+    their steady part (step B2).
 
     Written by `app.athlete.benchmark_series` alone: added when the athlete starts one, and
     `ended_on` set when it ends. Nothing else of a row changes, and none is deleted. What is
-    said beside it, its watts among them, is worked out when read.
+    said beside it is worked out when read.
     """
 
     __tablename__ = "benchmark_series"
     __table_args__ = (
         CheckConstraint("ftp > 0", name="ftp"),
+        CheckConstraint("steady_w > 0", name="steady_w"),
         CheckConstraint("ended_on is null or ended_on >= started_on", name="ended_on"),
         # One open series at most for an athlete and a benchmark.
         Index(
@@ -1612,6 +1614,9 @@ class BenchmarkSeries(Base):
     benchmark_id: Mapped[str] = mapped_column(Text)
     # In whole watts, the bike's FTP in force on the day it started.
     ftp: Mapped[int]
+    # In whole watts, the ride's steady part on that FTP, as the ride was that day. Stored,
+    # because the ride's file may change after and a series is its watts.
+    steady_w: Mapped[int]
     # SHA-256 of what made the benchmark's session on that day (`LoadedBenchmarks.ride_sha256`).
     ride_sha256: Mapped[str] = mapped_column(Text)
     # Days on the athlete's calendar. No end while it is open.

@@ -1,10 +1,12 @@
-"""The series of a benchmark ride: the FTP its watts come from, kept for as long as it runs
+"""The series of a benchmark ride: its FTP and its watts, kept for as long as it runs
 (step B2).
 
 A benchmark (`app.methodology.benchmark_rides`) is ridden at the same watts every time, so
 that heart rate at one power can be compared over months. The athlete starts a series; it
-keeps the bike's FTP in force that day, and every ride of the series is made on that FTP,
-whatever the athlete's FTP is by then. A changed FTP ends no series: it is only said.
+keeps the bike's FTP in force that day and the watts the steady part has on it, and every
+ride of the series is made on that FTP, whatever the athlete's FTP is by then. The watts are
+stored once, when it starts: the ride's file may change after, and then no ride is added to
+the series, whose watts stay what was ridden. A changed FTP ends no series: it is only said.
 
 A row is added when a series starts and ended when the athlete ends it or starts another.
 Nothing else of it is ever changed, and none is deleted. One series at most is open for an
@@ -155,6 +157,7 @@ def start(
         athlete_id=athlete.id,
         benchmark_id=benchmark.id,
         ftp=ftp,
+        steady_w=watts(benchmark, ftp),
         ride_sha256=ride_sha256,
         started_on=today,
     )

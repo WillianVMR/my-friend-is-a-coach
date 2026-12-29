@@ -4,7 +4,8 @@ Every FTP and day here is made up. The shipped benchmark's steady part is at 70%
 """
 
 import uuid
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
+from pathlib import Path
 
 import pytest
 from sqlalchemy import Engine
@@ -28,7 +29,9 @@ from app.athlete.benchmark_series import (
     watts,
 )
 from app.db.models import Athlete, BenchmarkSeries, Threshold
-from app.methodology.benchmark_rides import shipped
+from app.methodology.benchmark_rides import BENCHMARKS_FILE, load_benchmarks, shipped
+from app.planner.model import Snapshot, flat_steps
+from app.planner.sessions import benchmark_session
 
 MON = date(2026, 11, 2)
 NOW_HASH, OLD_HASH = "aa", "bb"
@@ -38,7 +41,11 @@ SHIPPED = shipped().ride_sha256
 
 def a_series(*, ended: bool = False, ride_sha256: str = NOW_HASH) -> BenchmarkSeries:
     return BenchmarkSeries(
-        ftp=250, ride_sha256=ride_sha256, started_on=MON, ended_on=MON if ended else None
+        ftp=250,
+        steady_w=175,
+        ride_sha256=ride_sha256,
+        started_on=MON,
+        ended_on=MON if ended else None,
     )
 
 
@@ -155,6 +162,7 @@ def test_a_series_keeps_the_bikes_ftp_in_force_that_day(engine: Engine) -> None:
         stored = open_series(session, athlete_id, RIDE)
         assert stored is not None
         assert (stored.id, stored.benchmark_id, stored.ftp) == (id_, "benchmark_ride", 250)
+        assert stored.steady_w == 175
         assert (stored.ride_sha256, stored.started_on, stored.ended_on) == (SHIPPED, MON, None)
     # The FTP has moved the day after, and the series keeps its own.
     assert offered(engine, athlete_id) == 250
@@ -208,6 +216,58 @@ def test_a_start_after_the_ride_changed_makes_a_new_series_on_the_same_ftp(engin
 
     assert rows(engine, athlete_id) == [(250, MON, None), (250, MON, MON)]
     assert offered(engine, athlete_id) == 250
+
+
+@pytest.mark.db
+def test_a_series_keeps_its_watts_when_the_ride_changes_after(
+    engine: Engine, tmp_path: Path
+) -> None:
+    # The steady part at 66% in place of 70%: 165 W on 250 W, where the series has 175.
+    path = tmp_path / "benchmark_rides.yaml"
+    text = BENCHMARKS_FILE.read_text()
+    assert text.count("[0.70, 0.70]") == 1
+    path.write_text(text.replace("[0.70, 0.70]", "[0.66, 0.66]"))
+    changed = load_benchmarks(path)
+    assert watts(changed.ride, 250) == 165
+    athlete_id = an_athlete(engine)
+    confirm_ftp(engine, athlete_id, 250)
+    first = started(engine, athlete_id, MON)
+
+    with Session(engine) as session, session.begin():
+        old = session.get_one(BenchmarkSeries, first)
+        assert ride_changed(old, changed.ride_sha256)
+        assert ride_offered(session, athlete_id, changed) is None
+        athlete = session.get_one(Athlete, athlete_id)
+        new = start(session, athlete, changed.ride, MON, ride_sha256=changed.ride_sha256)
+        assert (old.steady_w, new.steady_w) == (175, 165)
+
+    with Session(engine) as session:
+        assert [(one.steady_w, one.ended_on) for one in series(session, athlete_id)] == [
+            (165, None),
+            (175, MON),
+        ]
+
+
+@pytest.mark.db
+# 178.5 W on 255 W, a half going up.
+@pytest.mark.parametrize(("ftp", "steady"), [(250, 175), (255, 179), (261, 183)])
+def test_a_session_of_the_series_is_ridden_at_its_stored_watts(
+    engine: Engine, ftp: int, steady: int
+) -> None:
+    athlete_id = an_athlete(engine)
+    confirm_ftp(engine, athlete_id, ftp)
+    id_ = started(engine, athlete_id, MON)
+
+    with Session(engine) as session:
+        found = ride_offered(session, athlete_id, shipped())
+        assert found is not None
+        ride, on_ftp = found
+        made = benchmark_session(
+            ride, Snapshot(ftp=float(on_ftp), lthr=None), day=MON, start=time(7, 0)
+        )
+        (step,) = [one for one in flat_steps(made.steps) if one.kind == "work"]
+        stored = session.get_one(BenchmarkSeries, id_).steady_w
+        assert step.resolved == (stored, stored) == (steady, steady)
 
 
 @pytest.mark.db

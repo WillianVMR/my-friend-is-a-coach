@@ -1844,6 +1844,14 @@ draft card reads too (4.6).
   Nothing confirms itself. A session that is no test says nothing of it. The
   session is titled with the test's name, and its steps, load and workout text are
   as for any key session of its sport; it has no level.
+- **A benchmark ride** (step B2 of the benchmark rides, 2026-12-29; 10.8). Under the line under
+  the title the page says three sentences: the server's
+  `benchmark.about`; "Steady at 175 W, from an FTP of 250 W.", the two numbers the server's
+  `steady_w` and `ftp_w`; and the server's `why_its_ftp`, that its watts come from the FTP its
+  series was started with, which may not be the FTP today. A session that is no benchmark says
+  nothing of it. They stand in place of the reason's sentence, which for an easy ride is that it
+  brings the week to its load (R767). Everything else on the page is as for any easy ride, but
+  for the text to be sent, whose targets are in watts (14.3).
 - **Marks** (step 12 of stage 3, 2026-12-08). Under that line the page says the
   session's marks in words, as its card does: "Changed by hand", "Locked",
   "Skipped" and "Breaks a rule", from `origin`, `locked`, `skipped` and `warned`
@@ -2665,6 +2673,10 @@ history as built", below).
     (`adds`): a form of a day open, a start, a template, and then a level for a
     template with levels or a length for an easy one, from the template's own
     lengths, with "Preview" and "Close".
+    Since step B2 of the benchmark rides (2026-12-29) the server lists "Benchmark ride" last
+    among the templates while a series takes a ride (10.8). It has no level and no length, so
+    the form asks for neither. Replace offers it too, and then its help says "This session is
+    always the same, whatever the length of the one it replaces."
   - **Remove this week** (decided by the athlete on 2026-12-08, step 12 of stage
     3: every session from today on is removed, as one change, previewed and
     confirmed like any other; sessions of days that have passed stay, and the
@@ -4071,6 +4083,26 @@ step 4 of stage 3. What steps 2 and 3 said above stands unless changed here.
   Statistics and the pages of activities are asked for again, since the server
   rebuilt the loads before it answered. The lede of the section is unchanged.
 
+**Built in step B2 of the benchmark rides** (2026-12-29): the series of the benchmark ride
+(10.8), at the end of the Thresholds section
+(`frontend/src/pages/settings/BenchmarkSeries.tsx`), under a heading of its own, "Benchmark
+series", and one sentence of what a series is. It says what `GET /benchmarks/series` answers
+(16), compares and works out nothing, and loads and fails by itself.
+
+- **With no series running** it says "No benchmark series is running.", with the button "Start a
+  series". When the server says that none can start (`can_start`), the button is disabled and
+  the server's sentence stands above it, "Confirm your FTP before you start a series."
+- **With one running** it says "Running since" its day, "at 175 W, from an FTP of 250 W.", the
+  two numbers the server's; then the server's `note` when there is one; then, while the series
+  takes a ride, that its ride is added to a week on Planning, with "Add a session"; and "Start
+  a new series" and "End the series".
+- **The earlier series** are a list, closed until pressed, newest first, each with its two days
+  and its two numbers.
+- **After a press** it shows the server's answer, and the plan is asked for again, since what a
+  week offers changes with the series. One request runs at a time, and a refusal is the
+  server's sentence. After an FTP is confirmed in the same section the series are asked for
+  again.
+
 **Built in step C2 of the coach** (2026-12-08): the Coach section
 (`frontend/src/pages/settings/CoachSection.tsx`, `/settings#coach`), after
 Methodology and before Destinations (a ruling of the checker, which the athlete may
@@ -5261,6 +5293,7 @@ safe to match on even if the database is rebuilt from scratch (R5).
 | `athlete` | name, time zone, Intervals.icu athlete id, sports practiced (`sports`), the weighting of the heart-rate load (`hr_weighting`) | One row for each athlete, made by the first sync of its account (5.6, 7.2). The name and the time zone are the sync's to write, from Intervals.icu's profile; no route sets them (3.1). `sports` came with migration 0016 (step 1 of stage 3): an array of text, never null, whose default is the bike alone, so the row already stored and one a sync creates start with it. Only `PUT /athlete` writes it, in the order bike, run, swim, and only where it differs (16). The table holds that each entry is bike, run or swim (`ck_athlete_sports_known`), that there is at least one (`ck_athlete_sports_not_empty`), and that none is there twice (`ck_athlete_sports_once`, which counts where each of the three stands, since a check cannot hold a subquery); the three checks, their form and their names are a ruling of step 1 of stage 3. The order is the application's, not the table's. `hr_weighting` came with migration 0020 (step 4 of stage 3, 2026-12-07): the weighting of the heart-rate load, a double, empty until the athlete chooses one of the two published constants (3.1, 8.5). Only `PUT /athlete` writes it, and only where it differs. The table holds that it is 1.67 or 1.92 (`ck_athlete_hr_weighting`; a ruling of step 4 of stage 3) |
 | `account` | name (unique), Argon2id hash (`password_hash`), whether it is the owner's (`owner`), athlete (`athlete_id`, unique, empty until bound), its Intervals.icu key encrypted (`intervals_key_sealed`, bytes) and when that was saved (`intervals_key_set_at`), both empty until one is saved, the language chosen for it (`language`, text: `en`, `pt` or `es`, empty until one is chosen) | Migration 0040 (step D1 of stage 5). One row for each account declared in the host's environment, brought in by the application, never by a migration, and written only by `app.auth.accounts` (5.6), but for the key's columns and the language, below. The login reads the environment, not this table, so a row no longer declared opens nothing; it is kept, with its athlete. The table holds the rule of a name (`ck_account_name`) and one owner at most (`uq_account_owner`, a partial unique index). An athlete deleted leaves its account unbound (`on delete set null`); an account never deletes an athlete. The hash is stored as declared for the record; nothing reads it back yet. The two columns of the key came with migration 0041 (step D2 of stage 5), and the table holds that both are filled or neither (`ck_account_intervals_key_with_time`); only `app.auth.credentials` writes and reads them. The environment's key is never here. `language` came with migration 0042 (step 1 of the languages, D23, 2026-12-22), a nullable column with no row changed, which the code before it ignores; the table holds that it is one of the three codes (`ck_account_language`), and only `PUT /language` writes it (16) |
 | `threshold` | sport, kind (ftp, threshold_pace, css, lthr, max_hr), value, source (manual, imported, estimated), valid_from, confirmed at | Versioned: one row per value the athlete confirmed, and rows are only ever added (3.1). The value that holds on a day is worked out from them: the latest `valid_from` not after it, and of several for one day the one confirmed last. Plans read the value that holds on the plan date. The table takes every kind named here; which can be confirmed is the application's to say: since step 2 of stage 3 the seven of 3.1, the bike's FTP, LTHR and maximum heart rate, the run's threshold pace, LTHR and maximum heart rate, and the swim's CSS, with no migration; since step 4 of stage 3 nine, the swim's LTHR and maximum heart rate added, again with no change to the table. `value` is in the unit of its kind: watts for an FTP, beats per minute for a heart rate, whole seconds per kilometre for a threshold pace, and seconds per 100 m for a CSS, whole or half (decided by the athlete on 2026-12-06, step 2 of stage 3) |
+| `benchmark_series` | athlete, the benchmark's id in its file (`benchmark_id`), the FTP it was started with in whole watts (`ftp`), the watts of the ride's steady part on it (`steady_w`), the hash of the ride as it was that day (`ride_sha256`), its first day (`started_on`) and its last (`ended_on`, empty while it runs) | One row for each series of the benchmark ride the athlete started (10.8). Migration 0049 (step B2 of the benchmark rides, 2026-12-29), empty; no other table changed, and the downgrade drops it. Written by `app/athlete/benchmark_series.py` alone: a row is added when a series starts and given its last day when it ends, and nothing else of it is changed or deleted. `steady_w` is worked out once, as the series starts. The table holds that the FTP and the watts are above 0 (`ck_benchmark_series_ftp`, `ck_benchmark_series_steady_w`), that a series does not end before it starts (`ck_benchmark_series_ended_on`) and that an athlete has one series running at most for a benchmark (`uq_benchmark_series_open`, a unique index over the rows with no last day). No planned session points at its series. Deleting the athlete deletes it |
 | `activity` | where it came from (`origin`: `intervals`, `file` or `garmin`), its Intervals.icu id (`intervals_id`) or, for one from elsewhere, its own (`origin_id`), sport (bike, run, swim, other) and Intervals.icu's finer type, start time, local date, durations, distance, average power, average HR, indoor flag, measured-power flag, source, device, raw payload, deleted-at, when its streams were read and why a request for them was refused, when a pool swim's laps were read and why a request for them was refused, and the pool's length (`laps_fetched_at`, `laps_error`, `pool_length_m`, migration 0038, step A3 of stage 5), duplicate group, canonical flag. Intervals.icu's own normalized power and load, and the FTP it used, are kept in `intervals_` columns, and since migration 0018 (step 3 of stage 3) the threshold pace it used and its load from pace (`intervals_threshold_pace`, `intervals_pace_load`). Our own normalized power sits next to them, with the version of the formulas that produced it, and our own load with the FTP it was worked out with and whose that FTP was (`load_ftp`, `load_ftp_source`: `ours` or `intervals`), or for a run or a swim the threshold pace and whose it was (`load_pace`, `load_pace_source`), or for a heart-rate load the LTHR, maximum and resting heart rate and whose the first two were (`load_lthr`, `load_max_hr`, `load_rest_hr`, `load_hr_source`). Since migration 0020 (step 4 of stage 3) Intervals.icu's heart-rate load and the LTHR, maximum and resting heart rate it recorded (`intervals_hr_load`, `intervals_lthr`, `intervals_max_hr`, `intervals_resting_hr`), and the time at each heart rate (`hr_time`). Since migration 0046 (pull request B of the Statistics lane) the time at each power of a ride and at each speed of a run (`power_time`, `speed_time`) | Our normalized power is computed from the stored streams (section 8). Our load is derived: it follows from the stored normalized power, the moving time and the FTP of the activity's day, is rebuilt whole and written only where it differs (8.5, 8.9). The FTP and whose it was are set with it by the same rebuild, and are both empty when there is no load of ours. A run's or a swim's load follows instead from the moving time, the distance and the threshold pace of its day (8.5), and `load_pace`, in seconds per kilometre for a run and per 100 m for a swim, and `load_pace_source`, `ours` or `intervals`, are set with it in the same way. Migration 0018 (step 3 of stage 3, 2026-12-07) added the four columns: `intervals_threshold_pace`, a speed in metres per second as Intervals.icu sends it, and `intervals_pace_load` were filled from the stored payload where it holds them as JSON numbers, and the sync keeps them the same way, so the first sync after the migration writes nothing; `load_pace` and `load_pace_source` started empty. The table holds that `load_pace_source` is one of the two words (`ck_activity_load_pace_source`), that the two are set together (`ck_activity_load_pace_with_source`), that `load_pace` is above zero (`ck_activity_load_pace`), and that no row holds both `load_pace` and `load_ftp` (`ck_activity_load_pace_or_ftp`). Migration 0020 (`0020_activity_heart_rate_load`, step 4 of stage 3, 2026-12-07) added nine columns: `intervals_hr_load`, `intervals_lthr`, `intervals_max_hr` and `intervals_resting_hr`, doubles filled from the stored payload's `hr_load`, `lthr`, `athlete_max_hr` and `icu_resting_hr` where it holds them as JSON numbers, as they were sent, and kept by the sync the same way, so the first sync after the migration writes nothing (7.1); `hr_time`, bytes, empty until the pass that computes our numbers fills it (8.9); and `load_lthr`, `load_max_hr`, `load_rest_hr` (doubles, beats per minute) and `load_hr_source` (`ours` or `intervals`), empty until the rebuild of the loads sets them. A heart-rate load's resting heart rate is always the wellness record's of the day, so `load_hr_source` says whose the LTHR and the maximum were. `hr_time` holds the seconds spent at each whole heart rate, item b being the seconds at b beats a minute, from 0 to the highest heart rate with time, packed as a channel is (little-endian float64 compressed with zlib, `encode_hr_time`); an activity whose heart-rate stream has no sample that counts holds the empty list, which is not empty: empty means not worked out yet, or no time and heart-rate stream. The table holds that `load_hr_source` is one of the two words (`ck_activity_load_hr_source`), that the four are set together (`ck_activity_load_hr_with_source`), that the resting heart rate is above zero, below the LTHR, and the LTHR below the maximum (`ck_activity_load_hr_order`), and that no row holds `load_hr_source` beside `load_ftp` (`ck_activity_load_hr_or_ftp`) or beside `load_pace` (`ck_activity_load_hr_or_pace`); the columns' names and the checks, their form and their names are rulings of step 4 of stage 3, the columns themselves decided by the athlete with the step's plan. Migration 0037 (`0037_activity_grade`, step A1 of stage 5, 2026-12-18) added two doubles, nullable: `intervals_gap`, Intervals.icu's grade-adjusted pace of the activity, its `gap` field, filled from the stored payload where it holds a JSON number, as it was sent, and kept by the sync the same way, so the first sync after the migration writes nothing; its unit is not known (7.1, **Verify**) and the number is kept as it comes; and `grade_factor`, ours, empty until the pass that computes our numbers fills it for a run that is not indoors and has a time, a distance and an altitude stream (8.3, 8.9). No load reads either yet. Its downgrade drops the two columns, the payload still holding every `gap`. `dedup_group_id` is shared by the copies of one workout and `is_canonical` marks the one that counts (7.3); an activity counts when it is canonical and not deleted. Migration 0044 (`0044_activity_origin`, step G4 of the Garmin connection, 2026-12-23) added `origin`, whose default is `intervals`, so every activity stored before is Intervals.icu's and the version of the code before it can still store one; added `origin_id`; and let `intervals_id` be null. An upload's `origin_id` is the SHA-256 of the unpacked FIT, a colon and the recording's place in the file, from 1 (7.7). The table holds that `origin` is one of its words, three since migration 0045 (`ck_activity_origin`), that an activity of Intervals.icu has an `intervals_id` and any other none (`ck_activity_origin_intervals_id`), that any other has an `origin_id` and an activity of Intervals.icu none (`ck_activity_origin_origin_id`), and that an athlete has one `origin_id` of an origin once (`uq_activity_athlete_id_origin_origin_id`). Its downgrade is refused by the database while an upload is stored. An upload's `raw` holds one thing, `created`, when it was stored; its `intervals_` columns, name, source and external id are empty. Migration 0045 (`0045_garmin_origin`, step G5 of the Garmin connection, 2026-12-23) let `origin` be `garmin` too, with no row changed (7.8). The `origin_id` of a workout from Garmin is its number at Garmin, a colon and the recording's place in the file, from 1; the rest of its row is as an upload's. The downgrade of 0045 is refused by the database while one is stored, hidden or not. Migration 0046 (`0046_activity_zone_times`, pull request B of the Statistics lane, 2026-12-23) added `power_time` and `speed_time`, bytes, nullable, empty until the pass that computes our numbers fills them (8.1, 8.9): the first for a ride with measured power that has a time and a power stream, the second for a run that has a time and a speed stream. `power_time` holds the seconds at each whole watt, item w being the seconds at w watts; `speed_time` the seconds at each hundredth of a metre per second, item b being the seconds at b × 0.01 m/s. Each runs from 0 to the highest value with time and is packed as a channel is (`encode_samples`); as with `hr_time`, the empty list means worked out and no time that counts, and empty means not worked out yet or nothing to work it out from. Neither holds a threshold. Since pull request C of the lane (2026-12-28) `GET /stats/distribution` reads both, and nothing else does (8.1, 16). Its downgrade drops the two columns, which the pass can work out again from the streams |
 | `activity_stream` | activity, channel (time, power, heart rate, cadence, speed, distance, altitude), sample count, compressed array | One row per activity and channel. The array is little-endian float64 compressed with zlib; a missing sample is NaN, so every channel is as long as `time`. `time` is stored because sampling is uneven (7.1). Altitude is kept for the run model (8.3). Positions, torque and temperature are not stored: nothing uses them, and positions show where the athlete lives and trains |
 | `activity_lap` | activity, position (from 0), kind (work, recovery, other), distance in metres, moving and elapsed seconds, first and last sample | A pool swim's intervals as Intervals.icu draws them, its sets and its rests (7.1), one row per interval in the swim's order, unique with the activity. Migration 0038, step A3 of stage 5. Intervals.icu's `WORK` and `RECOVERY` are stored as `work` and `recovery`, anything else as `other`; a value it did not give is stored empty. Written only by the pass of the laps (7.2), whole: the same laps write nothing, laps that differ replace the swim's rows. Since step A4 of stage 5 the CSS proposed from laps reads them (8.4). Since step G4 of the Garmin connection the laps of an uploaded pool swim are stored here too, with the upload, and the CSS does not read those (7.7) |
@@ -8135,6 +8168,8 @@ code is `backend/app/methodology/`.
   threshold tests' file once, after the methodologies and their coach notes, and
   keeps it on `app.state.threshold_tests`; a file that fails stops the start in
   the same way, and tests name another file through `threshold_tests_file` (9.7).
+  Since step B2 of the benchmark rides (2026-12-29) it reads the benchmarks' file after the
+  tests', keeps it on `app.state.benchmarks` and stops for it in the same way (9.10).
 - **The message.** One line per problem: the file's name, where, and what is
   wrong, as in `polarized_80_20.yaml: key_sessions.templates[1].steps[0].duration:
   a duration is written with units, like 15m or 1h30m`. Where is a dotted path to a
@@ -9936,6 +9971,69 @@ holds that it does (R656).
   `backend/tests/methodology/test_shipped_fuelling.py`, which also holds every band,
   number and source against the proposal. A change to it is made on purpose, reviewed
   against its sources and accepted by the athlete.
+
+### 9.10 The benchmarks' numbers
+
+A benchmark ride is one fixed easy session on the trainer, ridden every few weeks at the same
+watts, so that heart rate at one power can be compared over months (10.8). Its steps are data,
+in a file of their own, `backend/app/methodology/benchmarks/benchmarks.yaml`, beside a
+`README.md`; its schema and loader are `backend/app/methodology/benchmark_rides.py`. It is
+apart from the methodology files for the race day's reason (9.8, R58), and a test holds every
+methodology file, the threshold tests, the race day's file and the fuelling file to their
+pinned hashes (`test_no_other_file_of_numbers_changed`). Built in step B2 of the benchmark
+rides on 2026-12-29.
+
+**Proposed, and not yet accepted by the athlete.** The file's header says so, and a test holds
+that it does (R681).
+
+- **The ride**, `benchmark_ride`, "Benchmark ride", the bike on the trainer, 75 minutes. Every
+  target is against the FTP, and which FTP is the series' to say, not the file's (10.8).
+
+  | Step | Length | Target |
+  |---|---|---|
+  | Warm-up | 10 min | 50 to 60% |
+  | Work, the steady part | 60 min | 70% |
+  | Cool-down | 5 min | 45 to 55% |
+
+- **Where each number stands.** Each says its source beside it in the file, or "no published
+  source (R9)".
+
+  | Number | Stands on |
+  |---|---|
+  | The 10 minutes of the warm-up, the 60 minutes of the steady part, the trainer | Barsumyan 2025 |
+  | 70% for the steady part | No published source (R9). Barsumyan used 75%, the very top of our low zone (8.1) |
+  | The range of the warm-up | No published source (R9). The study does not give its warm-up's intensity |
+  | The 5 minutes of the cool-down and its range | No published source (R9). The study gives no cool-down |
+  | The same watts while the FTP changes | No published source (R9), said in the header: in the study the watts followed an FTP updated every month |
+
+- **The one source.** Barsumyan and others 2025, *Frontiers in Artificial Intelligence* 8:
+  1623384, read in full on 2026-12-29 but for its two equations. Twenty well-trained men did a
+  test once a month for five months, indoors on a trainer with a fan: a 10-minute incremental
+  warm-up, then 60 minutes steady at 75% of their current FTP. It is a weak design: small, men
+  only, and a response to training was defined by the same drift and decoupling its models were
+  fed. It declares no commercial conflict.
+- **Its form and what the loader checks.** The YAML is read as strictly as a methodology file's
+  (`read_yaml`), its models are frozen and refuse a field they do not know, and its steps are
+  written as a key template's. `cross_checks` lists every problem at once, each at the field at
+  fault: the bike on the trainer, the only place for now; no id twice; no levels; every step by
+  duration and every target against the FTP; and exactly one work step, done once, both ends of
+  whose range are the same, which is what makes the watts of a series one number.
+- **Read when the application starts**, after the threshold tests, and kept on
+  `app.state.benchmarks`. `create_app` refuses to start for a file that fails, and for a
+  benchmark whose id is that of a threshold test or of a key or fill template of an installed
+  methodology in any phase (`apart_from_other_ids`). Tests name another file through
+  `benchmarks_file`.
+- **An id is never removed or renamed.** A stored session is known as a benchmark by its
+  template id alone, held against the shipped file (`is_benchmark`), and nothing else marks it
+  (R683).
+- **Two hashes, both pinned** in `backend/tests/methodology/test_shipped_benchmarks.py`, which
+  also holds every step and every comment of a source against the proposal.
+  - The file's own SHA-256. It moves with any byte, so a change to the file is made on purpose,
+    reviewed against its source and accepted by the athlete.
+  - The ride's, `ride_sha256`: of its id, sport, environment and steps, and of nothing else.
+    This is what a series keeps and is held to. So the athlete's acceptance, which changes the
+    header alone, stops no series, nor does a change to the sources or to the name; a number of
+    the ride changed does (10.8).
 
 ---
 
@@ -13034,6 +13132,75 @@ plan alone: not what was done, and not what was taken, which nothing records yet
   event hashes, and that nothing of `app/publishing` imports the rule.
 - No tool of the coach returns it, which a test holds (R662).
 
+### 10.8 A benchmark session and its series
+
+A benchmark ride (step B2 of the benchmark rides, built on 2026-12-29) is the one session of
+9.10, ridden every few weeks at the same watts. The athlete puts it in a week by hand (12.3).
+Nothing is judged, and nothing reads yet what was done of one (R769).
+
+**A series** (`benchmark_series`, 6; `app/athlete/benchmark_series.py`) is what keeps the watts
+the same. It holds the bike's FTP in force on the day it was started, the watts of the ride's
+steady part on that FTP (`steady_w`) and the hash of the ride as it was that day (`ride_sha256`,
+9.10), with its first day and, once ended, its last. Every ride of a series is made on its FTP,
+whatever the athlete's FTP is by then: one started on 250 W is at 175 W for as long as it runs.
+
+The watts are worked out once, by `start`, from the ride as installed that day (`watts`, resolved
+by `targets.resolve` as every target is), stored, and never changed. So a series says the watts
+it was ridden at, running or ended, whatever the file says later. A ride made from the one
+offered is at the series' stored watts, which a test holds: one is offered only while the ride
+has not changed since the start.
+
+- **Starting one** takes the athlete's row first (`lock_athlete`), then checks in this order:
+  1. With no FTP of the bike in force today it is refused, "Confirm your FTP before you start a
+     series", and nothing is written.
+  2. With a series running on that same FTP and the ride as installed, that series is the answer
+     and nothing is written, so the same press twice stores one.
+  3. Otherwise the running one, if any, is ended today, and a new one is added.
+- **Ending one** gives the running series today as its last day. With none running it is refused,
+  "No series is running". A last day is never before the first, even when the athlete's time zone
+  has changed since.
+- **A row is added and ended, and nothing else.** No series is changed otherwise, reopened or
+  deleted, and one at most runs at a time, which the table holds too.
+- **Worked out when read, and stored nowhere:**
+  - `ftp_moved`: the FTP in force today is not the series', none in force included. It ends no
+    series; it is only said.
+  - `ride_changed`: the ride as installed is not the one the series was started with.
+  - `takes_a_ride`: the series is running and its ride has not changed. Only then may a week take
+    one.
+  - `note`: the one thing to say of a running series, that its ride changed, else that the FTP
+    did, else nothing. An ended series has none. "The benchmark ride's numbers changed since this
+    series was started. Start a new series to add one." and "Your FTP has changed since this
+    series was started. The series keeps its watts; start a new one only if you want to compare
+    from today's FTP."
+
+**The session** (`benchmark_session` in `app/planner/sessions.py`) is made from the file's steps
+by the machinery of a key template's, resolved against the week's thresholds with the series'
+FTP in place of the week's, its load by `planned_load`. Its snapshot is that one, and is stored
+with it. So from then on it stands by itself: nothing reads the series again to show it, check
+it, publish it or edit it, and ending the series changes no ride already in a week.
+
+- **What it is to every rule.** An easy ride: not key, no level, no heart rate ceiling, reason
+  `fill`, never the long session, and of category `low`, the zone of its steady part (8.1). Its
+  template id is the benchmark's and its title the file's name (`title_of`). No column marks it.
+  `S-TARGET` holds each session against its own snapshot, so a ride on the series' FTP breaks no
+  rule of a week made on another, which a property holds. `S-LENGTH` passes it over, since no
+  template of the week's phase has its id, and so does `W-EVENT`'s length of a lighter day before
+  a B event: the editor does not warn that its 75 minutes are more than such a day's (R770).
+  Every sum of the week counts it as any other session.
+- **Only the athlete puts one in a week.** The week builder plans none, in any week: planning it
+  in recovery weeks is a later step (B4). A read of the week for the engine or for the coach
+  holds no benchmark, so a change drafted by either that adds one, or puts one in another
+  session's place, is refused as naming no template of the week (12.3, 15.3).
+- **What is done to a week that holds one.** "Make again" keeps it, "Apply thresholds" passes it
+  over (12.3), and "Adapt the rest of this week" neither replaces it with a session made up nor
+  makes the week again for it alone (13.2). Generating the week again is another plan and keeps
+  nothing of the one before (10.2): it is refused while the week holds a locked session, and a
+  benchmark is locked when it is added; one the athlete unlocked goes with the rest.
+
+Tested on made-up rows and drawn weeks: the series' rules, the two athletes who never see or end
+each other's, the steps and the load worked out by hand on an FTP of 230 W, and the properties of
+11.2 for the editor with a benchmark offered.
+
 ---
 
 ## 11. Plan validation
@@ -14619,6 +14786,10 @@ session already trained is refused there (15.2).
 | `RegenerateWeek` | Rebuild a week around its locked sessions ("Make again", built in step 14 of stage 3: what it keeps is wider, below) |
 | `ApplyThreshold` | Accept a proposed threshold and recompute future targets ("Apply thresholds", built in step 14 of stage 3: it names no threshold and sets the week on those in force, below) |
 
+Since step B2 of the benchmark rides (2026-12-29) `ReplaceSession` and `AddSession` may name
+the benchmark ride beside the templates of the week's phase, while the athlete's series takes a
+ride (10.8; 12.3, "A benchmark ride in the editor, as built"). No command is new.
+
 What stands for thresholds until `ApplyThreshold` (step 14 of stage 3):
 
 - Confirming a threshold is `POST /athlete/thresholds` (16), whatever the source of
@@ -15190,6 +15361,35 @@ key session and edited as one; the editor knows it only by its template id.
 - An edit sends nothing to Intervals.icu, test or not; a published test session is
   updated by the publisher under its id as any session (14.2).
 
+**A benchmark ride in the editor, as built** (step B2 of the benchmark rides, 2026-12-29; 9.10,
+10.8). A benchmark is stored and edited as any session, and is known by its template id alone
+(`is_benchmark`).
+
+- **Naming one.** `Editing.benchmark` holds the ride and the FTP of the athlete's running series,
+  or nothing. `read_week` alone fills it, only for the routes of the commands (16), when the plan
+  plans the bike and the series takes a ride (`ride_offered`, 10.8). Without it the ride's id is
+  `no_such_template`, which is what the coach and the engine meet.
+- **Adding and replacing.** `AddSession` and `ReplaceSession` make it on the week's thresholds
+  with the series' FTP in place of the week's. A level sent with it is `no_levels`. A length sent
+  with an add is `key_length`, whose sentence speaks of a key session (R766). It is `manual` and
+  locked as every session a command makes, and one put in place of a leg of a brick takes the
+  leg's place.
+- **What a stored one takes** is what a session of no template of its phase takes: move, swap,
+  replace, skip, delete, lock and unlock; no resize and no change of level. A move and a swap
+  leave its steps and its snapshot as they were.
+- **"Make again"** (`RegenerateWeek`) keeps a standing one, locked or not: the athlete put it
+  there and the builder plans none. The other legs of a brick it is a leg of are kept with it, as
+  with a locked leg.
+- **"Apply thresholds"** (`ApplyThreshold`) leaves it out of the sessions it sets, so that its
+  watts stay the series'. The change never holds one, which matters because the week's thresholds
+  are read from the first session such a change set (R12). A week with nothing else standing from
+  today on is refused as `thresholds_already`.
+- **No edit is refused for the benchmarks' file.** A stored benchmark needs the file for nothing
+  but being known by its id, so a ride changed there only stops new ones being offered.
+- **The options** list it last among the templates, `key` false, with no `levels` and no
+  `lengths`: the one shape neither a key nor an easy template has. The property that a kind listed
+  is applied and one not listed is refused is held with a benchmark offered too.
+
 **The editor's reading as built** (step 12 of stage 3, 2026-12-08; the screens in
 4.1 and 4.2, the routes in 16). What the editor offers, the marks of a preview and
 a week's warnings are worked out on the server, so the screen decides nothing by a
@@ -15213,7 +15413,8 @@ date, a status or a key flag (a ruling approved with the plan).
   still a key template of the phase with levels that the snapshot can make. A
   template is offered when the commands' check of a template named by its id finds
   it: a key or easy template of the week's phase of a sport the plan plans that
-  the snapshot can make, keys first and then easy ones, each in the file's order.
+  the snapshot can make, keys first and then easy ones, each in the file's order
+  (and last the benchmark ride, while the athlete's series takes one: above).
   A property holds the two together (`tests/editing/test_options_properties.py`):
   for every listed session of a drawn week, a kind listed, sent alone with
   arguments taken from the options, is applied, and a kind not listed is refused;
@@ -16090,6 +16291,12 @@ so the target the builder is given is the same; the publisher does not look at i
 since it does not stand (14.2); and the change cannot be reverted (`past_change`,
 12.4), so the History offers no Undo for it (a test holds it).
 
+**A benchmark ride** (step B2 of the benchmark rides, 2026-12-29; 10.8). Rule (c) never replaces
+one with the session made up, as it never replaces the sport's long session. Rule (a) looks past
+one that stands on a day with no window, neither locked nor trained: Make again keeps it, so
+making the week again would leave it where it is. Nothing is said of it then (R685). A locked one
+is named as left, as any locked session is.
+
 **As built.** The rules are pure functions in `app/adaptation/inweek.py`: no
 database, no clock, no I/O. `adapt(week, passes)` answers one `Adaptation`: what was
 found (`found`, each a note with its session), the first proposal (`proposal`, a
@@ -16925,6 +17132,7 @@ Cool-down
 | Target kind | Rendered as | Example |
 |---|---|---|
 | Bike power | Percent of FTP | `- 4m 106-112%` |
+| Bike power, of a benchmark ride | Watts | `- 1h 175w` |
 | HR | Percent of LTHR | `- 2h 70-86% LTHR` |
 | Run pace | Absolute pace | `- 3m 3:54/km-4:05/km Pace` |
 | Swim pace | Absolute pace per 100 m | `- 400mtr 1:33/100m-1:38/100m Pace` |
@@ -17037,6 +17245,18 @@ athlete with the step's plan on 2026-12-06. A ride's text is unchanged.
   20-minute time trial `- 20m 105-110%`; the run test's as paces, its warm-up and
   cool-down `5:07/km-5:46/km`; the CSS test's as paces per 100 m, its two time
   trials by distance and the easy minutes between them by time, `8m`.
+
+**The text of a benchmark ride** (step B2 of the benchmark rides, 2026-12-29; 10.8) is written in
+watts: `- 1h 175w`, or `- 10m 125-150w` for a range, the low end first, once when both ends agree.
+They are the watts the session holds. A percentage is taken, by whoever reads the workout, of the
+FTP the athlete has now, and a benchmark is ridden at the watts of the FTP its series was started
+with. Its headings and lengths are as for any ride. The renderer knows it by its template id;
+every other session's text is as it was, and so is every other event's hash, both held by the
+tests that pinned them before. The page's steps still say percentages of the series' FTP beside
+their watts (16). The look (14.2) reads a target in watts too.
+
+- **Verify**, unconfirmed: that Intervals.icu reads `175w` and `125-150w` in a workout's text,
+  which its community guide says, and what Zwift then rides (R682).
 
 **The text of a race leg** (step B2 of stage 5, part 2, piece 1, 2026-12-21). A race
 day's leg is no planned session (10.6); `leg_event` in `app/publishing/race.py`, pure,
@@ -17916,7 +18136,11 @@ Intervals.icu (of the athlete or of an activity), the ids of an activity's copie
 the athlete's name or time zone, the heart-rate weighting, sleep, HRV and resting
 heart rate. Since 2026-12-29 also what the athlete said of a workout: the effort, how it felt
 and the reasons, and whether a workout is asked about (`GET /activities/{id}/check-in` and the
-Calendar's `check_in`, 16): a test names the fields. One thing of an answer is told, since pull
+Calendar's `check_in`, 16): a test names the fields. Nor the benchmark ride's series, nor that a
+session is one (`GET /benchmarks/series` and the page's `benchmark`, 16; since step B2 of the
+benchmark rides), which `tests/chat/tools/test_benchmark.py` holds: the coach reads a benchmark
+in a week as the easy ride it is, by its title, and can put none in one (10.8). One thing of a
+workout's answer is told, since pull
 request 2 of the check-in and accepted by the athlete with its plan: `get_adaptation_report`
 gives a key session's outcome as stored, and `rated_hard` says that its effort was rated 9 or
 10, without saying which (13.2). `GET /coach` says so. The tool does not send `what_counts` nor an
@@ -19317,6 +19541,7 @@ would have to change the same number; the table is the list:
 | `PaceRead.sentence`, `WorkUnmeasured.sentence` | `api/matched.py` | `GET /plan/sessions/{id}` and, since step P2 of the page of an activity, `GET /activities/{id}/recording` |
 | `CeilingUnchecked.sentence` | `api/matched.py` | `GET /plan/sessions/{id}` |
 | `SessionTest.after` | `api/plan.py` | `GET /plan/sessions/{id}` |
+| `SessionBenchmark.about`, `SessionBenchmark.why_its_ftp` (step B2 of the benchmark rides) | `api/plan.py` | `GET /plan/sessions/{id}` |
 | `RaceLeg.sentences`, `RaceLeg.published_sentence`, `RaceWarmup.sentences`, `RaceDay.basis` | `api/race_day.py` | `GET /goals/{id}/race-day` |
 | `Missing.sentence`, `PlanPhase.no_week`, `Plan.not_meant_for_goal`, `MadeFromBasis.sentence`, `MadeFromTemplate.sentence` (step 4) | `api/plan.py` | `GET /plan`, `POST /plan/generate`, and the three routes that take a draft of the coach (`.../drafts/{draft_id}/generate`, `.../sessions-drafts/{draft_id}/use`, `.../changes-drafts/{draft_id}/use`) |
 | `WeekLimitedBy.sentence`, `LeftOut.sentence`, `DoubleLeftOut.sentence`, `WeekTest.sentence` (step 4) | `api/plan.py` | `GET /plan/weeks`, `POST /commands/apply`, `POST /adaptation/week/apply` |
@@ -19334,6 +19559,7 @@ would have to change the same number; the table is the list:
 | `EditOptions.refused` (step 6) | `api/commands.py` | `GET /commands/options` |
 | `Distribution.heart_rate_no_aim`, `NoAim.sentence`, `FourWeeksNoAim.sentence` (pull request C of the Statistics lane) | `api/stats_weeks.py` | `GET /stats/distribution` |
 | `ProposalShorterEstimate.assumes`, `RunThresholdProposal.why`, `RunThresholdProposal.assumes`, `SwimThresholdProposal.why`, `SwimThresholdProposal.assumes` (step 7) | `api/athlete.py` | `GET /athlete/threshold-proposals` |
+| `BenchmarkNamed.name`, `Series.note`, `BenchmarkSeriesAnswer.no_ftp` (step B2 of the benchmark rides) | `api/benchmarks.py` | `GET /benchmarks/series`, `POST /benchmarks/series`, `POST /benchmarks/series/end` |
 | `DeletionsRefused.detail` (step 7) | `api/sync.py` | `POST /sync/run`, `POST /sync/backfill`, when either is refused over deletions |
 | `SyncStatus.last_error` (step 7) | `api/sync.py` | `GET /sync/status` |
 | `WellnessTrend.label`, `FlagSentences.hrv`, `FlagSentences.resting_hr`, `FlagSentences.sleep`, `NotEnoughSentences.baseline`, `NotEnoughSentences.recent` (pull request D of the Statistics lane) | `api/stats_wellness.py` | `GET /stats/wellness` |
@@ -19497,6 +19723,7 @@ error." A test over the application's own catalogs holds it
 |---|---|
 | Auth | `POST /auth/login`, `POST /auth/logout`, `GET /auth/me` |
 | Athlete | `GET/PUT /athlete`, `GET /athlete/thresholds` (what holds and what held before), `POST /athlete/thresholds` (confirm a value), `POST /athlete/thresholds/css-from-test` (the CSS of two test times; writes nothing), `GET /athlete/thresholds/intervals` (asks Intervals.icu; 409, 502 or 503 when it cannot), `GET /athlete/threshold-proposals` (what the rides show, from stored curves). All are built: `GET/PUT /athlete`, the profile, in step 1 of stage 3; the run's and the swim's thresholds and `POST /athlete/thresholds/css-from-test` in step 2 of stage 3 |
+| Benchmarks | `GET /benchmarks/series` (the series of the benchmark ride; writes nothing), `POST /benchmarks/series` (start one), `POST /benchmarks/series/end` (end the one running). Built in step B2 of the benchmark rides (2026-12-29) |
 | Goals | `GET/POST /goals`, `PUT /goals/{id}` (change, set aside or take back). No route deletes a goal. Since step B2 of stage 5, `GET /goals/{id}/race-day` (an event's race day, 10.6) |
 | Availability | `GET/PUT /availability` (the weekly template and its limits), `GET /availability/overrides`, `PUT/DELETE /availability/overrides/{date}` (set a single day, give it back to the week) |
 | Preferences | `GET/PUT /preferences` |
@@ -20224,6 +20451,28 @@ shape as far as it fits:
 
 Every number is the rules' own: the screen works none out. Before the first sync
 `today` is null and there is no entry.
+
+**`GET /benchmarks/series`** (step B2 of the benchmark rides, 2026-12-29; 4.4, 10.8) takes
+nothing, writes nothing and answers how the series of the benchmark ride stand:
+
+- `benchmark`: its `id` in the file and its `name`;
+- `open`: the series running, or null;
+- `earlier`: the ended ones, newest first;
+- `can_start`: whether an FTP of the bike is in force today; and `no_ftp`, null then, else the
+  sentence "Confirm your FTP before you start a series."
+
+A series is its `id`, `started_on`, `ended_on` (null while it runs), `ftp_w`, the FTP it was
+started with, `steady_w`, the watts of the steady part as stored when it started, and `ftp_moved`,
+`ride_changed`, `takes_a_ride` and `note` as 10.8 gives them. Before the first sync there is no
+series and none can start.
+
+**`POST /benchmarks/series`** and **`POST /benchmarks/series/end`** take nothing, start a series
+and end the one running by the rules of 10.8, and answer what the read answers. Each refusal is a
+409 with a fixed sentence and writes nothing: "There is no athlete yet. Sync with Intervals.icu
+first", then "Confirm your FTP before you start a series" of a start and "No series is running" of
+an end. Both are safe to send twice: a second start answers the first's series, and a second end
+is refused with nothing written. All three work for the session's athlete, and another athlete's
+series is never listed, ended or replaced.
 
 **The athlete's inputs** (3.2 to 3.4): the goal, the availability, the
 preferences and the methodology chosen. Their routes share these terms:
@@ -21037,6 +21286,12 @@ Since step 16 of stage 3, part 2 (2026-12-10), it answers `test`, null unless th
 session's template id is a test's id among the installed threshold tests, else its
 `marker` and `after`, the fixed sentence of what to do once the test is done
 (`focus.AFTER_TEST`, 4.1), which holds no number.
+Since step B2 of the benchmark rides (2026-12-29) it answers `benchmark`, null unless the
+session is a benchmark ride (10.8), else `steady_w`, the watts of its steady part, and `ftp_w`,
+the FTP it was made on, both as its row holds them, and two fixed sentences: `about`, "A
+benchmark ride: the same watts each time, so your heart rate at that power can be compared over
+months.", and `why_its_ftp`, "Its watts come from the FTP its series was started with, which may
+not be your FTP today." Its series is not read.
 Since step 2 of stage 4 (2026-12-15) it answers `done`, the activity that carried
 the session out (13.1), or null for a session with no pair: `activity_id`,
 `activity_day`, `activity_name`, `start` ("HH:MM" on the athlete's clock, the
@@ -21208,7 +21463,9 @@ Intervals.icu nothing, and is behind the login like the other two. It answers:
   each in the methodology file's order, each with its `id`, `name`, `sport`,
   `key`, `levels` (how many, null for a key template without levels and for an
   easy one) and `lengths` (an easy template's seconds, five minutes apart, null
-  for a key one, whose level sets its length);
+  for a key one, whose level sets its length); and, since step B2 of the benchmark
+  rides, last of all the benchmark ride while the athlete's series takes one (10.8),
+  `key` false and both `levels` and `lengths` null;
 - `adds`: whether a session can be added, a day being open and a template there;
 - since step 14 of stage 3, `regenerates` and `applies_thresholds`: whether the
   week can be made again and set on the thresholds in force now, as the commands
@@ -29932,6 +30189,47 @@ rule takes a cool-down to leave out, 0 by default, and the command gains its par
 (8.8), which look for the seconds theirs may leave out. The page of an activity says exactly
 what it said. The five limits are still not accepted (R666). The next run is the athlete's.
 Risks R679 and R680, in [`risks/fuel-benchmarks.md`](risks/fuel-benchmarks.md).
+
+### The benchmark rides
+
+The rest of the lane that began with Steady work (above): the same easy ride every few weeks at
+the same watts, so that heart rate at one power can be compared over months. It is outside stage
+5's list, and its plan is the one the athlete approved on 2026-12-29. Its steps are B1, Steady
+work; B2, the ride and its series; B3, their section on Statistics; and B4, the week builder
+planning them. They are not the steps B1 and B2 of stage 5, which are the race day's.
+
+**Step B2, the ride, its series and a planned one.** Built on 2026-12-29 on
+`benchmarks/session`: the file of numbers and its loader (`app/methodology/benchmarks/`,
+`app/methodology/benchmark_rides.py`, 9.10); the series, its table and its three routes
+(`app/athlete/benchmark_series.py`, `app/api/benchmarks.py`, migration 0049, 6, 10.8, 16); the
+session (`benchmark_session`, 10.8); the editor, which adds one, keeps one when a week is made
+again and passes it over when thresholds are applied (12.3); the rules inside the week, which
+leave one alone (13.2); its text in watts (14.3); `benchmark` on the answer of a planned session
+(16); and on the screens the series at the end of Settings' Thresholds (4.4), the ride among the
+templates a week offers (4.2) and three sentences on its page (4.1), with their words in the
+three languages. No dependency, `MODEL_VERSION` as it was, and no tool of the coach gains a
+field. No other session's text and no other event's hash changed. Risks R681 to R685 and R766 to
+R770, in [`risks/fuel-benchmarks.md`](risks/fuel-benchmarks.md).
+
+- **Rulings of the checker**, which the athlete has not reviewed. A series is held to the hash of
+  the ride's own steps and not to the file's bytes, so that accepting the numbers stops no series.
+  A stored benchmark never makes a week refuse its edits, whatever its file is now. And ending a
+  series that is not running is refused, not answered.
+- **Checked** by the writers and then by the checker: lint, format and types of both sides; the
+  tests of the files changed and of what reads them, with a database; the changed backend test
+  files once more with none; the frontend's whole suite and its build; and the screens looked at
+  in the mock, on invented data, at two widths. The only whole run of the backend is CI's, on the
+  pull request.
+
+**Not done:**
+
+- **The athlete has not accepted the file's numbers** (9.10, R681).
+- **Step B3, the section on Statistics**: the heart rate of each ride of a series, over time.
+- **Step B4, the week builder** planning one in recovery weeks. It gets a plan of its own.
+- **What was done against what the series asks.** A benchmark is matched with its activity as any
+  session is (13.1), by time and load; nothing says whether its watts were the series' (R769).
+- **The Verify of its text** (14.3, R682): no benchmark has been published.
+- The athlete has not read the Portuguese, and Spanish has no reader (R768).
 
 ### Fuelling
 

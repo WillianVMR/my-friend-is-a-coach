@@ -117,6 +117,7 @@ from app.planner.model import (
     reason_sentence,
 )
 from app.planner.plan import NOTHING_FITS, empty_phase_text, template_name
+from app.planner.sessions import benchmark_session
 from app.planner.shares import shares_against
 from app.planner.targets import nearest_whole
 from app.planner.week import LIMITED_BY, limited_by_sentence
@@ -187,6 +188,8 @@ MODELS: dict[str, type[BaseModel]] = {
     # A week and a session's page with a session the coach wrote (step C4 of the coach).
     "plan-weeks-written.json": plan.PlanWeeks,
     "plan-session-written.json": plan.PlannedSessionDetail,
+    # A benchmark ride, in watts (step B2).
+    "plan-session-benchmark.json": plan.PlannedSessionDetail,
     # A key run whose work was read by grade-adjusted pace (step A1 of stage 5).
     "plan-session-run.json": plan.PlannedSessionDetail,
     # What a brief of the week may hold (the week brief, stage 3), read by Planning's brief.
@@ -1120,8 +1123,9 @@ def test_the_options_example_is_what_the_options_give_of_the_applied_week() -> N
     """The made-up options of step 12 of stage 3: the week of the commands' example after
     its change, on Wednesday 20 January. Tuesday's intervals have passed and take nothing;
     the two Friday rides, changed by hand and locked, take an unlock; Saturday's ride, the
-    engine's, takes a lock. Each easy ride's lengths are its template's in the build phase
-    of the Polarized file, and the templates are that phase's of the bike."""
+    engine's, takes a lock. A series runs, so the benchmark ride is listed last. Each easy
+    ride's lengths are its template's in the build phase of the Polarized file, and the
+    other templates are that phase's of the bike."""
     example = json.loads((_examples() / "commands-options.json").read_text())
     applied = json.loads((_examples() / "commands-apply.json").read_text())
     build = load_file(INSTALLED_DIR / "polarized_80_20.yaml").phase("build")
@@ -1130,8 +1134,18 @@ def test_the_options_example_is_what_the_options_give_of_the_applied_week() -> N
     every: list[KeyTemplate | FillTemplate] = [*keys, *fills]
     templates = {one.id: one for one in every}
 
-    assert [one["id"] for one in example["templates"]] == list(templates)
-    for one in example["templates"]:
+    *of_the_file, benchmark = example["templates"]
+    ride = shipped_benchmarks().ride
+    assert benchmark == {
+        "id": ride.id,
+        "name": ride.name,
+        "sport": ride.sport,
+        "key": False,
+        "levels": None,
+        "lengths": None,
+    }
+    assert [one["id"] for one in of_the_file] == list(templates)
+    for one in of_the_file:
         template = templates[one["id"]]
         assert one["name"] == template.name
         if isinstance(template, KeyTemplate):
@@ -1283,6 +1297,39 @@ def test_the_planned_session_example_is_what_its_steps_give() -> None:
         None,
     )
     assert date.fromisoformat(example["week_start"]) == week_of(session.day).first_day
+
+
+def test_the_benchmark_example_is_the_shipped_ride_on_its_own_ftp() -> None:
+    """The page of a benchmark ride whose series was started at an FTP of 230 W: 115 to
+    138 W, 161 W for an hour, 104 to 127 W (50 to 60%, 70%, 45 to 55%, a half going up)."""
+    example = json.loads((_examples() / "plan-session-benchmark.json").read_text())
+    ride = shipped_benchmarks().ride
+    snapshot = Snapshot(ftp=example["snapshot"]["ftp"], lthr=example["snapshot"]["lthr"])
+    session = benchmark_session(
+        ride,
+        snapshot,
+        day=date.fromisoformat(example["day"]),
+        start=rules.clock_time(example["start"]),
+    )
+
+    assert example["benchmark"] == {
+        "steady_w": watts(ride, 230),
+        "ftp_w": 230,
+        "about": plan.BENCHMARK_ABOUT,
+        "why_its_ftp": plan.BENCHMARK_FTP,
+    }
+    assert example["benchmark"]["steady_w"] == 161
+    assert [
+        (one["kind"], one["seconds"], tuple(one["target"]), tuple(one["percent"]))
+        for one in example["steps"]
+    ] == [(one.kind, one.seconds, one.resolved, percents(one)) for one in flat_steps(session.steps)]
+    assert (example["title"], example["text"]) == (ride.name, workout_text(session))
+    assert example["seconds"] == session.seconds == 4_500
+    assert example["load"] == pytest.approx(session.load, abs=0.05)
+    assert (example["key"], example["level"]) == (session.key, session.level)
+    assert example["reason"] == {"case": "fill", "sentence": REASONS["fill"]}
+    # As an added session is stored: by hand, and locked.
+    assert (example["origin"], example["locked"]) == ("manual", True)
 
 
 def test_the_coach_examples_say_what_the_code_says() -> None:

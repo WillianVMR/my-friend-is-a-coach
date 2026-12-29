@@ -350,6 +350,16 @@
     "es": "Tu FTP cambió desde que se empezó esta serie. La serie mantiene los mismos vatios; empieza una nueva solo si quieres comparar a partir de tu FTP de hoy."
   },
   {
+    "en": "A benchmark ride: the same watts each time, so your heart rate at that power can be compared over months.",
+    "pt": "Um pedal de referência: sempre os mesmos watts, para que sua frequência cardíaca nessa potência possa ser comparada ao longo dos meses.",
+    "es": "Una sesión de referencia en bici: siempre los mismos vatios, para poder comparar tu frecuencia cardíaca a esa potencia a lo largo de los meses."
+  },
+  {
+    "en": "Its watts come from the FTP its series was started with, which may not be your FTP today.",
+    "pt": "Os watts vêm do FTP com que a série foi iniciada, que pode não ser o seu FTP de hoje.",
+    "es": "Los vatios vienen del FTP con el que se empezó la serie, que puede no ser tu FTP de hoy."
+  },
+  {
     "en": "A day of the brief names at least one sport",
     "pt": "Cada dia das orientações precisa incluir pelo menos um esporte",
     "es": "Cada día de las indicaciones debe incluir al menos un deporte"

@@ -44,8 +44,18 @@ A run's and a swim's text, after spec 14.3's table:
   like a session of two target kinds (a ruling of step 6 of stage 3).
 - Whether Intervals.icu and the watch read a pace range written so is still
   to verify (spec 14.3, R4).
+
+A benchmark ride's text (step B2):
+
+- Its targets are the watts the session holds, `- 1h 175w`, or `- 10m 125-150w` for a
+  range, in place of the percentages of any other ride. A percentage is taken by whoever
+  reads the workout of the FTP the athlete has now, and a benchmark is ridden at the watts
+  of the FTP its series was started with.
+- **Verify**, unconfirmed: that Intervals.icu reads `175w` and `125-150w` in a workout's
+  text, which its community guide says, and what Zwift then rides.
 """
 
+from app.methodology.benchmark_rides import is_benchmark
 from app.planner.model import (
     Anchor,
     PlannedRepeat,
@@ -123,6 +133,12 @@ def percent_text(low: int, high: int, *, lthr: bool) -> str:
     return f"{percent} LTHR" if lthr else percent
 
 
+def watts_text(step: PlannedStep) -> str:
+    """The step's resolved watts, low end first, once when both ends agree: `125-150w`."""
+    low, high = step.resolved
+    return f"{low}w" if low == high else f"{low}-{high}w"
+
+
 def pace_text(seconds: int, unit: str) -> str:
     """Whole seconds of a pace as `m:ss` and its unit: minutes not padded, seconds two digits."""
     minutes, rest = divmod(seconds, SECONDS_IN_A_MINUTE)
@@ -147,7 +163,10 @@ def _pace_target(step: PlannedStep, unit: str) -> str:
     return pace_range_text(faster, slower, unit)
 
 
-def _line(step: PlannedStep) -> str:
+def _line(step: PlannedStep, *, in_watts: bool) -> str:
+    if in_watts and step.anchor == "ftp":
+        # Unconfirmed against the real service (Verify, above).
+        return f"- {duration_text(step.seconds)} {watts_text(step)}"
     unit = PACE_UNITS.get(step.anchor)
     if unit is None:
         return f"- {duration_text(step.seconds)} {target_text(step)}"
@@ -164,12 +183,15 @@ def workout_text(session: PlannedSession) -> str:
     """
     if len({step.anchor for step in flat_steps(session.steps)}) > 1:
         raise ValueError(TWO_TARGET_KINDS)
+    # Only a benchmark ride is written in watts: every other text stays as it is.
+    in_watts = is_benchmark(session.template_id)
     blocks: list[str] = []
     for item in session.steps:
         if isinstance(item, PlannedRepeat):
-            lines = [f"{item.count}x", *(_line(step) for step in item.steps)]
+            lines = [f"{item.count}x", *(_line(step, in_watts=in_watts) for step in item.steps)]
         else:
             heading = HEADINGS[item.kind]
-            lines = [_line(item)] if heading is None else [heading, _line(item)]
+            line = _line(item, in_watts=in_watts)
+            lines = [line] if heading is None else [heading, line]
         blocks.append("\n".join(lines))
     return "\n\n".join(blocks)

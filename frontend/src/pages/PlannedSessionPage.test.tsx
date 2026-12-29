@@ -6,6 +6,7 @@ import { coachOffRoutes } from '../test/coach'
 import { loggedIn, stubBackend } from '../test/backend'
 import {
   calendarExample,
+  planSessionBenchmarkExample,
   planSessionExample,
   planSessionWrittenExample,
 } from '../test/examples'
@@ -1068,6 +1069,37 @@ describe('a marker goal’s threshold test', () => {
     expect(
       screen.queryByRole('link', { name: 'Thresholds in Settings' }),
     ).toBeNull()
+  })
+})
+
+describe('the page of a benchmark ride', () => {
+  const RIDE = planSessionBenchmarkExample
+
+  it('says what it is in place of its reason, then its watts and the FTP they come from, then why that FTP', async () => {
+    backend({ [`GET /api/v1/plan/sessions/${RIDE.id}`]: json(RIDE) })
+
+    renderApp(`/calendar/planned/${RIDE.id}`)
+
+    await heading('Benchmark ride')
+    const about = screen.getByText(RIDE.benchmark!.about)
+    const numbers = screen.getByText('Steady at 161 W, from an FTP of 230 W.')
+    expect(about.nextElementSibling).toBe(numbers)
+    expect(numbers.nextElementSibling).toBe(
+      screen.getByText(RIDE.benchmark!.why_its_ftp),
+    )
+    expect(screen.queryByText(RIDE.reason.sentence)).toBeNull()
+  })
+
+  it('says nothing of a benchmark for any other session', async () => {
+    backend({ [SESSION]: session({}) })
+
+    renderApp(PAGE)
+
+    await heading()
+    expect(
+      screen.getByText(planSessionExample.reason.sentence),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/^Steady at/)).toBeNull()
   })
 })
 

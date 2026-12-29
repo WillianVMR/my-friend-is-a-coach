@@ -19,6 +19,9 @@ export const editorWords = catalog({
     /** Under the form of a replace. */
     replaceHelp:
       'An easy session keeps this one’s length; a key session’s length is set by its template and level.',
+    /** In its place, under a template that is one fixed session: the benchmark ride. */
+    replaceHelpFixed:
+      'This session is always the same, whatever the length of the one it replaces.',
 
     addSession: 'Add a session',
     makeAgain: 'Make again',
@@ -69,6 +72,8 @@ export const editorWords = catalog({
     askTheCoach: 'Peça ao treinador para alterar este treino.',
     replaceHelp:
       'Um treino leve mantém a duração deste; a duração de um treino-chave é definida pelo modelo e pelo nível dele.',
+    replaceHelpFixed:
+      'Este treino é sempre o mesmo, qualquer que seja a duração do treino que ele substitui.',
 
     addSession: 'Adicionar um treino',
     makeAgain: 'Refazer',
@@ -112,6 +117,8 @@ export const editorWords = catalog({
     askTheCoach: 'Pide al entrenador que modifique esta sesión.',
     replaceHelp:
       'Una sesión suave conserva la duración de esta; la duración de una sesión clave la definen su plantilla y su nivel.',
+    replaceHelpFixed:
+      'Esta sesión es siempre la misma, sea cual sea la duración de la que reemplaza.',
 
     addSession: 'Añadir una sesión',
     makeAgain: 'Rehacer',

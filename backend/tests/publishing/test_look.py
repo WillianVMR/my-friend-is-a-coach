@@ -19,9 +19,10 @@ import pytest
 
 from app.ingestion.intervals import IntervalsClient
 from app.ingestion.schemas import EventToSend
+from app.methodology.benchmark_rides import shipped
 from app.methodology.loader import INSTALLED_DIR, LoadedMethodology, load_file
 from app.planner.model import PlannedSession, Snapshot
-from app.planner.sessions import fill_session, key_session
+from app.planner.sessions import benchmark_session, fill_session, key_session
 from app.publishing import decide, events, look, race, text
 from app.publishing.events import event_for
 from app.publishing.text import workout_text
@@ -104,6 +105,9 @@ A_RIDE = "Warm-up\n- 20m 56-75%\n\n4x\n- 4m 106-115%\n- 3m 45-55%\n\nCool-down\n
         pytest.param(A_RIDE.replace("\n\n4x", "\n\n\n4x"), id="two blank lines"),
         pytest.param("- 20m 75-56%", id="the high end first"),
         pytest.param("- 20m 75-75%", id="one end written twice"),
+        pytest.param("- 20m 150-125w", id="the high end of the watts first"),
+        pytest.param("- 20m 175-175w", id="one end of the watts written twice"),
+        pytest.param("- 400mtr 175w", id="metres of a ride"),
         pytest.param("- 60m 56-75%", id="sixty minutes"),
         pytest.param("- 4:20/km-4:05/km Pace", id="no length"),
         pytest.param("- 4m 4:20/km-4:05/km Pace", id="the slower end first"),
@@ -123,6 +127,14 @@ def test_a_ride_a_run_and_a_swim_written_by_hand_fit() -> None:
     assert look.fits_our_text("- 2h 69-83% LTHR") is True
     assert look.fits_our_text("- 1h15m 5:07/km-5:46/km Pace") is True
     assert look.fits_our_text("- 3m 3:54/km Pace") is True
+    # A benchmark ride, in watts (step B2).
+    assert look.fits_our_text("Warm-up\n- 10m 125-150w\n\n- 1h 175w") is True
+
+
+def test_the_text_of_the_benchmark_ride_fits_our_form() -> None:
+    session = benchmark_session(shipped().ride, EVERY, day=DAY, start=START)
+
+    assert look.fits_our_text(workout_text(session)) is True
     assert look.fits_our_text("8x\n- 100mtr 1:40/100m-1:43/100m Pace\n- 15s 1:48/100m Pace") is True
 
 
