@@ -28938,6 +28938,34 @@ unchanged, no new sentence of the server's, and nothing published. Risks R616 to
   `?sports=confirmed` for no power; and `/calendar/activity/key-run`, a run's.
 - **Nothing real was measured**: the check has not been run on real training (R616).
 
+**Checks**, by the checker on 2026-12-29. `main` was merged in at `e1d0b484` (pull requests 131
+and 133, the pace curve on Statistics and Steady work on the activity's page), with conflicts
+in the formatters, the mock, the test of the examples and the three documents, each kept on
+both sides. `main`'s `formatPercentToTenth` writes the gradient, so the step added no formatter
+of its own for it. On `6972a8f6`, which holds that merge and after which only documents
+changed:
+
+- **The backend:** ruff, the format check and mypy; with a test database, the tests of the files
+  touched and of what reads them (the climbs' rule and its properties, the rest of
+  `tests/adaptation`, the grade factor's and the run curve's, the recording's, the repeats',
+  the examples', the route walk of `test_whose_athlete.py`, the two-athletes test, the coach's
+  tools' and the words'); and the new and changed test files once more with no database to
+  reach.
+- **The frontend:** its whole suite, with the type check, lint, the format check and the build.
+
+All passed. The whole backend suite was not run locally, by the project's rule since
+2026-12-29: CI on the pull request is the only whole-suite run.
+
+- **The checker's look in the mock**, at a wide screen and at phone width, in the three
+  languages: the ride's climb, a flagged climb, a road with none, a ride without power, a run's
+  climb beside its repeats, and after the merge the page with Steady work.
+- **The words:** a model that saw only the Portuguese read it blind, and three wordings changed
+  after it: the 3% is said as an average, a note says which numbers are averages, and the
+  sentence about the box's height. What stays is R626.
+- **Not run and not seen:** nothing on the server, no real recording, not the climbs' check on
+  real training (R616), and no real-call check of the coach, since no tool of the coach changed.
+  `CLAUDE.md` is not changed by this step: its changes wait for the athlete's word.
+
 **Planned and not built:** P3b, the profile over distance; and P4, a line of the route. P4
 waits for the athlete's decision on positions, which are not stored, to be recorded as
 decision D26 when its part P4b is built, and for Garmin's verdict (whether it lets the server
