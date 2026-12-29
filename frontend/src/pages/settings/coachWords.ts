@@ -2,8 +2,7 @@ import { catalog } from '../../words/catalog'
 
 /**
  * The words of the Coach section around what the server says of the coach. The
- * sentences under `sends` are the server's own, and stay in English until the
- * coach's panel is worded (step 11 of the languages).
+ * sentences under `sends` are the server's own, in the language of the request.
  */
 export const coachWords = catalog({
   en: {

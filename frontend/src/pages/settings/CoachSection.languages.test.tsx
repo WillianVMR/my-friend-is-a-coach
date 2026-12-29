@@ -6,12 +6,12 @@ import { coachExample } from '../../test/examples'
 import { speaking } from '../../test/language'
 import { figures } from '../../test/read'
 import { renderApp } from '../../test/render'
+import { serverSays } from '../../test/serverWords'
 import { settingsRoutes } from '../../test/settings'
 
 /**
  * The coach's section in Portuguese and Spanish, connected and not. What is
- * sent is the server's list, shown as it comes: in English until the coach's
- * panel is worded (step 11 of the languages).
+ * sent is the server's list, shown as it comes: in the language of the request.
  */
 
 const SAID = [
@@ -30,6 +30,8 @@ const SAID = [
     whoConnectsIt:
       'O treinador não está conectado: quem hospeda o aplicativo faz a conexão no servidor, como explica o README.',
     sends: 'O que é enviado quando você fala com o treinador',
+    firstSent:
+      'Suas mensagens ao treinador, as respostas anteriores dele na mesma conversa e o dia em que a conversa começou.',
   },
   {
     language: 'es',
@@ -46,6 +48,8 @@ const SAID = [
     whoConnectsIt:
       'El entrenador no está conectado: quien aloja la aplicación hace la conexión en el servidor, como explica el README.',
     sends: 'Lo que se envía cuando hablas con el entrenador',
+    firstSent:
+      'Tus mensajes al entrenador, sus respuestas anteriores en la misma conversación y el día en que empezó la conversación.',
   },
 ] as const
 
@@ -82,8 +86,11 @@ describe.each(SAID)('the coach’s section in $language', (said) => {
     expect(section.getByText(said.whoConnectsIt)).toBeInTheDocument()
   })
 
-  it('heads what is sent in words, and lists it as the server says it', async () => {
-    const { section } = await open()
+  it('heads what is sent in words, and lists the server’s own, in the language spoken', async () => {
+    const sent = coachExample.sent_to_provider.map((sentence) =>
+      serverSays(sentence, said.language),
+    )
+    const { section } = await open({ sent_to_provider: sent })
     expect(
       section.getByRole('heading', { level: 3, name: said.sends }),
     ).toBeInTheDocument()
@@ -91,6 +98,9 @@ describe.each(SAID)('the coach’s section in $language', (said) => {
       within(section.getByRole('list', { name: said.sends }))
         .getAllByRole('listitem')
         .map((item) => item.textContent),
-    ).toEqual(coachExample.sent_to_provider)
+    ).toEqual(sent)
+    // Each is a line of its own, by its words: no two are alike.
+    expect(new Set(sent).size).toBe(sent.length)
+    expect(sent[0]).toBe(said.firstSent)
   })
 })
