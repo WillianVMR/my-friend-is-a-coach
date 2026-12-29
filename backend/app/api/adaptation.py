@@ -115,7 +115,7 @@ class ReportSession(BaseModel):
     # "HH:MM" on the athlete's own clock.
     start: str
     sport: str
-    title: str
+    title: Sentence
     # Null for a session the coach wrote.
     template_id: str | None
     key: bool
@@ -166,7 +166,7 @@ class TemplateChange(BaseModel):
     # The template's name in the methodology file the report names, by its id and hash,
     # as a session's title is (`app.planner.plan.template_name`); null when that file is
     # not installed any more or holds no such template. Read when answered, not stored.
-    name: str | None
+    name: Sentence | None
     level: int
     after: int
     counted: int

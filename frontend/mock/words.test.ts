@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import type { MethodologyDetail } from '../src/api/types.ts'
 import { mockBackend } from './backend.ts'
 import { readWords, wordedJson } from './words.ts'
 
@@ -172,6 +173,67 @@ describe('a sentence around a list of entries', () => {
   })
 })
 
+/** The cases are the server's own (`tests/words/test_catalog.py`). */
+describe('a text that ends in line breaks', () => {
+  const cups = [
+    ...checks,
+    {
+      en: 'A cup is full. Drink it first.',
+      pt: 'Uma xícara está cheia. Beba primeiro.',
+      es: 'Una taza está llena. Bébela primero.',
+    },
+    {
+      en: '{pots} on the shelf',
+      pt: '{pots} na prateleira',
+      es: '{pots} en el estante',
+    },
+  ]
+
+  it.each([
+    [
+      'with its stop',
+      'A cup is full. Drink it first.',
+      'Uma xícara está cheia. Beba primeiro.',
+      'Una taza está llena. Bébela primero.',
+    ],
+    [
+      'without its stop',
+      'A cup is full. Drink it first',
+      'Uma xícara está cheia. Beba primeiro',
+      'Una taza está llena. Bébela primero',
+    ],
+    [
+      'around a value',
+      'Lids fit on the shelf',
+      'Tampas servem na prateleira',
+      'Las tapas encajan en el estante',
+    ],
+    [
+      'with a value at its end',
+      'No pot will do. In the way: Lids fit',
+      'Nenhum pote serve. No caminho: Tampas servem',
+      'Ninguna olla sirve. Lo impide: Las tapas encajan',
+    ],
+  ])('keeps them after its wording: %s', (_what, en, pt, es) => {
+    for (const breaks of ['', '\n', '\n\n']) {
+      expect(said(en + breaks, 'pt', cups)).toBe(pt + breaks)
+      expect(said(en + breaks, 'es', cups)).toBe(es + breaks)
+      expect(said(en + breaks, 'en', cups)).toBe(en + breaks)
+    }
+  })
+
+  it.each([
+    'A cup is full.\nDrink it first.\n',
+    '\nA cup is full. Drink it first.',
+    'A cup is full. Drink it first. \n',
+    'A cup is empty.\n',
+    '\n',
+  ])('is as it was when it is another text: %j', (text) => {
+    expect(said(text, 'pt', cups)).toBe(text)
+    expect(said(text, 'es', cups)).toBe(text)
+  })
+})
+
 /** The server's own words, as it exported them. */
 describe('the words of the server', () => {
   const words = readWords()
@@ -245,6 +307,50 @@ describe('the words of the server', () => {
     )
     return JSON.parse(end.mock.calls[0]![0] as string) as T
   }
+
+  /** What a methodology says that the server words: all but its sources. */
+  function textsOf(one: MethodologyDetail): string[] {
+    const templates = [
+      ...one.templates,
+      ...one.phases.flatMap((phase) => phase.key_templates ?? []),
+    ]
+    return [
+      one.name,
+      one.summary,
+      one.progression,
+      one.meant_for?.sentence,
+      one.key_sessions.double_days?.sentence,
+      ...one.rules.map((rule) => rule.sentence),
+      ...one.phases.map((phase) => phase.progression),
+      ...templates.flatMap((each) => [
+        each.name,
+        each.description,
+        each.hr_ceiling,
+      ]),
+    ].filter((text) => typeof text === 'string')
+  }
+
+  it.each(['made_up_polarized', 'made_up_norwegian', 'made_up_long_distance'])(
+    'word all of a methodology that stands for a file of the server: %s',
+    (id) => {
+      const path = `/api/v1/methodologies/${id}`
+      const english = textsOf(answered<MethodologyDetail>(path, 'en'))
+      const entries = new Map(words.map((one) => [one.en, one]))
+      const entryOf = (text: string) => entries.get(text.replace(/\n$/, ''))
+
+      expect(english.filter((text) => entryOf(text) === undefined)).toEqual([])
+      // As the file's own longer texts do.
+      expect(english[1]).toMatch(/\.\n$/)
+      for (const language of ['pt', 'es'] as const) {
+        expect(textsOf(answered<MethodologyDetail>(path, language))).toEqual(
+          english.map(
+            (text) =>
+              entryOf(text)![language] + (text.endsWith('\n') ? '\n' : ''),
+          ),
+        )
+      }
+    },
+  )
 
   /** The sentence beside the brief of the week Generate would make, which the mock's own day decides. */
   function refused(language: string): string {

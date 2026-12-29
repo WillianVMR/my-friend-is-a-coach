@@ -32,6 +32,9 @@ export const cardWords = catalog({
     plannedAs: (title: string) => `Planned as ${title}`,
     flagged: 'Part of the recording is flagged',
     copy: 'Copy, not counted',
+    /** The link to a check-in not given yet; the short one is for the month's narrow cell. */
+    howDidItGo: 'How did it go?',
+    howDidItGoShort: 'Rate it',
   },
   pt: {
     event: 'Prova',
@@ -42,6 +45,8 @@ export const cardWords = catalog({
     plannedAs: (title) => `Planejado como ${title}`,
     flagged: 'Parte do registro está sinalizada',
     copy: 'Cópia, não conta',
+    howDidItGo: 'Como foi?',
+    howDidItGoShort: 'Como foi?',
   },
   es: {
     event: 'Prueba',
@@ -52,5 +57,7 @@ export const cardWords = catalog({
     plannedAs: (title) => `Planificada como ${title}`,
     flagged: 'Parte del registro está señalada',
     copy: 'Copia, no cuenta',
+    howDidItGo: '¿Cómo fue?',
+    howDidItGoShort: '¿Cómo fue?',
   },
 })

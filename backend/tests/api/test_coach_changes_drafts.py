@@ -30,6 +30,8 @@ from app.editing.commands import SENTENCES, MoveSession
 from app.editing.store import COACH, FILE_CHANGED, WEEK_CHANGED
 from app.main import create_app
 from app.methodology.loader import Installed
+from app.words.languages import LANGUAGES
+from app.words.wording import in_language
 from tests.api.coach_made_up import CONNECTED, join_turns, messages_url, provide
 from tests.api.test_coach_sessions_drafts import (
     A_BRIEF,
@@ -831,6 +833,42 @@ def test_a_turn_asked_in_another_language_stores_english(
     # And the athlete reads the draft in the language asked for.
     (draft,) = changes_shown(api, conversation)
     assert reasons_of(draft["before"]) <= REASONS_SAID[language]
+
+
+def test_the_titles_of_a_turn_are_the_same_bytes_in_every_language(
+    connected: TestClient, drafting: Drafting, engine: Engine
+) -> None:
+    """The tool answers with the editor's own preview, whose titles a route words (step 9 of
+    the languages); a turn runs in English, whoever asks for it."""
+    api = connected
+    generated(api)
+    draft = changes_draft([a_move(api)])
+    title = "Short intervals"
+    given = {}
+    for language in LANGUAGES:
+        api.headers["Accept-Language"] = language
+        conversation = drafting.conversation()
+        standin = provide(
+            api.app,  # type: ignore[arg-type]
+            [
+                [ToolCallReady(ToolCall("call-1", PROPOSE_CHANGES.name, draft)), end("tool_use")],
+                [TextPiece("Here is the move."), end()],
+            ],
+        )
+        asked = api.post(
+            messages_url(conversation),
+            json={"text": "Move my ride, please.", "client_id": str(uuid.uuid4())},
+        )
+        assert asked.status_code == 200, asked.text
+        (result,) = [one for sent in standin.calls[-1].messages for one in sent.tool_results]
+        given[language] = result.content
+        # The athlete reads the card worded.
+        (card,) = changes_shown(api, conversation)
+        assert in_language(title, language) in {one["title"] for one in card["before"]["sessions"]}
+
+    assert f'"title":"{title}"' in given["en"].replace(": ", ":")
+    assert given["pt"].encode() == given["en"].encode()
+    assert given["es"].encode() == given["en"].encode()
 
 
 # --- the rules a change breaks (step 5 of the languages) -----------------------------------------

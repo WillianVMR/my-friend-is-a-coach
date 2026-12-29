@@ -7,6 +7,7 @@ everything here is made up.
 import uuid
 from collections.abc import Callable
 from datetime import date
+from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
@@ -15,8 +16,11 @@ from sqlalchemy import Engine, create_engine
 from app.db.locks import wait_for_lock
 from tests.accounts import whose
 from tests.api import test_publish as publishing
-from tests.api.test_calendar_in_words import answer, in_each_language
+from tests.api.made_up_plans import edited
+from tests.api.test_calendar_in_words import SHORT_INTERVALS, answer, in_each_language
+from tests.api.test_publish_outside import CHECK, EVENT_A
 from tests.api.test_publish_race_legs import add_event, every_threshold
+from tests.ingestion.fake_calendar import FakeCalendar
 
 pytestmark = pytest.mark.db
 
@@ -70,6 +74,35 @@ def test_what_cannot_be_sent(
     }[language]
     # The event's name is the athlete's own.
     assert leg["event_name"] == "Made-up Riverside 10K"
+
+
+@in_each_language
+def test_the_title_of_a_session_edited_outside(
+    api: TestClient,
+    engine: Engine,
+    calendar: FakeCalendar,
+    weeks: publishing.Weeks,
+    header: str | None,
+    language: str,
+) -> None:
+    """It is shown worded, and sent and compared in English whatever the language."""
+    edited(engine, weeks.a, title="Short intervals")
+    status, _ = publish(api, header)
+    assert status == 200
+    sent = calendar.event(EVENT_A)
+    assert sent is not None
+    assert sent["name"] == "Short intervals"
+
+    def found() -> list[tuple[Any, Any, Any]]:
+        checked = api.post(CHECK, headers={} if header is None else {"Accept-Language": header})
+        assert checked.status_code == 200, checked.text
+        outside = answer(api, header, "publish/status")["outside"]
+        return [(one["id"], one["title"], one["fields"]) for one in outside]
+
+    # The English title sent is not found to differ from the plan's.
+    assert found() == []
+    calendar.edit_as_the_athlete(EVENT_A, description="- 50m 56-75%")
+    assert found() == [(str(weeks.a), SHORT_INTERVALS[language], ["text"])]
 
 
 def publish(api: TestClient, header: str | None) -> tuple[int, object]:

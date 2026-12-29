@@ -70,7 +70,7 @@ class CalendarMatch(BaseModel):
 
     session_id: uuid.UUID
     session_day: date
-    session_title: str
+    session_title: Sentence
     activity_id: uuid.UUID
     activity_day: date
     activity_name: str | None
@@ -197,7 +197,7 @@ class ActivityPlanned(BaseModel):
 
     session_id: uuid.UUID
     session_day: date
-    session_title: str
+    session_title: Sentence
     # "HH:MM" on the athlete's own clock.
     start: str
     # The session's planned seconds and load.

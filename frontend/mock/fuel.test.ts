@@ -79,9 +79,7 @@ describe('the fuel of a planned session of the mock', () => {
   })
 
   it('is a range whose lower end is enough for an easy ride of 1 h 30 min', () => {
-    expect(
-      fuelOf('planned', '2027-01-10', 'Endurance ride on the trainer'),
-    ).toEqual({
+    expect(fuelOf('planned', '2027-01-10', 'Endurance ride indoors')).toEqual({
       kind: 'range',
       low_g_per_hour: 30,
       high_g_per_hour: 60,
@@ -96,7 +94,7 @@ describe('the fuel of a planned session of the mock', () => {
 
   it('is a range that needs a mix, and what some take with practice, for a key ride of 3 h', () => {
     expect(
-      fuelOf('long-distance', '2027-01-09', 'Made-up half durability ride'),
+      fuelOf('long-distance', '2027-01-09', 'Long ride with a late race block'),
     ).toEqual({
       kind: 'range',
       low_g_per_hour: 60,

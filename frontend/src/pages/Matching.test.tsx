@@ -76,6 +76,7 @@ const FRIDAY_RIDE: CalendarActivity = {
   counts: true,
   duplicate_group: null,
   flags: [],
+  check_in: null,
 }
 
 /** The example's weeks with the Friday ride on its day. */

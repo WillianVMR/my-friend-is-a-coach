@@ -31,6 +31,8 @@ athlete = matched.athlete
 ASKED = [(None, "en"), ("pt-BR,pt;q=0.9", "pt"), ("es", "es")]
 in_each_language = pytest.mark.parametrize(("header", "language"), ASKED)
 
+SHORT_INTERVALS = {"en": "Short intervals", "pt": "Intervalos curtos", "es": "Intervalos cortos"}
+
 
 def answer(api: TestClient, header: str | None, path: str, status: int = 200) -> Any:
     response = api.get(
@@ -130,8 +132,22 @@ def test_a_target_not_shown_and_the_reasons_of_a_week(
         "pt": ["Um dos treinos-chave da semana.", "O pedal longo da semana."],
         "es": ["Una de las sesiones clave de la semana.", "La salida larga en bici de la semana."],
     }[language]
-    # A session's title is said as it is stored.
-    assert (key["title"], long["title"]) == ("Short intervals", "Long ride")
+    # The first title is a template's name; the other, which no template has, stays as stored.
+    assert (key["title"], long["title"]) == (SHORT_INTERVALS[language], "Long ride")
+
+
+@in_each_language
+def test_the_title_of_the_session_an_activity_carried_out(
+    api: TestClient, engine: Engine, athlete: Athlete, header: str | None, language: str
+) -> None:
+    week = matched.Week(engine, athlete)
+
+    matches = answer(api, header, "calendar?from=2026-11-25&to=2026-11-25")["matches"]
+    activity = answer(api, header, f"activities/{week.tue_ride}")
+
+    titles = {one["session_id"]: one["session_title"] for one in matches}
+    assert titles[str(week.tue)] == SHORT_INTERVALS[language]
+    assert activity["planned"]["session_title"] == SHORT_INTERVALS[language]
 
 
 # --- a planned session ----------------------------------------------------------------------------

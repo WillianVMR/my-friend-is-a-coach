@@ -9,6 +9,7 @@ import {
 } from '../../format'
 import { useWords } from '../../words/useLanguage'
 import styles from './calendar.module.css'
+import { HOW_IT_WENT } from './anchors'
 import { cardWords } from './cardWords'
 import { matchWords } from './match'
 import { unpairedWords } from './matchingWords'
@@ -35,6 +36,8 @@ import { sharedCalendarWords } from './sharedCalendarWords'
  * ("Planned for Fri") beside the class, where a cut title cannot hide it; or
  * "Unplanned". All of it is the server's answer looked up by the activity's
  * id; a long title is cut short in the month like the activity's own.
+ *
+ * One the server asks about leads to the check-in on its page.
  */
 export function ActivityCard({
   activity,
@@ -134,6 +137,14 @@ export function ActivityCard({
       )}
       {!activity.counts && (
         <span className={styles.setAside}>{words.copy}</span>
+      )}
+      {activity.check_in === 'asked' && (
+        <Link
+          className={styles.asksHowItWent}
+          to={`/calendar/activity/${activity.id}#${HOW_IT_WENT}`}
+        >
+          {compact ? words.howDidItGoShort : words.howDidItGo}
+        </Link>
       )}
     </li>
   )

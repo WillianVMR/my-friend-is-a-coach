@@ -216,6 +216,47 @@ def test_by_sport_lists_the_sports_of_the_answer_in_order(
     }
 
 
+def test_strength_is_a_part_of_its_own_before_the_other_sports(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    other: dict[str, Any] = {"sport": "other", "intervals_load": 20, "moving_seconds": 2700}
+    add(engine, athlete, MONDAY, **{**other, "type": "WeightTraining"})
+    pilates = {**other, "type": "Pilates", "intervals_load": 11, "moving_seconds": 1800}
+    add(engine, athlete, MONDAY, at="18:00", **pilates)
+    add(engine, athlete, MONDAY, sport="swim", type="Swim", intervals_load=30, moving_seconds=2400)
+
+    body = volume(api, 2)
+
+    # Bike and run have no activity, so neither is listed.
+    assert body["sports"] == ["swim", "strength", "other"]
+    held, after = body["weeks"]
+    assert (held["activities"], held["seconds"], held["load"]) == (3, 6900, 61.0)
+    assert held["by_sport"] == [
+        {"sport": "swim", "activities": 1, "seconds": 2400, "load": 30.0},
+        {"sport": "strength", "activities": 1, "seconds": 2700, "load": 20.0},
+        {"sport": "other", "activities": 1, "seconds": 1800, "load": 11.0},
+    ]
+    # A week with none of it lists it with zeros, as any sport of the answer.
+    assert after["by_sport"][1] == {"sport": "strength", "activities": 0, **ZEROS}
+    assert after["four_weeks"] == {
+        "seconds": 1725,
+        "load": 15.25,
+        "by_sport": [
+            {"sport": "swim", "seconds": 600, "load": 7.5},
+            {"sport": "strength", "seconds": 675, "load": 5.0},
+            {"sport": "other", "seconds": 450, "load": 2.75},
+        ],
+    }
+
+
+def test_strength_is_not_listed_where_there_is_none(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    add(engine, athlete, MONDAY, sport="other", type="Pilates", moving_seconds=1800)
+
+    assert volume(api, 2)["sports"] == ["other"]
+
+
 # --- the weeks before those answered ----------------------------------------------------------
 
 

@@ -26,6 +26,7 @@ const STACK: { sport: VolumeSport; color: string }[] = [
   { sport: 'swim', color: 'var(--series-3)' },
   { sport: 'bike', color: 'var(--series-1)' },
   { sport: 'run', color: 'var(--series-2)' },
+  { sport: 'strength', color: 'var(--series-strength)' },
   { sport: 'other', color: 'var(--series-reference)' },
 ]
 

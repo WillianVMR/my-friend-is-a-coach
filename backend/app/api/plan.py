@@ -165,7 +165,7 @@ class PlanMethodology(BaseModel):
 
     id: str
     # Null when the file is no longer installed.
-    name: str | None
+    name: Sentence | None
     installed: bool
     # The installed file's SHA-256 is not the one the plan was made with.
     changed: bool
@@ -269,7 +269,7 @@ class MadeFromTemplate(BaseModel):
     # The template's name in the plan's methodology file, as a session's title is
     # (`template_name`); null when that file, under the plan's hash, is not installed
     # any more or holds no such template.
-    name: str | None
+    name: Sentence | None
     level: int
     after: int
 
@@ -491,7 +491,7 @@ class BriefSetKey(BaseModel):
     template: str
     # The template's name in the plan's own methodology file when it is installed
     # with the same hash, else its id.
-    name: str
+    name: Sentence
     # The index of its level; null for the level the engine gave it.
     level: int | None
 
@@ -721,7 +721,7 @@ class BriefKeyTemplate(BaseModel):
     """A key template of the week's phase, of a planned sport."""
 
     id: str
-    name: str
+    name: Sentence
     sport: Sport
     # It is its sport's long session in a week that takes it (`KeyTemplate.long`; long
     # distance, stage 3).
