@@ -95,7 +95,7 @@ step D2 each brings in its own training with an Intervals.icu key of its own.
 - Two-way sync with the Intervals.icu calendar. The application is the source of truth
   for the plan.
 - A native mobile app. The web application is responsive.
-- Strength training, nutrition and race-day fueling plans.
+- Strength plans and an exercise builder (strength is logged, D25), nutrition and race-day fueling plans.
 - Medical advice. Recovery signals are decision support only.
 
 ---
@@ -127,6 +127,7 @@ step D2 each brings in its own training with an Intervals.icu key of its own.
 | D21 | Deployable unit | One service: the API also serves the built frontend | Same origin, one deploy, simple auth |
 | D22 | Spec language | English | Chosen by the author |
 | D23 | App languages | English, Brazilian Portuguese (`pt`) and one neutral Spanish (`es`). The language belongs to the account and is chosen in Settings. The server works in English inside and words its sentences as they leave, in the language the request asks for. Built in steps, and only English is offered in production until the last one (below). Decided by the athlete on 2026-12-22 | One place words a sentence, and nothing that compares, stores or computes depends on a language |
+| D25 | Strength | A log of what was done and nothing more: a strength session is told apart from the other sports in Statistics' weekly volume, with its own color, hours and load (4.3). No strength session is planned, judged or published, and there is no exercise builder. No load, fitness, plan or rule changes. Decided by the athlete on 2026-12-29 | The training done is shown whole at little cost. A plan of strength would need rules for where it may stand beside the key sessions, with sources and a plan of its own, and exercise builders are done well elsewhere |
 
 **D1 and D2 since step C4 of the coach** (2026-12-11). The athlete wrote "If the AI is
 limited to create sessions based on code, its a useless platform for serious
@@ -2911,8 +2912,9 @@ decided by the athlete with the plan of step 5 of stage 3).
     of the week shown stand as text above the chart, with "Back to this week" once a
     finger or a key has chosen another, and a table on request lists the weeks newest
     first. A Generate and an applied edit ask both again.
-  - **Volume** stacks each bar by sport: swim, bike, run and other, from the baseline up,
-    where "Other" is every sport that is not one of the three. A choice shows hours or
+  - **Volume** stacks each bar by sport: swim, bike, run, strength (since 2026-12-29) and
+    other, from the baseline up, where "Other" is every sport that is none of these. A choice
+    shows hours or
     load. In "Four weeks" a bar is the average per week of the four, a week with nothing
     counting as one of them. The week's text gives each sport, the total and, in "Each
     week", what was planned when a plan generated the week: the lengths or the planned
@@ -2923,6 +2925,16 @@ decided by the athlete with the plan of step 5 of stage 3).
     that count (`Activity.counts`). The hours are each one's moving time, or the time from
     start to finish where there is none (`duration` in `app/athlete/week.py`), and the
     load is the one it brings (`load_brought`, 8.9).
+  - **Strength in Volume** (pull request S, 17; D25). An activity of the type `WeightTraining`
+    (8.6) is taken out of "Other" and is a part of its own, "Strength", between Run and Other in
+    the bar, in the week's text and in the table. It is there when any week read holds such a
+    session, the three before the first one shown included; a week without one then says "0 min",
+    or a load of 0, as for any sport. With none, Volume is as it was. Its color is
+    `--series-strength`, a violet, and its name always stands in the text and the table. The
+    week's totals are what they were.
+  - **"Other" is not the same everywhere on Statistics.** In Volume it leaves strength out. The
+    choice "Other" of Fitness, fatigue and form, and the "Other sports" named under Intensity,
+    still hold it, since both go by the activity's stored sport (R649).
   - Before the first sync Volume says "Nothing to show yet. Import your history from
     Intervals.icu first." alone. With weeks and no activity in any week read, it says "No
     activity in this period." under the choice of period, which stays so that a longer one
@@ -7300,6 +7312,11 @@ Fixed by matching Intervals.icu's daily values over a year (8.8, measured 2026-1
   With it counted, our fitness left theirs by more than 1.0 around each such session;
   without it, it stayed within 0.12 on every day. How much of a type's load counts
   toward fitness is a default: none for weight training, all for everything else.
+  - Since 2026-12-29 one rule says what strength is, `is_strength` in `app/ingestion/sport.py`:
+    the type `WeightTraining` alone, a ruling of the checker's, being the type named here and the
+    one an uploaded strength session gets (7.6). Only Statistics' volume reads it (4.3). The
+    activity's stored sport stays `other`, and fitness keeps its own constant (`FITNESS_SHARE`);
+    a test holds that every type it names is strength by that rule.
 - **Ramp** as written equals Intervals.icu's on every day. It is not stored: it is
   worked out when a series is read. A day with no day a week before it is measured
   against zero, which is where every series starts.
@@ -19229,8 +19246,10 @@ said (`DEFAULT_WEEKS`); another number is the framework's 422. It answers that m
 weeks, the last one holding the athlete's today, and writes nothing:
 
 - `today`, on the athlete's calendar;
-- `sports`, those of `bike`, `run`, `swim` and `other`, in that order, with an activity in
-  any week read, the three weeks before the first one answered included;
+- `sports`, those of `bike`, `run`, `swim`, `strength` (since 2026-12-29, pull request S, 17) and
+  `other`, in that order, with an activity in any week read, the three weeks before the first one
+  answered included. `strength` is taken out of `other`, which is then the rest, and either can be
+  there without the other. No activity's own `sport` is ever `strength`;
 - `weeks`, oldest first, each with `first_day`, `last_day`, `under_way` (true for the week
   that holds today), and `activities`, `seconds` and `load`, the Calendar's sums of the same
   week; `by_sport`, one entry for each of `sports` with its `sport`, `activities`, `seconds`
@@ -28623,10 +28642,9 @@ It has four pull requests:
 - **1.** The pace curve and critical power, with the command that counts temperatures and altitudes.
 - **2.** What is stored of a session's conditions, and the activity's page.
 - **3.** The log of heat and altitude on Statistics.
-- **S.** Strength told apart in Volume, which changes a non-goal of 1.5 and enters the decision log
-  when it is built.
+- **S.** Strength told apart in Volume, which changes a non-goal of 1.5 (D25).
 
-Only the first is built. 2 and 3 wait for the athlete's run of the count (7.1).
+1 and S are built. 2 and 3 are not: they wait for the athlete's run of the count (7.1).
 
 **Pull request 1** was built on 2026-12-29 on `statistics/pace-curve` (4.3, 7.1, 8.2, 8.3, 16):
 
@@ -28675,6 +28693,37 @@ the same backend tests, with a database and with none reachable, ruff, format an
 frontend's whole suite, lint, format, type check and build. Not run: `conditions_check` against
 anything but a test database, any command against real training, and the real-call check of
 the coach, since no tool, schema or prompt changed.
+
+**Pull request S** was built on 2026-12-29 on `statistics/strength-log` (1.5, D25, 4.3, 8.6, 16):
+
+- **What strength is:** `is_strength` in `app/ingestion/sport.py`, pure: the type `WeightTraining`
+  alone.
+- **The volume:** `app/athlete/volume.py` counts an activity of that type as `strength` and not as
+  `other`, told by its caller (`Done.strength`), so that no second place knows a type.
+  `GET /stats/volume` in `app/api/stats_weeks.py` gives the part.
+- **The screen:** one more part in `VolumeSection.tsx`, its name in `volumeWords.ts` in the three
+  languages, and its color in `global.css`.
+- **The mock's** invented year has one or two strength sessions in most of its recent weeks and none
+  before.
+
+**No number changes.** The stored sport stays `other`. The loads, the daily series, fitness and the
+Calendar's totals were read from the code as it was, and tests pin them on the same invented week. A
+property holds that telling strength apart only splits what "Other" was.
+
+**Decided by the checker** while it was built:
+
+- **Strength is one type alone.** A wider list is the athlete's to ask (R648).
+- **The Calendar is not touched.** Its card already names such a session by its type, "Weight
+  training", and its answer is what it was.
+- **The color** was checked with a palette validator against swim, bike and run, in every pair, and
+  passed. The gray of "Other" fails that validator's floor of color, with strength beside it or not
+  (R651).
+
+No migration, no pass, no new dependency. The coach is given nothing new: `get_week` sends an
+activity's type as before, and a test holds that no tool returns the volume or a field of strength.
+Risks R648 to R652.
+
+Checked on 2026-12-29: CHECKS_TO_FILL
 
 ### The page of an activity
 
@@ -29345,6 +29394,11 @@ fallen and risen, and two of the states not measured.
 | R645 | In Portuguese "no plano" is said of the flat in the pace curve's first sentence, and "nenhum plano" of a training plan in its last (`paceCurveWords.ts`, pull request 1 of the curves) | The first may be read as a pace of the training plan | Open, for the athlete's read of the Portuguese (R643) |
 | R646 | Which fields of Intervals.icu's record hold a temperature or a mean altitude is not known (7.1, 17, pull request 1 of the curves) | The order of the sources, and what pull requests 2 and 3 store, rest on names nobody has seen in a record | **Verify**, by the athlete's run of `conditions_check`. Neither pull request starts before it |
 | R647 | A run with no altitude profile is in neither form of the pace curve, as recorded included, since both are of the runs the proposal reads (8.3, pull request 1 of the curves) | A fast run on a flat road with a watch that records no altitude is missing, and the athlete's best may not be there | By design: the two forms compare the same runs. The section says that it counts outdoor runs with an altitude profile |
+| R648 | Strength is the type `WeightTraining` alone (`STRENGTH_TYPES`, 8.6, pull request S of the curves, strength and conditions) | A CrossFit session or a circuit filed under another type stays in "Other", and the hours of strength read low | Open, the checker's ruling. The type can be put right at Intervals.icu; a wider list is the athlete's to ask |
+| R649 | "Other" means two things on Statistics: Volume leaves strength out of it, and Fitness, fatigue and form and Intensity still hold it (4.3, pull request S of the curves, strength and conditions) | The athlete compares two parts named alike and finds other hours, or looks for strength's fitness and finds it under Other | Open: said here and in `docs/using-it.md`, and on no screen. The two others go by the stored sport, which was left alone so that no number changed |
+| R650 | In Volume's load, strength stands beside sports whose load may come from power or pace, while its own is a heart-rate load of ours or the one Intervals.icu gives (8.5, pull request S of the curves, strength and conditions) | A hard strength session with a low heart rate shows a small load, so its bar may say less than the work was | Left as it is: it is the load that already counted. The hours are the fairer view of strength |
+| R651 | The gray of "Other" fails the palette validator's floor of color, with strength beside it or not (`--series-reference`, 4.3, pull request S of the curves, strength and conditions) | It may read as an absent part of the bar and not as a sport | Known, and unchanged here: the name stands in the week's text and in the table |
+| R652 | The Portuguese and Spanish names of strength, "Força" and "Fuerza", were not read by the athlete, and Spanish has no reader (R443, pull request S of the curves, strength and conditions). The Calendar names the same session "Musculação" and "Musculación", as it says "Weight training" in English | Two names for one session on two screens, or a word an athlete would not use | Open. Both are in `docs/glossary.md`. Only English is offered until the last step of the languages |
 | R666 | Every limit of a steady ride's decoupling is a default no source gives, and none was measured: the 10 minutes left out, the 40 minutes kept, the tenth with no reading, the 5% between the halves and the 1.05 of variability (8.10) | A ride a person would call steady is not measured, or an uneven one is | Open. The athlete runs `python -m app.athlete.decoupling_check` (8.8), which counts what each limit alone changes, and then accepts the limits or changes them |
 | R667 | The stretch goes to the end of the recording (8.10): nothing finds a cool-down or a hard finish, and only the two limits of steadiness keep them out | A short cool-down or a last effort inside those limits lies in the second half and moves the number | Accepted for this pull request. A benchmark session, when it is built, has a planned steady stretch to measure instead |
 | R668 | Halves up to 5% apart in power count as steady, and heart rate is not in proportion to power: a rider's ratio changes with the power alone (8.10) | A second half ridden a little easier shows a fall, and one ridden a little harder a rise, with no drift of the heart rate. By the writer's arithmetic on a made-up rider, whose heart rate is 60 beats and 0.4 for each watt, going from 200 W to 190 W gives 2.2% | Open. The page shows the power of both halves beside the number. The command counts what 3% in place of 5% would leave out |
