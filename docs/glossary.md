@@ -39,6 +39,8 @@ The rows after those, of the pace curve, critical power and the fitted curve, we
 The rows of step 8 of the languages were added on 2026-12-29 and were true then.
 The rows whose path is `P/calendar/fuelWords.ts` were added on 2026-12-29 with the part Fuel of a
 planned session's page (spec 4.1), and nobody has read them yet.
+The rows of the check-in, a workout's "How it went" (spec 4.1), were added on 2026-12-29 and were
+true then; the athlete has not read their Portuguese.
 
 ## 1. How the app speaks
 
@@ -363,6 +365,16 @@ Rules for every translator.
 | Of … planned (beside what was done) | "planned" `P/planning/reportBlockWords.tsx:245` | De … no plano | De … en el plan | **?** "De 1 h planejada" agrees with nothing certain. As the page of a planned session says it. |
 | Time not recorded / no load | "time not recorded" `P/planning/reportBlockWords.tsx:248` | Tempo não registrado / sem carga | Tiempo no registrado / sin carga | Inside a line, in small letters. |
 | Not planned (activities) | "Not planned" `P/planning/reportBlockWords.tsx:34` | Não planejadas | No planificadas | **?** A heading of the report, over activities. "Fora do plano" / "Fuera del plan" is Unplanned's. |
+| Effort (how hard a workout was) | "Effort" `P/calendar/checkInWords.ts:7` | Esforço | Esfuerzo | From 1 to 10: "Esforço 7 de 10" / "Esfuerzo 7 de 10". Portuguese has the same word in Work in range and Best effort, where it is another thing. |
+| Very easy, Moderate, Hard, Very hard, Maximal (words of the effort) | "Very easy" `P/calendar/checkInWords.ts:68` | Muito fácil, Moderado, Difícil, Muito difícil, Máximo | Muy fácil, Moderado, Duro, Muy duro, Máximo | They agree with "esforço" / "esfuerzo". |
+| How it felt | "How it felt" `P/calendar/checkInWords.ts:8` | Como você se sentiu | Cómo te sentiste | Of the athlete, where the English speaks of the workout. |
+| Strong, Good, Normal, Poor, Weak (how it felt) | "Strong" `P/calendar/checkInWords.ts:97` | Forte, Bem, Normal, Mal, Sem força | Fuerte, Bien, Normal, Mal, Débil | From rule 2: no word agrees with the athlete, so "Sem força" and not "Fraco". In a line, in small letters: "Você se sentiu bem" / "Te sentiste bien". |
+| Why? (the reasons) | "Why?" `P/calendar/checkInWords.ts:9` | Por quê? | ¿Por qué? | Before the reasons given: "Por quê: …" / "Por qué: …". |
+| Too hard, Tired, Slept badly | "Too hard" `P/calendar/checkInWords.ts:147` | Difícil demais, Cansaço, Dormi mal | Demasiado duro, Cansancio, Dormí mal | Reasons. The noun in place of "cansado", from rule 2. |
+| Ill, Short of food, Heat | "Ill" `P/calendar/checkInWords.ts:150` | Doente, Pouca comida, Calor | Enfermedad, Poca comida, Calor | Reasons. |
+| No time, Pain or injury, Equipment | "No time" `P/calendar/checkInWords.ts:153` | Sem tempo, Dor ou lesão, Equipamento | Sin tiempo, Dolor o lesión, Equipo | Reasons. ES: "equipo" is also a team. |
+| Kept with this workout | "Kept with this workout. It changes nothing in your plan." `B/words/catalogs/check_in.yaml:16` | Guardado com este treino. | Guardado con este entrenamiento. | What an answer changes, said under it. |
+| Set aside (a recording) | "This recording is set aside." `B/words/catalogs/check_in.yaml:5` | Foi deixado de lado | Se dejó de lado | As a state, of "registro". See Set aside, under Goals and events. |
 
 ### The week and the plan
 
@@ -663,6 +675,9 @@ Rules for every translator.
 | Whoever hosts the application | "whoever hosts the application" `P/settings/coachWords.ts:23` | Quem hospeda o aplicativo | Quien aloja la aplicación | Agrees with no gender. |
 | The header (of the page) | "in the panel the header opens" `P/settings/coachWords.ts:10` | O cabeçalho | El encabezado | **?** "O topo da página" / "la parte superior", and in ES "la cabecera", weighed. |
 | By itself (the coach changes nothing) | "changes nothing itself" `P/settings/coachWords.ts:10` | Por conta própria | Por su cuenta | "Ele mesmo" / "él mismo" weighed. |
+| How it went | "How it went" `P/calendar/checkInWords.ts:6` | Como foi | Cómo fue | The section of a workout's page that asks about it. |
+| How did it go? / Rate it | "How did it go?" `P/calendar/cardWords.tsx:36` | Como foi? | ¿Cómo fue? | The link of the card to How it went. "Rate it" is the short one, for the month's narrow cell, where Portuguese and Spanish keep the same words. |
+| Answer / Change / Remove (how it went) | "Answer" `P/calendar/checkInWords.ts:13` | Responder / Alterar / Remover | Responder / Modificar / Quitar | With no answer: "Ainda sem resposta." / "Aún sin respuesta.". |
 
 ### Statistics
 

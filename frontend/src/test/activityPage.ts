@@ -1,4 +1,5 @@
-import type { Recording } from '../api/types'
+import type { CheckIn, Recording } from '../api/types'
+import { checkInPath, none } from './checkIn'
 import { noRecording, recordingRoute } from './recording'
 import { steadyRoute } from './steady'
 
@@ -6,7 +7,9 @@ import { steadyRoute } from './steady'
 export const besideAnActivity = (
   id: string,
   recording: Recording = noRecording,
+  { checkIn = none }: { checkIn?: CheckIn } = {},
 ) => ({
   ...recordingRoute(id, recording),
   ...steadyRoute(id),
+  [`GET ${checkInPath(id)}`]: () => Response.json(checkIn),
 })

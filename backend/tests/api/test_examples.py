@@ -51,6 +51,7 @@ from app.api import (
     availability,
     calendar,
     changes,
+    check_in,
     coach,
     commands,
     goals,
@@ -158,6 +159,8 @@ MODELS: dict[str, type[BaseModel]] = {
     "activity-recording.json": recording.Recording,
     # The steady work of a ride on the trainer, on its page (decoupling).
     "activity-steady.json": steady.SteadyWork,
+    # What the athlete said of a workout, as its page reads it and each write answers it.
+    "activity-check-in.json": check_in.CheckIn,
     # A ride fetched from Garmin, which Intervals.icu has not.
     "activity-garmin.json": activities.ActivityDetail,
     "athlete.json": athlete.Profile,
@@ -485,6 +488,7 @@ def test_the_pace_curves_example_has_the_fit_of_its_own_efforts() -> None:
         activity_files,
         recording,
         steady,
+        check_in,
         athlete,
         goals,
         availability,

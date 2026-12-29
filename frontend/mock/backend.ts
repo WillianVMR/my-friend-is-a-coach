@@ -47,6 +47,9 @@ import type {
   Conversations,
   CalendarDay,
   CalendarWeek,
+  CheckIn,
+  CheckInReason,
+  CheckInSent,
   CopyChoice,
   CurvePoint,
   DataCheck,
@@ -60,6 +63,7 @@ import type {
   DistributionWeek,
   EditViolation,
   EventChanged,
+  Feel,
   FileStored,
   FlaggedStretch,
   GoalDiscipline,
@@ -93,6 +97,7 @@ import type {
   PlannedSport,
   NamedTriathlonFormat,
   RaceDay,
+  RatingAnswer,
   RaceLeg,
   RaceLegPublished,
   RaceLegToPublish,
@@ -2593,6 +2598,8 @@ function card(
     flags: FLAG_KINDS.filter((kind) =>
       flagged(serial, one).some((flag) => flag.kind === kind),
     ),
+    // Only the Calendar's answer says it; see `checkInOnCalendar`.
+    check_in: null,
   }
 }
 
@@ -2649,7 +2656,10 @@ function calendarWeek(
       when: passed === 0 ? 'today' : passed < 0 ? 'past' : 'to_come',
       events: eventsOnCalendar(inputs, day),
       planned: (plan?.sessions ?? []).filter((one) => one.day === day),
-      activities: activitiesOn(day, sports, weighted, scene),
+      activities: activitiesOn(day, sports, weighted, scene).map((one) => ({
+        ...one,
+        check_in: checkInOnCalendar(one, day),
+      })),
     }
   })
   const counted = days
@@ -3212,6 +3222,177 @@ function paceOf(
 /** The value worked out from one that may be missing. */
 const mapNull = <T, U>(value: T | null, then: (value: T) => U): U | null =>
   value === null ? null : then(value)
+
+// --- how a workout went ----------------------------------------------------------------------
+
+/**
+ * Scenes of the check-in on the page of an activity. Open one with a scene in
+ * the address, `/calendar/activity/<id>?check-in=badly`; it is read like
+ * `recording=`, holds for every activity and goes with any other scene.
+ *
+ *   (none)   a ride, a run or a swim of the last 7 days that counts is asked
+ *            about, anything else that counts has no answer and is not, and a
+ *            copy set aside takes none
+ *   asked    it is asked about: the form stands open
+ *   given    an effort of 7 that felt good
+ *   badly    an effort of 9 that felt weak, with two reasons
+ *   aside    a copy set aside, which takes no answer
+ *   none     no answer, and not asked
+ *
+ * The form asks why at once under any of them for an activity that did its
+ * planned session in part: `/calendar/activity/cut-short?check-in=asked`.
+ *
+ * What is saved or removed is kept, by scene, until the stand-in restarts. The
+ * Calendar's cards read what was said with no scene, so a card's link goes
+ * once its activity is answered.
+ */
+const CHECK_IN_SCENES = ['asked', 'given', 'badly', 'aside', 'none'] as const
+type CheckInScene = (typeof CHECK_IN_SCENES)[number] | 'as-it-is'
+
+function checkInSceneOf(referer: string | undefined): CheckInScene {
+  if (referer === undefined) return 'as-it-is'
+  let asked: string | null = null
+  try {
+    asked = new URL(referer).searchParams.get('check-in')
+  } catch {
+    // Not an address: the default scene.
+  }
+  return CHECK_IN_SCENES.find((one) => one === asked) ?? 'as-it-is'
+}
+
+/** What was said of a workout, by scene and id; null once it was removed. */
+const checkedIn = new Map<string, { answer: RatingAnswer; at: string } | null>()
+const checkInKept = (id: string, scene: CheckInScene) => `${scene} ${id}`
+
+const EFFORT_MIN = 1
+const EFFORT_MAX = 10
+const FEELS: Feel[] = ['strong', 'good', 'normal', 'poor', 'weak']
+const CHECK_IN_REASONS: CheckInReason[] = [
+  'too_hard',
+  'tired',
+  'slept_badly',
+  'ill',
+  'short_of_food',
+  'heat',
+  'no_time',
+  'pain',
+  'equipment',
+]
+const ASK_DAYS = 7
+
+/** The server's sentences, in English, as `words.json` has them. */
+const CHECK_IN_ASIDE =
+  'This recording is set aside. Answer on the one that counts.'
+const EFFORT_OUT_OF_RANGE = 'The effort is a whole number from 1 to 10'
+const NOTHING_ANSWERED = 'Answer the effort or how it felt'
+const CHECK_IN_KEPT = 'Kept with this workout. It changes nothing in your plan.'
+
+/** Whether a workout with no answer is asked about, as the server decides. */
+const isAskedAbout = (sport: Sport, day: string) =>
+  sport !== 'other' && day > dayBefore(ASK_DAYS)
+
+/** What the Calendar says of an activity's check-in. */
+function checkInOnCalendar(
+  one: CalendarActivity,
+  day: string,
+): CalendarActivity['check_in'] {
+  if (!one.counts) return null
+  if (checkedIn.get(checkInKept(one.id, 'as-it-is'))) return 'given'
+  return isAskedAbout(one.sport, day) ? 'asked' : null
+}
+
+/** What a scene has said of every workout before anything is saved. */
+function saidUnder(
+  scene: CheckInScene,
+  day: string,
+): { answer: RatingAnswer; at: string } | null {
+  const at = `${day}T21:20:00Z`
+  if (scene === 'given') {
+    return { answer: { effort: 7, feel: 'good', reasons: [] }, at }
+  }
+  if (scene === 'badly') {
+    return {
+      answer: { effort: 9, feel: 'weak', reasons: ['tired', 'slept_badly'] },
+      at,
+    }
+  }
+  return null
+}
+
+/** The check-in of an activity as it stands. */
+function checkInOf(found: ActivityDetail, scene: CheckInScene): CheckIn {
+  const kept = checkedIn.get(checkInKept(found.id, scene))
+  const aside = scene === 'aside' || !found.counts
+  const said = aside
+    ? null
+    : kept === undefined
+      ? saidUnder(scene, found.day)
+      : kept
+  const state = aside
+    ? 'set_aside'
+    : said
+      ? 'given'
+      : scene === 'asked' ||
+          (scene !== 'none' && isAskedAbout(found.sport, found.day))
+        ? 'asked'
+        : 'none'
+  return {
+    state,
+    not_asked: aside ? CHECK_IN_ASIDE : null,
+    groups: ['rating'],
+    rating: {
+      effort_min: EFFORT_MIN,
+      effort_max: EFFORT_MAX,
+      feels: FEELS,
+      reasons: CHECK_IN_REASONS,
+      reason_after: ['poor', 'weak'],
+      reason_at_once: found.planned?.kind === 'partial',
+      answer: said?.answer ?? null,
+    },
+    answered_at: said?.at ?? null,
+    changes: said ? CHECK_IN_KEPT : null,
+  }
+}
+
+/** Read, keep or remove how a workout went, refusing in the server's order. */
+function checkIn(
+  method: string,
+  found: ActivityDetail | undefined,
+  sent: unknown,
+  scene: CheckInScene,
+): { status: number; body: unknown } {
+  if (found === undefined) return NO_SUCH_ACTIVITY
+  const now = () => ({ status: 200, body: checkInOf(found, scene) })
+  if (method === 'GET') return now()
+  const refuse = (status: number, detail: string) => ({
+    status,
+    body: { detail },
+  })
+  if (checkInOf(found, scene).state === 'set_aside') {
+    return refuse(409, CHECK_IN_ASIDE.slice(0, -1))
+  }
+  const kept = checkInKept(found.id, scene)
+  if (method === 'DELETE') {
+    checkedIn.set(kept, null)
+    return now()
+  }
+  const rating = (sent as Partial<CheckInSent> | undefined)?.rating
+  const effort = rating?.effort ?? null
+  const feel = rating?.feel ?? null
+  if (effort !== null && (effort < EFFORT_MIN || effort > EFFORT_MAX)) {
+    return refuse(422, EFFORT_OUT_OF_RANGE)
+  }
+  if (effort === null && feel === null) return refuse(422, NOTHING_ANSWERED)
+  checkedIn.set(kept, {
+    answer: {
+      effort,
+      feel,
+      reasons: CHECK_IN_REASONS.filter((one) => rating?.reasons.includes(one)),
+    },
+    at: new Date().toISOString(),
+  })
+  return now()
+}
 
 // --- the recording of one activity -----------------------------------------------------------
 
@@ -4140,6 +4321,8 @@ function steadyWork(
 }
 
 const A_STEADY_WORK = /^GET \/api\/v1\/activities\/([^/]+)\/steady$/
+const A_CHECK_IN =
+  /^(?:GET|PUT|DELETE) \/api\/v1\/activities\/([^/]+)\/check-in$/
 const A_RECORDING = /^GET \/api\/v1\/activities\/([^/]+)\/recording$/
 const AN_ACTIVITY = /^GET \/api\/v1\/activities\/([^/]+)$/
 const A_CHOICE = /^POST \/api\/v1\/activities\/([^/]+)\/dedup$/
@@ -18872,6 +19055,7 @@ function answer(
   filesScene: FilesScene,
   recordingScene: RecordingScene,
   steadyScene: SteadyScene | null,
+  checkInScene: CheckInScene,
 ): { status: number; body?: unknown } | undefined {
   const route = `${method} ${url.pathname}`
   if (route === 'GET /health') return { status: 200, body: { status: 'ok' } }
@@ -18887,6 +19071,21 @@ function answer(
       recordingScene,
     )
     return found ? { status: 200, body: found } : NO_SUCH_ACTIVITY
+  }
+  const wentHow = A_CHECK_IN.exec(route)
+  if (wentHow) {
+    return checkIn(
+      method,
+      activity(
+        activityIdOf(wentHow[1] ?? ''),
+        scene,
+        sportScene,
+        weightingSet(inputs, sportScene, history),
+        planScene,
+      ),
+      sent,
+      checkInScene,
+    )
   }
   const recorded = A_RECORDING.exec(route)
   if (recorded) {
@@ -19302,6 +19501,7 @@ export function mockBackend(): Plugin {
             filesSceneOf(request.headers.referer),
             recordingSceneOf(request.headers.referer),
             steadySceneOf(request.headers.referer),
+            checkInSceneOf(request.headers.referer),
           )
           if (found === undefined) {
             next()

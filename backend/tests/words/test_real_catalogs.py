@@ -25,6 +25,7 @@ from app.words.languages import LANGUAGES, Language
 from app.words.wording import in_language, is_known, own_catalogs
 from tests.words import (
     calendar,
+    check_in,
     frame,
     planning_rest,
     planning_rules,
@@ -47,6 +48,7 @@ LISTED: tuple[str, ...] = (
     *settings_two.SENTENCES,
     *statistics.SENTENCES,
     *steady.SENTENCES,
+    *check_in.SENTENCES,
 )
 
 ENTRIES = own_catalogs().entries

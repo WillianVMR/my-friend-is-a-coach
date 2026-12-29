@@ -48,6 +48,7 @@ const FRIDAY_RIDE: CalendarActivity = {
   counts: true,
   duplicate_group: null,
   flags: ['power_spike'],
+  check_in: null,
 }
 
 const EVENT: CalendarEvent = {

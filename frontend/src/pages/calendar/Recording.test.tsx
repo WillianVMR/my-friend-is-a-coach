@@ -19,7 +19,6 @@ import {
 import { comesBefore, figures } from '../../test/read'
 import { noRecording, recordingRead } from '../../test/recording'
 import { renderApp } from '../../test/render'
-import { steadyRoute } from '../../test/steady'
 import { onAPhone } from '../../test/viewport'
 
 /** What was recorded, on the page of an activity (spec 4.1). Every number is made up. */
@@ -34,7 +33,7 @@ function open(routes: Routes, activity = activityExample) {
     'GET /api/v1/auth/me': loggedIn,
     ...coachOffRoutes,
     [`GET /api/v1/activities/${activity.id}`]: () => Response.json(activity),
-    ...steadyRoute(activity.id),
+    ...besideAnActivity(activity.id),
     ...routes,
   })
   renderApp(`/calendar/activity/${activity.id}`)
