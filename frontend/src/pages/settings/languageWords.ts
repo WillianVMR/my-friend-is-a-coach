@@ -13,13 +13,13 @@ export const languageWords = catalog({
     lede: 'O idioma do aplicativo, em todos os dispositivos em que você entra na sua conta.',
     choose: 'Escolha um idioma',
     startsAgain:
-      'Ao salvar outro idioma, a página recomeça nele. O que foi digitado em outro lugar e não foi salvo se perde.',
+      'Ao salvar outro idioma, a página recomeça nesse idioma. O que você digitou em outro lugar e não salvou se perde.',
   },
   es: {
     lede: 'El idioma de la aplicación, en todos los dispositivos en los que inicias sesión.',
     choose: 'Elige un idioma',
     startsAgain:
-      'Al guardar otro idioma, la página vuelve a empezar en él. Lo que se escribió en otro lugar y no se guardó se pierde.',
+      'Al guardar otro idioma, la página vuelve a empezar en ese idioma. Lo que escribiste en otra parte y no guardaste se pierde.',
   },
 })
 
