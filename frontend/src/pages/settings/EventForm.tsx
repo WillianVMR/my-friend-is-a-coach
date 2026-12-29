@@ -2,18 +2,24 @@ import { useId, type FormEvent } from 'react'
 import { explain } from '../../api/explain'
 import type {
   GoalBounds,
-  GoalDiscipline,
   GoalPriority,
   TriathlonFormatLegs,
 } from '../../api/goals'
+import { useWords } from '../../words/useLanguage'
+import { decimalHintWords } from './decimalHintWords'
 import type { EventDraft } from './eventDraft'
-import { DISCIPLINE_NAMES, FORMAT_NAMES, LEG_NAMES } from './goalWords'
+import {
+  DISCIPLINES,
+  disciplineWords,
+  triathlonFormatWords,
+} from './eventWords'
+import { eventFormWords } from './goalFormWords'
+import { eventPartWords, LEGS, setGoalWords } from './goalWords'
 import { Legs } from './Legs'
 import styles from './settings.module.css'
+import { settingsWords } from './settingsWords'
 
 const PRIORITIES: GoalPriority[] = ['A', 'B', 'C']
-
-const DISCIPLINES = Object.keys(DISCIPLINE_NAMES) as GoalDiscipline[]
 
 /** Where each leg of a custom triathlon is typed in the draft. */
 const LEG_FIELDS = {
@@ -52,6 +58,13 @@ export function EventForm({
   onSave: (event: FormEvent) => void
   onCancel: () => void
 }) {
+  const shared = useWords(settingsWords)
+  const set = useWords(setGoalWords)
+  const parts = useWords(eventPartWords)
+  const words = useWords(eventFormWords)
+  const hints = useWords(decimalHintWords)
+  const disciplineNames = useWords(disciplineWords)
+  const formatNames = useWords(triathlonFormatWords)
   const nameId = useId()
   const dayId = useId()
   const distanceId = useId()
@@ -76,14 +89,14 @@ export function EventForm({
   return (
     <form
       key={draft.opened}
-      aria-label={draft.id === null ? 'Set an event' : 'Change the event'}
+      aria-label={draft.id === null ? set.event : words.change}
       className={styles.confirming}
       // The server says whether an event can be, in its own sentence.
       noValidate
       onSubmit={onSave}
     >
       <div className={`${styles.field} ${styles.whole}`}>
-        <label htmlFor={nameId}>Name</label>
+        <label htmlFor={nameId}>{words.name}</label>
         <input
           id={nameId}
           className={styles.input}
@@ -95,7 +108,7 @@ export function EventForm({
         />
       </div>
       <div className={styles.field}>
-        <label htmlFor={dayId}>Day</label>
+        <label htmlFor={dayId}>{parts.day}</label>
         <input
           id={dayId}
           className={styles.input}
@@ -107,7 +120,7 @@ export function EventForm({
         />
       </div>
       <fieldset className={`${styles.priorities} ${styles.whole}`}>
-        <legend>Discipline</legend>
+        <legend>{parts.discipline}</legend>
         <div className={styles.choices}>
           {DISCIPLINES.map((discipline) => (
             <label key={discipline} className={styles.choice}>
@@ -118,14 +131,14 @@ export function EventForm({
                 checked={draft.discipline === discipline}
                 onChange={() => onType({ discipline })}
               />
-              {DISCIPLINE_NAMES[discipline]}
+              {disciplineNames[discipline]}
             </label>
           ))}
         </div>
       </fieldset>
       {triathlon && (
         <fieldset className={`${styles.priorities} ${styles.whole}`}>
-          <legend>Format</legend>
+          <legend>{parts.format}</legend>
           <div className={styles.formats}>
             {formats.map((one) => (
               <label key={one.id} className={styles.formatChoice}>
@@ -138,7 +151,7 @@ export function EventForm({
                 />
                 <span>
                   <span className={styles.formatName}>
-                    {FORMAT_NAMES[one.id]}
+                    {formatNames[one.id]}
                   </span>{' '}
                   <span className={styles.formatLegs}>
                     <Legs legs={one} />
@@ -155,10 +168,8 @@ export function EventForm({
                 onChange={() => onType({ format: 'custom' })}
               />
               <span>
-                <span className={styles.formatName}>{FORMAT_NAMES.custom}</span>{' '}
-                <span className={styles.formatLegs}>
-                  Your own distance for each leg
-                </span>
+                <span className={styles.formatName}>{formatNames.custom}</span>{' '}
+                <span className={styles.formatLegs}>{words.ownDistances}</span>
               </span>
             </label>
           </div>
@@ -166,12 +177,12 @@ export function EventForm({
       )}
       {triathlon && draft.format === 'custom' && (
         <>
-          {LEG_NAMES.map(({ leg, name }) => {
+          {LEGS.map((leg) => {
             const field = LEG_FIELDS[leg]
             const id = `${legIds}-${field}`
             return (
               <div key={leg} className={styles.field}>
-                <label htmlFor={id}>{name}, in km</label>
+                <label htmlFor={id}>{words[leg]}</label>
                 {/* Text, like the distance: the server says what it makes of it. */}
                 <input
                   id={id}
@@ -187,13 +198,13 @@ export function EventForm({
             )
           })}
           <p id={legHintId} className={`${styles.hint} ${styles.whole}`}>
-            Decimals with a point, like 1.5.
+            {hints.leg}
           </p>
         </>
       )}
       {!triathlon && (
         <div className={styles.field}>
-          <label htmlFor={distanceId}>Distance, in km</label>
+          <label htmlFor={distanceId}>{words.distance}</label>
           {/* Text, not a number field: whatever is typed reaches the server, which says what it makes of it. */}
           <input
             id={distanceId}
@@ -206,12 +217,12 @@ export function EventForm({
             onChange={(event) => onType({ distance: event.target.value })}
           />
           <p id={distanceHintId} className={styles.hint}>
-            A distance, a duration, or both. Decimals with a point, like 120.5.
+            {hints.distance}
           </p>
         </div>
       )}
       <div className={styles.field}>
-        <label htmlFor={durationId}>Duration</label>
+        <label htmlFor={durationId}>{parts.duration}</label>
         <input
           id={durationId}
           className={styles.input}
@@ -223,16 +234,14 @@ export function EventForm({
           onChange={(event) => onType({ duration: event.target.value })}
         />
         <p id={durationHintId} className={styles.hint}>
-          {triathlon
-            ? 'Optional for a triathlon. Hours and minutes, like 5:30.'
-            : 'Hours and minutes, like 5:30.'}
+          {triathlon ? words.triathlonDurationHint : words.durationHint}
         </p>
       </div>
       <fieldset
         className={`${styles.priorities} ${styles.whole}`}
         aria-describedby={priorityHintId}
       >
-        <legend>Priority</legend>
+        <legend>{parts.priority}</legend>
         <div className={styles.choices}>
           {PRIORITIES.map((priority) => (
             <label key={priority} className={styles.choice}>
@@ -255,9 +264,7 @@ export function EventForm({
           ))}
         </div>
         <p id={priorityHintId} className={styles.hint}>
-          {
-            "In the plan, an A event gets a full taper. A B event gets a few lighter days before it, and its day is kept free. A C event's day is kept free and the week is otherwise trained as usual."
-          }
+          {words.priorityHint}
         </p>
       </fieldset>
       {draft.priority === 'B' && (
@@ -265,7 +272,7 @@ export function EventForm({
           className={`${styles.priorities} ${styles.whole}`}
           aria-describedby={lightDaysHintId}
         >
-          <legend>Lighter days before</legend>
+          <legend>{words.lighterDays}</legend>
           <div className={styles.choices}>
             {lightDayChoices.map((days) => (
               <label key={days} className={styles.choice}>
@@ -281,7 +288,7 @@ export function EventForm({
             ))}
           </div>
           <p id={lightDaysHintId} className={styles.hint}>
-            The days just before a B event hold only short easy sessions.
+            {words.lighterDaysHint}
           </p>
         </fieldset>
       )}
@@ -292,7 +299,7 @@ export function EventForm({
           // A day the browser holds no date for cannot be sent at all.
           disabled={sending || draft.date === ''}
         >
-          Save
+          {shared.save}
         </button>
         <button
           type="button"
@@ -300,7 +307,7 @@ export function EventForm({
           disabled={sending}
           onClick={onCancel}
         >
-          Cancel
+          {shared.cancel}
         </button>
       </div>
       {failure !== null && (

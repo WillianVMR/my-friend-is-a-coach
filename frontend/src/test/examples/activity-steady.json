@@ -1,0 +1,11 @@
+{
+  "state": "measured",
+  "sentence": null,
+  "decoupling_percent": 3.3,
+  "direction": "fell",
+  "change_percent": 3.3,
+  "starts_seconds": 600,
+  "ends_seconds": 4200,
+  "first": { "power_watts": 185, "heart_rate_bpm": 138 },
+  "second": { "power_watts": 184, "heart_rate_bpm": 142 }
+}

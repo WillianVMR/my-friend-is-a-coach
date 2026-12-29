@@ -97,6 +97,11 @@ export function formatWatts(watts: number): string {
   return `${whole().format(watts)} W`
 }
 
+/** Work the server gives in joules, in kilojoules to one decimal: 17.5 kJ. */
+export function formatKilojoules(joules: number): string {
+  return `${formatNumber(joules / 1000)} kJ`
+}
+
 /** A heart rate in whole beats per minute: 165 bpm. */
 export function formatHeartRate(beatsPerMinute: number): string {
   return `${whole().format(beatsPerMinute)} bpm`
@@ -206,11 +211,8 @@ export function formatPercent(percentage: number): string {
   return `${whole().format(percentage)}${percentSign()}`
 }
 
-/**
- * How steep a road is, in percent to the tenth the server gives: 5.6 as 5.6%,
- * 5 as 5.0%, so that the rows of a table line up.
- */
-export function formatGradient(percentage: number): string {
+/** A percentage the server gives to one decimal, always with it: 3.2 as 3.2%, 2 as 2.0%. */
+export function formatPercentToTenth(percentage: number): string {
   return `${formatNumber(percentage)}${percentSign()}`
 }
 

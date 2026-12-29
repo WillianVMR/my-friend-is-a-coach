@@ -217,6 +217,27 @@ run. The time leaves out a stop at the foot or at the top, and counts a pause on
 **Flagged** means here what it means for a repeat. Nothing is judged: the application does not
 say whether a climb went well. When the road has no such climb, one sentence says so.
 
+## Steady work
+
+The page of a ride on the trainer has one part more, **Steady work**, under the recording. In a
+long ride at an even power the heart rate slowly climbs. This part says by how much your power
+for each heartbeat changed between the first half and the second, as in "Power to heart rate
+fell by 3.2% from the first half to the second." This is called decoupling. Under it are the
+stretch of the recording it was measured on, and the average power and heart rate of each half.
+
+The first 10 minutes recorded are left out as a warm-up. The rest is measured to the end, so a
+cool-down counts too.
+
+The number is given and not judged. Heat, a fan, how much you drank or a coffee can move it as
+much as fitness does, so compare only rides done in the same way. It may also differ from the
+one Intervals.icu shows, which is made a little differently.
+
+One sentence says why when it is not measured: the ride has no measured power or no heart rate,
+its recording is not there yet, too much of the recording is missing or flagged, there are
+under 40 minutes after the warm-up, or the power was not steady enough, as in intervals.
+
+A ride outdoors, a run and a swim have no such part.
+
 ## What a recording cannot be trusted on
 
 A device can record what did not happen. After a sync, three checks run on the
@@ -297,6 +318,17 @@ rate outside a tolerance. Unlike the
 command it shows the numbers themselves, because it shows them only to you, behind
 the login. Its part on the power curve asks Intervals.icu when you open the checks,
 so it needs your API key and says so when Intervals.icu cannot be reached.
+
+The decoupling of steady rides on the trainer has a comparison of its own:
+
+```bash
+docker compose exec backend python -m app.athlete.decoupling_check
+```
+
+It prints counts only: how many rides are measured and why the others are not, how many each
+limit would let in or leave out, and how far ours is from the value Intervals.icu keeps with
+the ride, where it keeps one. It never prints a date, a name, a watt, a heart rate or the
+number of one ride. It asks Intervals.icu nothing and writes nothing.
 
 ## Profile
 
@@ -732,9 +764,43 @@ second by second, a pool swim lap by lap, while a plan counts a whole step by it
 week under way shows what you have done so far beside the plan of the whole week. Nothing
 there judges you.
 
+## The pace curve and critical power on Statistics
+
+**Pace curve**, right after **Power curve**, shows the fastest pace you held for each length of time
+from 3 to 30 minutes on your outdoor runs, as Power curve shows the highest power you held on the
+trainer. Both draw three lines: the last 90 days, the 90 days before and all time. The numbers of
+one length of time stand above the chart: choose another with a finger, a mouse or the arrow keys.
+A faster pace stands higher.
+
+**Pace** chooses between two forms of the same runs:
+
+- **Hill-corrected:** what the same effort would have given on the flat.
+- **As recorded:** the pace as you ran it, with the hills left in.
+
+Only runs with an altitude profile are read, in both forms; a treadmill run never is.
+
+Under each chart is a reading of your best efforts of the last 90 days. A curve is fitted to them,
+from 3 to 15 minutes on the bike and from 3 to 30 minutes on the run, and gives:
+
+- **Critical power**, in watts, and the work above it, in kilojoules.
+- **Critical speed**, said as a pace, and the distance above it, in metres.
+
+The thin line with dots is that **fitted curve**. Its dots are not efforts you made: they show what
+the reading rests on, and how near your efforts lie to it. On the runs it is drawn over the
+hill-corrected form alone.
+
+It is a reading, not a threshold. It changes no plan and no target, and it does not say how much you
+have left in a session. It rests on what you happened to ride and run: if your hardest efforts were
+not as hard as you could go, it can be too high or too low. An FTP or a threshold pace is still
+[yours to confirm](#thresholds) on Settings.
+
+Where there are too few efforts, or none long or short enough, a sentence says so in place of the
+reading, and the lines still show what there is. **Pace curve** also says how many runs still wait
+for a sync: once read, they may bring a reading or change it.
+
 ## Recovery signals on Statistics
 
-**Recovery signals**, between Power curve and Data checks, shows your nights over time: **HRV**,
+**Recovery signals**, between Pace curve and Data checks, shows your nights over time: **HRV**,
 **Resting heart rate** or **Sleep**, one at a time, for the last **3 months**, **6 months** or
 **1 year**. Each dot is a night. The numbers of one night stand above the chart, the newest
 recorded to start with: choose another with a finger, a mouse or the arrow keys. **Show as

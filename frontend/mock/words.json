@@ -110,6 +110,221 @@
     "es": "Solo se puede adaptar la semana en curso"
   },
   {
+    "en": "The weekly hours have to be between 1 and 40, in half hours",
+    "pt": "As horas semanais precisam estar entre 1 e 40, de meia em meia hora",
+    "es": "Las horas semanales deben estar entre 1 y 40, de media en media hora"
+  },
+  {
+    "en": "A day that has passed cannot be changed",
+    "pt": "Um dia que já passou não pode ser alterado",
+    "es": "Un día que ya pasó no se puede modificar"
+  },
+  {
+    "en": "A day can be set at most 365 days ahead",
+    "pt": "Um dia pode ser definido com no máximo 365 dias de antecedência",
+    "es": "Un día se puede definir con 365 días de antelación como máximo"
+  },
+  {
+    "en": "A day can have at most 4 windows",
+    "pt": "Um dia pode ter no máximo 4 janelas",
+    "es": "Un día puede tener 4 franjas como máximo"
+  },
+  {
+    "en": "A window has to end after it starts",
+    "pt": "Uma janela precisa terminar depois de começar",
+    "es": "Una franja debe terminar después de empezar"
+  },
+  {
+    "en": "A window has to be at least 15 minutes long",
+    "pt": "Uma janela precisa durar pelo menos 15 minutos",
+    "es": "Una franja debe durar al menos 15 minutos"
+  },
+  {
+    "en": "A window that names sports has to name at least one",
+    "pt": "Uma janela que indica esportes precisa indicar pelo menos um",
+    "es": "Una franja que indica deportes debe indicar al menos uno"
+  },
+  {
+    "en": "Two windows overlap",
+    "pt": "Duas janelas se sobrepõem",
+    "es": "Dos franjas se superponen"
+  },
+  {
+    "en": "On Monday, a day can have at most 4 windows",
+    "pt": "Na segunda-feira, pode haver no máximo 4 janelas",
+    "es": "El lunes puede haber 4 franjas como máximo"
+  },
+  {
+    "en": "On Tuesday, a day can have at most 4 windows",
+    "pt": "Na terça-feira, pode haver no máximo 4 janelas",
+    "es": "El martes puede haber 4 franjas como máximo"
+  },
+  {
+    "en": "On Wednesday, a day can have at most 4 windows",
+    "pt": "Na quarta-feira, pode haver no máximo 4 janelas",
+    "es": "El miércoles puede haber 4 franjas como máximo"
+  },
+  {
+    "en": "On Thursday, a day can have at most 4 windows",
+    "pt": "Na quinta-feira, pode haver no máximo 4 janelas",
+    "es": "El jueves puede haber 4 franjas como máximo"
+  },
+  {
+    "en": "On Friday, a day can have at most 4 windows",
+    "pt": "Na sexta-feira, pode haver no máximo 4 janelas",
+    "es": "El viernes puede haber 4 franjas como máximo"
+  },
+  {
+    "en": "On Saturday, a day can have at most 4 windows",
+    "pt": "No sábado, pode haver no máximo 4 janelas",
+    "es": "El sábado puede haber 4 franjas como máximo"
+  },
+  {
+    "en": "On Sunday, a day can have at most 4 windows",
+    "pt": "No domingo, pode haver no máximo 4 janelas",
+    "es": "El domingo puede haber 4 franjas como máximo"
+  },
+  {
+    "en": "On Monday, a window has to end after it starts",
+    "pt": "Na segunda-feira, uma janela precisa terminar depois de começar",
+    "es": "El lunes, una franja debe terminar después de empezar"
+  },
+  {
+    "en": "On Tuesday, a window has to end after it starts",
+    "pt": "Na terça-feira, uma janela precisa terminar depois de começar",
+    "es": "El martes, una franja debe terminar después de empezar"
+  },
+  {
+    "en": "On Wednesday, a window has to end after it starts",
+    "pt": "Na quarta-feira, uma janela precisa terminar depois de começar",
+    "es": "El miércoles, una franja debe terminar después de empezar"
+  },
+  {
+    "en": "On Thursday, a window has to end after it starts",
+    "pt": "Na quinta-feira, uma janela precisa terminar depois de começar",
+    "es": "El jueves, una franja debe terminar después de empezar"
+  },
+  {
+    "en": "On Friday, a window has to end after it starts",
+    "pt": "Na sexta-feira, uma janela precisa terminar depois de começar",
+    "es": "El viernes, una franja debe terminar después de empezar"
+  },
+  {
+    "en": "On Saturday, a window has to end after it starts",
+    "pt": "No sábado, uma janela precisa terminar depois de começar",
+    "es": "El sábado, una franja debe terminar después de empezar"
+  },
+  {
+    "en": "On Sunday, a window has to end after it starts",
+    "pt": "No domingo, uma janela precisa terminar depois de começar",
+    "es": "El domingo, una franja debe terminar después de empezar"
+  },
+  {
+    "en": "On Monday, a window has to be at least 15 minutes long",
+    "pt": "Na segunda-feira, uma janela precisa durar pelo menos 15 minutos",
+    "es": "El lunes, una franja debe durar al menos 15 minutos"
+  },
+  {
+    "en": "On Tuesday, a window has to be at least 15 minutes long",
+    "pt": "Na terça-feira, uma janela precisa durar pelo menos 15 minutos",
+    "es": "El martes, una franja debe durar al menos 15 minutos"
+  },
+  {
+    "en": "On Wednesday, a window has to be at least 15 minutes long",
+    "pt": "Na quarta-feira, uma janela precisa durar pelo menos 15 minutos",
+    "es": "El miércoles, una franja debe durar al menos 15 minutos"
+  },
+  {
+    "en": "On Thursday, a window has to be at least 15 minutes long",
+    "pt": "Na quinta-feira, uma janela precisa durar pelo menos 15 minutos",
+    "es": "El jueves, una franja debe durar al menos 15 minutos"
+  },
+  {
+    "en": "On Friday, a window has to be at least 15 minutes long",
+    "pt": "Na sexta-feira, uma janela precisa durar pelo menos 15 minutos",
+    "es": "El viernes, una franja debe durar al menos 15 minutos"
+  },
+  {
+    "en": "On Saturday, a window has to be at least 15 minutes long",
+    "pt": "No sábado, uma janela precisa durar pelo menos 15 minutos",
+    "es": "El sábado, una franja debe durar al menos 15 minutos"
+  },
+  {
+    "en": "On Sunday, a window has to be at least 15 minutes long",
+    "pt": "No domingo, uma janela precisa durar pelo menos 15 minutos",
+    "es": "El domingo, una franja debe durar al menos 15 minutos"
+  },
+  {
+    "en": "On Monday, a window that names sports has to name at least one",
+    "pt": "Na segunda-feira, uma janela que indica esportes precisa indicar pelo menos um",
+    "es": "El lunes, una franja que indica deportes debe indicar al menos uno"
+  },
+  {
+    "en": "On Tuesday, a window that names sports has to name at least one",
+    "pt": "Na terça-feira, uma janela que indica esportes precisa indicar pelo menos um",
+    "es": "El martes, una franja que indica deportes debe indicar al menos uno"
+  },
+  {
+    "en": "On Wednesday, a window that names sports has to name at least one",
+    "pt": "Na quarta-feira, uma janela que indica esportes precisa indicar pelo menos um",
+    "es": "El miércoles, una franja que indica deportes debe indicar al menos uno"
+  },
+  {
+    "en": "On Thursday, a window that names sports has to name at least one",
+    "pt": "Na quinta-feira, uma janela que indica esportes precisa indicar pelo menos um",
+    "es": "El jueves, una franja que indica deportes debe indicar al menos uno"
+  },
+  {
+    "en": "On Friday, a window that names sports has to name at least one",
+    "pt": "Na sexta-feira, uma janela que indica esportes precisa indicar pelo menos um",
+    "es": "El viernes, una franja que indica deportes debe indicar al menos uno"
+  },
+  {
+    "en": "On Saturday, a window that names sports has to name at least one",
+    "pt": "No sábado, uma janela que indica esportes precisa indicar pelo menos um",
+    "es": "El sábado, una franja que indica deportes debe indicar al menos uno"
+  },
+  {
+    "en": "On Sunday, a window that names sports has to name at least one",
+    "pt": "No domingo, uma janela que indica esportes precisa indicar pelo menos um",
+    "es": "El domingo, una franja que indica deportes debe indicar al menos uno"
+  },
+  {
+    "en": "On Monday, two windows overlap",
+    "pt": "Na segunda-feira, duas janelas se sobrepõem",
+    "es": "El lunes, dos franjas se superponen"
+  },
+  {
+    "en": "On Tuesday, two windows overlap",
+    "pt": "Na terça-feira, duas janelas se sobrepõem",
+    "es": "El martes, dos franjas se superponen"
+  },
+  {
+    "en": "On Wednesday, two windows overlap",
+    "pt": "Na quarta-feira, duas janelas se sobrepõem",
+    "es": "El miércoles, dos franjas se superponen"
+  },
+  {
+    "en": "On Thursday, two windows overlap",
+    "pt": "Na quinta-feira, duas janelas se sobrepõem",
+    "es": "El jueves, dos franjas se superponen"
+  },
+  {
+    "en": "On Friday, two windows overlap",
+    "pt": "Na sexta-feira, duas janelas se sobrepõem",
+    "es": "El viernes, dos franjas se superponen"
+  },
+  {
+    "en": "On Saturday, two windows overlap",
+    "pt": "No sábado, duas janelas se sobrepõem",
+    "es": "El sábado, dos franjas se superponen"
+  },
+  {
+    "en": "On Sunday, two windows overlap",
+    "pt": "No domingo, duas janelas se sobrepõem",
+    "es": "El domingo, dos franjas se superponen"
+  },
+  {
     "en": "A day of the brief names at least one sport",
     "pt": "Cada dia das orientações precisa incluir pelo menos um esporte",
     "es": "Cada día de las indicaciones debe incluir al menos un deporte"
@@ -511,7 +726,7 @@
   },
   {
     "en": "A week with runs cannot be planned without a threshold pace.",
-    "pt": "Não é possível planejar uma semana com corridas sem um ritmo de limiar.",
+    "pt": "Não é possível planejar uma semana com treinos de corrida sem um ritmo de limiar.",
     "es": "No se puede planificar una semana con sesiones de carrera sin un ritmo umbral."
   },
   {
@@ -593,6 +808,136 @@
     "en": "Enough sessions at this level count, so the level goes up by one.",
     "pt": "Há treinos suficientes que contam neste nível, por isso você sobe um nível.",
     "es": "Hay suficientes sesiones que cuentan en este nivel, por eso subes un nivel."
+  },
+  {
+    "en": "An event needs a name",
+    "pt": "Uma prova precisa de um nome",
+    "es": "Una prueba necesita un nombre"
+  },
+  {
+    "en": "An event's name can have at most 80 characters",
+    "pt": "O nome de uma prova pode ter no máximo 80 caracteres",
+    "es": "El nombre de una prueba puede tener 80 caracteres como máximo"
+  },
+  {
+    "en": "An event cannot be on a day that has passed",
+    "pt": "Uma prova não pode ser em um dia que já passou",
+    "es": "Una prueba no puede ser en un día que ya pasó"
+  },
+  {
+    "en": "An event can be at most two years ahead",
+    "pt": "Uma prova pode ser daqui a no máximo dois anos",
+    "es": "Una prueba puede ser dentro de dos años como máximo"
+  },
+  {
+    "en": "A triathlon needs a format",
+    "pt": "Um triathlon precisa de um formato",
+    "es": "Un triatlón necesita un formato"
+  },
+  {
+    "en": "A custom triathlon needs the distance of each leg",
+    "pt": "Um triathlon personalizado precisa da distância de cada trecho",
+    "es": "Un triatlón personalizado necesita la distancia de cada segmento"
+  },
+  {
+    "en": "The swim has to be between 0.1 and 100 km",
+    "pt": "A natação precisa ter entre 0,1 e 100 km",
+    "es": "La natación debe tener entre 0,1 y 100 km"
+  },
+  {
+    "en": "The ride has to be between 1 and 1,000 km",
+    "pt": "A bike precisa ter entre 1 e 1.000 km",
+    "es": "La bici debe tener entre 1 y 1.000 km"
+  },
+  {
+    "en": "The run has to be between 1 and 1,000 km",
+    "pt": "A corrida precisa ter entre 1 e 1.000 km",
+    "es": "La carrera a pie debe tener entre 1 y 1.000 km"
+  },
+  {
+    "en": "An event needs a distance or a duration",
+    "pt": "Uma prova precisa de uma distância ou de uma duração",
+    "es": "Una prueba necesita una distancia o una duración"
+  },
+  {
+    "en": "The distance of a swim has to be between 0.1 and 100 km",
+    "pt": "A distância de uma prova de natação precisa estar entre 0,1 e 100 km",
+    "es": "La distancia de una prueba de natación debe estar entre 0,1 y 100 km"
+  },
+  {
+    "en": "The distance has to be between 1 and 1,000 km",
+    "pt": "A distância precisa estar entre 1 e 1.000 km",
+    "es": "La distancia debe estar entre 1 y 1.000 km"
+  },
+  {
+    "en": "A duration is written as hours and minutes, like 5:30",
+    "pt": "Uma duração é escrita com as horas e os minutos, como 5:30",
+    "es": "Una duración se escribe con las horas y los minutos, como 5:30"
+  },
+  {
+    "en": "The duration has to be between 0:10 and 48:00",
+    "pt": "A duração precisa estar entre 0:10 e 48:00",
+    "es": "La duración debe estar entre 0:10 y 48:00"
+  },
+  {
+    "en": "A B event has 3, 4 or 5 lighter days before it",
+    "pt": "Uma prova B tem 3, 4 ou 5 dias mais leves antes dela",
+    "es": "Una prueba B tiene 3, 4 o 5 días más suaves antes de ella"
+  },
+  {
+    "en": "A marker goal's test cannot be on a day that has passed",
+    "pt": "O teste de um objetivo de limiar não pode ser em um dia que já passou",
+    "es": "El test de un objetivo de umbral no puede ser en un día que ya pasó"
+  },
+  {
+    "en": "A marker goal's test can be at most two years ahead",
+    "pt": "O teste de um objetivo de limiar pode ser daqui a no máximo dois anos",
+    "es": "El test de un objetivo de umbral puede ser dentro de dos años como máximo"
+  },
+  {
+    "en": "A focus block lasts 6, 7 or 8 weeks",
+    "pt": "Um bloco de foco dura 6, 7 ou 8 semanas",
+    "es": "Un bloque de enfoque dura 6, 7 u 8 semanas"
+  },
+  {
+    "en": "There is already an event on that day",
+    "pt": "Já há uma prova nesse dia",
+    "es": "Ya hay una prueba ese día"
+  },
+  {
+    "en": "There is no such goal",
+    "pt": "Esse objetivo não existe",
+    "es": "Ese objetivo no existe"
+  },
+  {
+    "en": "This event's day has passed",
+    "pt": "O dia desta prova já passou",
+    "es": "El día de esta prueba ya pasó"
+  },
+  {
+    "en": "This goal's test day has passed",
+    "pt": "O dia do teste deste objetivo já passou",
+    "es": "El día del test de este objetivo ya pasó"
+  },
+  {
+    "en": "The plan aims at the A event before this one first.",
+    "pt": "O plano é feito primeiro para a prova A que vem antes deste objetivo.",
+    "es": "El plan se hace primero para la prueba A anterior a este objetivo."
+  },
+  {
+    "en": "The plan reads the marker goal with the earlier test week first.",
+    "pt": "O plano leva em conta primeiro o objetivo de limiar cuja semana de teste vem antes.",
+    "es": "El plan tiene en cuenta primero el objetivo de umbral cuya semana de test va antes."
+  },
+  {
+    "en": "Its test week is in the last weeks before your A event: the plan holds no test there.",
+    "pt": "A semana de teste deste objetivo está entre as últimas semanas antes da sua prova A: o plano não tem teste nessa semana.",
+    "es": "La semana de test de este objetivo está entre las últimas semanas antes de tu prueba A: el plan no tiene ningún test esa semana."
+  },
+  {
+    "en": "Its test week is not a recovery week of the plan towards your A event.",
+    "pt": "A semana de teste deste objetivo não é uma semana de recuperação do plano para a sua prova A.",
+    "es": "La semana de test de este objetivo no es una semana de recuperación del plan para tu prueba A."
   },
   {
     "en": "Intervals.icu is not connected: no API key is set for this account.",
@@ -683,6 +1028,46 @@
     "en": "Name must be 1 to {longest} characters long",
     "pt": "O nome deve ter de 1 a {longest} caracteres",
     "es": "El nombre debe tener de 1 a {longest} caracteres"
+  },
+  {
+    "en": "The long ride and the rest day cannot be the same day",
+    "pt": "O pedal longo e o dia de descanso não podem ser no mesmo dia",
+    "es": "La salida larga en bici y el día de descanso no pueden ser el mismo día"
+  },
+  {
+    "en": "The long run and the rest day cannot be the same day",
+    "pt": "A corrida longa e o dia de descanso não podem ser no mesmo dia",
+    "es": "El rodaje largo y el día de descanso no pueden ser el mismo día"
+  },
+  {
+    "en": "The long run and the long ride cannot be the same day",
+    "pt": "A corrida longa e o pedal longo não podem ser no mesmo dia",
+    "es": "El rodaje largo y la salida larga en bici no pueden ser el mismo día"
+  },
+  {
+    "en": "The long run cannot be the day after the long ride",
+    "pt": "A corrida longa não pode ser no dia seguinte ao pedal longo",
+    "es": "El rodaje largo no puede ser al día siguiente de la salida larga en bici"
+  },
+  {
+    "en": "A double threshold day cannot be on the rest day",
+    "pt": "Um dia de limiar duplo não pode ser o dia de descanso",
+    "es": "Un día de doble umbral no puede ser el día de descanso"
+  },
+  {
+    "en": "A double threshold day cannot be on the long ride's day",
+    "pt": "Um dia de limiar duplo não pode ser o dia do pedal longo",
+    "es": "Un día de doble umbral no puede ser el día de la salida larga en bici"
+  },
+  {
+    "en": "A double threshold day cannot be on the long run's day",
+    "pt": "Um dia de limiar duplo não pode ser o dia da corrida longa",
+    "es": "Un día de doble umbral no puede ser el día del rodaje largo"
+  },
+  {
+    "en": "A double threshold day cannot be on a brick's day",
+    "pt": "Um dia de limiar duplo não pode ser um dia de brick",
+    "es": "Un día de doble umbral no puede ser un día de brick"
   },
   {
     "en": "This FTP comes from your best 3- to 15-minute efforts of the last 90 days, read as 95% of the power they point to. It assumes each was ridden as hard as you could hold for that long; if some were not, it can be too high or too low.",
@@ -1475,6 +1860,11 @@
     "es": "Intervals.icu no entregó el registro de esta actividad."
   },
   {
+    "en": "Your rides with power of the last 90 days do not reach 3 of the durations from 3 to 15 minutes, one of them 5 minutes or less and one 12 minutes or more, so there is no critical power to show",
+    "pt": "Seus pedais com potência dos últimos 90 dias não cobrem 3 das durações entre 3 e 15 minutos, sendo uma de 5 minutos ou menos e outra de 12 minutos ou mais, por isso não há potência crítica para mostrar",
+    "es": "Tus sesiones en bici con potencia de los últimos 90 días no cubren 3 de las duraciones entre 3 y 15 minutos, una de ellas de 5 minutos o menos y otra de 12 minutos o más, por eso no hay ninguna potencia crítica que mostrar"
+  },
+  {
     "en": "No plan was generated for this week, so it has no aim.",
     "pt": "Nenhum plano foi gerado para esta semana, por isso ela não tem alvo.",
     "es": "No se generó ningún plan para esta semana, por eso no tiene objetivo."
@@ -1498,6 +1888,31 @@
     "en": "Not enough nights for an average: it needs 4 of the 7 that end with this one.",
     "pt": "Não há noites suficientes para uma média: são necessárias 4 das 7 que terminam com esta.",
     "es": "No hay noches suficientes para una media: se necesitan 4 de las 7 que terminan con esta."
+  },
+  {
+    "en": "This ride has no measured power, so its steady work is not measured.",
+    "pt": "Este pedal não tem potência medida, por isso o trabalho constante dele não é medido.",
+    "es": "Esta sesión en bici no tiene potencia medida, por eso su trabajo constante no se mide."
+  },
+  {
+    "en": "This ride has no heart rate, so its steady work is not measured.",
+    "pt": "Este pedal não tem frequência cardíaca, por isso o trabalho constante dele não é medido.",
+    "es": "Esta sesión en bici no tiene frecuencia cardíaca, por eso su trabajo constante no se mide."
+  },
+  {
+    "en": "Too much of this ride's recording is missing or flagged to measure its steady work.",
+    "pt": "Falta ou está sinalizada uma parte grande demais do registro deste pedal para medir o trabalho constante dele.",
+    "es": "Falta o está señalada una parte demasiado grande del registro de esta sesión en bici para medir su trabajo constante."
+  },
+  {
+    "en": "The steady part of this ride is too short to measure.",
+    "pt": "A parte constante deste pedal é curta demais para ser medida.",
+    "es": "La parte constante de esta sesión en bici es demasiado corta para medirla."
+  },
+  {
+    "en": "The power of this ride was not steady enough to measure.",
+    "pt": "A potência deste pedal não foi constante o bastante para medir.",
+    "es": "La potencia de esta sesión en bici no fue lo bastante constante para medir."
   },
   {
     "en": "{gone} of the {stored} activities stored for this period are missing from Intervals.icu. Nothing was changed.",

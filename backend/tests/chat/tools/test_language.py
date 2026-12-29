@@ -58,6 +58,7 @@ from app.planner.model import REASONS
 from app.planner.plan import NOTHING_FITS_SENTENCE, empty_phase_text
 from app.planner.race import MISSING
 from app.planner.ready import MISSING as READY
+from app.planner.store import TEST_WEEK_IN_LAST_WEEKS, WAITS_FOR_AN_A_EVENT
 from app.planner.week import LIMITED_BY
 from app.planner.week import SENTENCES as REFUSED
 from app.validation.violation import case_of
@@ -65,14 +66,14 @@ from app.words.languages import LANGUAGES, Language
 from app.words.wording import in_language, is_known, speaking
 from tests.api import test_matched as matched
 from tests.api.test_measured_session import stored, work
-from tests.api.test_plan import a_ready_athlete
+from tests.api.test_plan import a_ready_athlete, an_event
 from tests.api.test_race_day import add_event
 from tests.api.test_week_marks import one_of, preview_and_apply, the_week
 from tests.chat.tools.test_adaptation_report import a_report
 from tests.chat.tools.test_propose_brief import A_DRAFT, NOTHING, WHY, above_the_most
 from tests.chat.tools.test_propose_sessions import arguments as sessions_draft
 from tests.chat.tools.test_propose_sessions import generated
-from tests.chat.tools.world import MONDAY, TODAY, Rows, call, refusal
+from tests.chat.tools.world import EVENT_DAY, MONDAY, TODAY, Rows, call, refusal
 from tests.editing.test_store_marker import marker_copy
 from tests.strategies import shipped_threshold_tests
 
@@ -363,3 +364,39 @@ def test_a_written_session_refused_is_read_in_english(
     assert not is_known(sentence)
     assert ask(draft)["refused"]["sentence"] == sentence
     the_same_in_every_language(partial(ask, draft), set())
+
+
+# --- the goals in force (step 8 of the languages) ------------------------------------------------
+
+
+def test_the_goals_in_force_are_read_the_same_whatever_the_language(
+    engine: Engine, installed: Installed, rows: Rows, api: TestClient
+) -> None:
+    """Settings says a note under two of them, in the language asked for. The tool is given
+    neither."""
+    with Session(engine) as session, session.begin():
+        an_event(session, session.get_one(Athlete, rows.athlete_id), date(2027, 8, 15))
+        session.add(
+            Goal(
+                athlete_id=rows.athlete_id,
+                type="marker",
+                name="",
+                sports=["bike"],
+                marker="ftp",
+                focus_weeks=6,
+                # In the week of the A event the plan aims at.
+                event_date=EVENT_DAY,
+                status="active",
+            )
+        )
+    notes = {WAITS_FOR_AN_A_EVENT, TEST_WEEK_IN_LAST_WEEKS}
+
+    in_force = api.get("/api/v1/goals", headers={"Accept-Language": "pt"}).json()["in_force"]
+    said = {one[key] for one in in_force for key in ("not_planned_yet", "test_week_note")}
+    assert said - {None} == {in_language(one, "pt") for one in notes}
+
+    ask = partial(call, engine, installed, rows.athlete_id, GET_ATHLETE_STATE, {})
+    the_same_in_every_language(ask, set())
+    state = ask()
+    assert (len(state["events"]), len(state["marker_goals"])) == (2, 1)
+    assert [one for one in notes if one in json.dumps(state)] == []

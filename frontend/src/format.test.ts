@@ -4,11 +4,11 @@ import {
   formatDayOfInstant,
   formatDurationToTheSecond,
   formatFactor,
-  formatGradient,
   formatUpToOneDecimal,
   formatKilometres,
   formatMetres,
   formatPace,
+  formatPercentToTenth,
   formatRange,
   formatRoadLength,
   formatSecondsChangeRange,
@@ -74,6 +74,14 @@ describe('a share with its direction', () => {
 
   it('writes no decimal where there is none', () => {
     expect(formatShareChange(0.1)).toBe('+10%')
+  })
+})
+
+describe('a percentage to one decimal, as the server gives it', () => {
+  it('keeps its decimal when that is 0', () => {
+    expect(formatPercentToTenth(3.2)).toBe('3.2%')
+    expect(formatPercentToTenth(2)).toBe('2.0%')
+    expect(formatPercentToTenth(0)).toBe('0.0%')
   })
 })
 
@@ -207,12 +215,6 @@ describe('a distance in whole metres', () => {
 })
 
 describe('the numbers of a climb', () => {
-  it('writes a gradient with its tenth, a zero too', () => {
-    expect(formatGradient(5.6)).toBe('5.6%')
-    expect(formatGradient(5)).toBe('5.0%')
-    expect(formatGradient(12.4)).toBe('12.4%')
-  })
-
   it('writes a length under a kilometre in metres, and from there in kilometres', () => {
     expect(formatRoadLength(500)).toBe('500 m')
     expect(formatRoadLength(999)).toBe('999 m')

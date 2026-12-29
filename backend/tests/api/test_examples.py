@@ -64,14 +64,16 @@ from app.api import (
     race_day,
     recording,
     stats,
+    stats_pace_curve,
     stats_weeks,
     stats_wellness,
+    steady,
     sync,
 )
 from app.api.coach_stream import Interrupted, Outcome
 from app.api.matched import PACE_READ, touches
 from app.athlete import availability as rules
-from app.athlete import critical_speed, css_laps
+from app.athlete import critical_speed, css_laps, ftp
 from app.athlete.availability import WEEKDAYS
 from app.athlete.critical_speed import RunEffort
 from app.athlete.curve import BestEffort
@@ -128,6 +130,7 @@ EXAMPLES = Path(__file__).resolve().parents[3] / "frontend" / "src" / "test" / "
 MODELS: dict[str, type[BaseModel]] = {
     "stats-load.json": stats.LoadSeries,
     "stats-power-curve.json": stats.PowerCurve,
+    "stats-pace-curve.json": stats_pace_curve.PaceCurve,
     "stats-data-check.json": stats.DataCheck,
     "stats-data-check-power-curve.json": stats.PowerCurveCheck,
     "stats-volume.json": stats_weeks.Volume,
@@ -153,6 +156,8 @@ MODELS: dict[str, type[BaseModel]] = {
     "activity-file.json": activities.ActivityDetail,
     # The recording of a ride outdoors, as its page draws it (step 1 of the activity page).
     "activity-recording.json": recording.Recording,
+    # The steady work of a ride on the trainer, on its page (decoupling).
+    "activity-steady.json": steady.SteadyWork,
     # A ride fetched from Garmin, which Intervals.icu has not.
     "activity-garmin.json": activities.ActivityDetail,
     "athlete.json": athlete.Profile,
@@ -326,6 +331,19 @@ def test_the_recordings_example_has_a_climb_that_adds_up() -> None:
     assert row["gradient_percent"] >= drawn["climbs"]["min_gradient_percent"]
 
 
+def test_the_steady_works_example_says_what_its_halves_hold() -> None:
+    """As if its whole watts and beats were the means themselves."""
+    example = json.loads((_examples() / "activity-steady.json").read_text())
+    first, second = (
+        example[half]["power_watts"] / example[half]["heart_rate_bpm"]
+        for half in ("first", "second")
+    )
+
+    assert example["decoupling_percent"] == round((first - second) / first * 100, 1)
+    assert example["direction"] == "fell"
+    assert example["change_percent"] == example["decoupling_percent"]
+
+
 def test_the_distributions_example_adds_up() -> None:
     """The zones to the time counted, the sports to all three together, and the shares."""
     example = json.loads((_examples() / "stats-distribution.json").read_text())
@@ -396,16 +414,77 @@ def test_the_wellness_example_says_the_rules_and_shows_every_state() -> None:
     )
 
 
+def test_the_power_curves_example_has_the_fit_of_the_efforts_it_gives() -> None:
+    """Its curves keep a few durations only; an effort fitted at one of them is the curve's."""
+    example = json.loads((_examples() / "stats-power-curve.json").read_text())
+    last, reading = example["curves"][0], example["critical_power"]
+    efforts = reading["fit"]["efforts"]
+    found = ftp.critical_power_of(
+        [
+            BestEffort(one["seconds"], one["watts"], date.fromisoformat(one["day"]))
+            for one in efforts
+        ]
+    )
+    drawn = {one["seconds"]: one for one in last["points"]}
+
+    assert found is not None
+    assert len(found.efforts) == len(efforts)
+    assert all(drawn.get(one["seconds"], one) == one for one in efforts)
+    assert (reading["first_day"], reading["last_day"]) == (last["first_day"], last["last_day"])
+    assert reading["fit"] == {
+        "watts": found.watts,
+        "w_prime_joules": found.w_prime_joules,
+        "efforts": efforts,
+        "fitted": [asdict(one) for one in ftp.fitted_curve(found)],
+    }
+
+
+def test_the_pace_curves_example_has_the_fit_of_its_own_efforts() -> None:
+    """And a period whose runs are too short for one."""
+    example = json.loads((_examples() / "stats-pace-curve.json").read_text())
+    last, before, _ = example["curves"]
+    reading = example["critical_speed"]
+
+    def fit_of(curve: dict[str, Any]) -> critical_speed.Fit | critical_speed.NoFit:
+        return critical_speed.fit_or_why(
+            [
+                critical_speed.RunEffort(
+                    one["seconds"], one["metres"], date.fromisoformat(one["day"])
+                )
+                for one in curve["flat"]
+            ]
+        )
+
+    for curve in example["curves"]:
+        for one in (*curve["flat"], *curve["recorded"]):
+            assert one["pace"] == critical_speed.pace_over(one["metres"], one["seconds"])
+    found = fit_of(last)
+    assert isinstance(found, critical_speed.Fit)
+    assert (reading["first_day"], reading["last_day"]) == (last["first_day"], last["last_day"])
+    assert reading["fit"] == {
+        "pace": critical_speed.pace_of(found.critical_speed),
+        "d_prime_metres": found.d_prime_metres,
+        "efforts": last["flat"],
+        "fitted": [
+            {**asdict(one), "metres": round(one.metres, 1)}
+            for one in critical_speed.fitted_curve(found)
+        ],
+    }
+    assert fit_of(before) == "too_few_durations"
+
+
 @pytest.mark.parametrize(
     "screen",
     [
         stats,
+        stats_pace_curve,
         stats_weeks,
         stats_wellness,
         calendar,
         activities,
         activity_files,
         recording,
+        steady,
         athlete,
         goals,
         availability,

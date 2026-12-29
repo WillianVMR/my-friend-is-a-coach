@@ -27,6 +27,7 @@ import type {
   RecordingState,
   RecordingWork,
   RepeatRow,
+  SteadyWork,
   WorkChannel,
   Availability,
   AvailabilityDay,
@@ -110,6 +111,8 @@ import type {
   PlanWeek,
   PlanWeeks,
   StoredPlan,
+  PaceCurve,
+  PacePoint,
   PowerCurve,
   PowerCurveCheck,
   PacedActivityCheck,
@@ -626,11 +629,26 @@ const DURATIONS = [
   7200, 9000, 10800,
 ]
 
-/** An invented curve: high for seconds, flattening over the hours. */
+/**
+ * An invented power at a length of time: high for seconds, through the efforts
+ * Settings shows (`EFFORTS`) from 3 to 15 minutes, through the best 20
+ * minutes, and flattening over the hours.
+ */
+function wattsHeld(seconds: number, criticalPower: number, best: number) {
+  if (seconds >= 1200) return best * (seconds / 1200) ** -0.07
+  const effort = effortsOf(criticalPower).find((one) => one.seconds === seconds)
+  if (effort !== undefined) return effort.watts
+  const later = seconds + 28 * (1 - seconds / 180)
+  return (criticalPower / 258) * (258 + W_PRIME / later)
+}
+
+/** An invented curve, as a share of the default scene's. */
 function curvePoints(
   scale: number,
   longest: number,
   back: number,
+  criticalPower = 258,
+  best = 276,
 ): CurvePoint[] {
   return DURATIONS.filter((seconds) => seconds <= longest).map(
     (seconds, index) => ({
@@ -638,7 +656,7 @@ function curvePoints(
       // A little more for short efforts on the earlier period, so the lines cross.
       watts: round(
         scale *
-          (150 + 1100 * seconds ** -0.45) *
+          wattsHeld(seconds, criticalPower, best) *
           (scale < 1 && seconds < 30 ? 1.07 : 1),
       ),
       day: dayBefore(back + ((index * 7) % 80)),
@@ -646,16 +664,32 @@ function curvePoints(
   )
 }
 
-function powerCurve(): PowerCurve {
+/**
+ * The best power by length of time, with the critical power of the efforts
+ * Settings shows in the same scene of the rides: `/statistics?rides=below` has
+ * too few of them for one, and `/statistics?rides=none` has no ride at all in
+ * the last 90 days (the list is above `SCENES`).
+ */
+function powerCurve(scene: Scene): PowerCurve {
+  const { best, criticalPower } = RIDES[scene]
+  const lastDays = { first_day: dayBefore(89), last_day: dayBefore(0) }
   return {
     today: dayBefore(0),
     curves: [
       {
         window: 'last_90_days',
-        first_day: dayBefore(89),
-        last_day: dayBefore(0),
-        rides: 35,
-        points: curvePoints(1, 5400, 2),
+        ...lastDays,
+        rides: scene === 'none' ? 0 : 35,
+        points:
+          scene === 'none'
+            ? []
+            : curvePoints(
+                1,
+                best === null ? 900 : 5400,
+                2,
+                criticalPower ?? undefined,
+                best ?? undefined,
+              ),
       },
       {
         window: 'previous_90_days',
@@ -672,6 +706,134 @@ function powerCurve(): PowerCurve {
         points: curvePoints(1.08, 10800, 200),
       },
     ],
+    critical_power: {
+      ...lastDays,
+      fit: mapNull(criticalPower, (watts) => {
+        const work = (W_PRIME * watts) / 258
+        const efforts = effortsOf(watts)
+        return {
+          watts,
+          w_prime_joules: Math.round(work),
+          efforts,
+          fitted: efforts.map(({ seconds }) => ({
+            seconds,
+            watts: Math.round(watts + work / seconds),
+          })),
+        }
+      }),
+      no_fit:
+        criticalPower === null
+          ? 'Your rides with power of the last 90 days do not reach 3 of the durations from 3 to 15 minutes, one of them 5 minutes or less and one 12 minutes or more, so there is no critical power to show'
+          : null,
+    },
+  }
+}
+
+/** A distance in a time, with the pace the server works out from it. */
+const pacePoint = (
+  seconds: number,
+  metres: number,
+  back: number,
+): PacePoint => ({
+  seconds,
+  metres: round(metres),
+  pace: Math.floor((seconds * 1000) / metres + 0.5),
+  day: dayBefore(back),
+})
+
+/**
+ * The runs' pace curve, with the critical speed of the efforts Settings shows
+ * in the same scene of the runs (the list is above `RUN_SCENES`):
+ *
+ *   /statistics               both forms and the fitted curve
+ *   /statistics?runs=none     too few efforts for a fit, and one run waits
+ *   /statistics?runs=unread   no run read yet at all, and two wait
+ */
+function paceCurve(scene: RunScene): PaceCurve {
+  const { runs, waiting } = RUNS_READ[scene]
+  const lastDays = { first_day: dayBefore(89), last_day: dayBefore(0) }
+  const last = runEffortsOf(scene).map((one) => ({
+    seconds: one.duration_seconds,
+    metres: one.distance_m,
+    day: one.day,
+  }))
+  const older = (
+    start: number,
+    speed: number,
+    longest: number,
+    back: number,
+  ) =>
+    scene === 'unread'
+      ? []
+      : RUN_EFFORTS.filter(([seconds]) => seconds <= longest).map(
+          ([seconds], index) =>
+            pacePoint(seconds, start + speed * seconds, back + index * 3),
+        )
+  const lastFlat = last.map(({ seconds, metres, day }) => ({
+    ...pacePoint(seconds, metres, 0),
+    day,
+  }))
+  const before = older(180, 3.82, 1500, 100)
+  // The best of everything: an older best at the short end, the last 90 days' after it.
+  const all = older(236, 3.93, 1800, 210).map((one) => {
+    const newer = lastFlat.find((each) => each.seconds === one.seconds)
+    return newer !== undefined && newer.metres > one.metres ? newer : one
+  })
+  // A hill costs some of it, a little more in the longer efforts.
+  const recorded = (points: PacePoint[]) =>
+    points.map((one, index) => ({
+      ...pacePoint(one.seconds, one.metres * (0.99 - index * 0.0015), 0),
+      day: one.day,
+    }))
+  return {
+    today: dayBefore(0),
+    curves: [
+      {
+        window: 'last_90_days',
+        ...lastDays,
+        runs,
+        flat: lastFlat,
+        recorded: recorded(lastFlat),
+      },
+      {
+        window: 'previous_90_days',
+        first_day: dayBefore(179),
+        last_day: dayBefore(90),
+        runs: before.length === 0 ? 0 : 9,
+        flat: before,
+        recorded: recorded(before),
+      },
+      {
+        window: 'all_time',
+        first_day: null,
+        last_day: null,
+        runs: all.length === 0 ? 0 : 41,
+        flat: all,
+        recorded: recorded(all),
+      },
+    ],
+    critical_speed: {
+      ...lastDays,
+      fit: mapNull(RUN_PACES[scene], (pace) => {
+        const over = (RUN_D_PRIME * 250) / pace
+        return {
+          pace,
+          d_prime_metres: Math.round(over),
+          efforts: lastFlat,
+          fitted: lastFlat.map(({ seconds }) => {
+            const { day: _day, ...point } = pacePoint(
+              seconds,
+              over + (seconds * 1000) / pace,
+              0,
+            )
+            return point
+          }),
+        }
+      }),
+      no_fit: RUN_NO_FIT[scene]?.no_fit ?? null,
+      why: RUN_NO_FIT[scene]?.why ?? null,
+    },
+    waiting,
   }
 }
 
@@ -3116,13 +3278,14 @@ function recordingSceneOf(referer: string | undefined): RecordingScene {
   return RECORDING_SCENES.find((one) => one === asked) ?? 'drawn'
 }
 
-/** The activities that have an address of their own, those of key sessions and a ride outdoors: days from this week's Monday, and what was done. */
+/** The activities that have an address of their own, those of key sessions, a ride outdoors and a steady ride: days from this week's Monday, and what was done. */
 const KEY_ACTIVITIES: Record<string, { after: number; name: string }> = {
   'key-ride': { after: -9, name: 'Evening threshold repeats' },
   'key-run': { after: -12, name: 'Easy run' },
   'cut-short': { after: -14, name: 'Threshold repeats, cut short' },
   'key-swim': { after: -14, name: 'Squad swim' },
   'long-ride': { after: -9, name: 'Long ride with the Saturday group' },
+  'steady-ride': { after: -11, name: 'Sweet spot on the trainer' },
 }
 
 /** The id an address names: that of a key activity, or the address's own. */
@@ -3205,6 +3368,15 @@ function effortAt(
   }
   return 1 + 0.06 * swing(second, 1_260) + 0.04 * swing(second, 170)
 }
+
+/**
+ * The ride of the steady work's scenes: ten minutes to warm up, then one power
+ * to the end, with a heart rate that rises eight beats meanwhile.
+ */
+const steadyEffortAt = (second: number) =>
+  second < 600 ? 0.7 + second / 2_400 : 1
+const steadyDriftAt = (second: number, total: number) =>
+  -4 + (8 * Math.max(0, second - 600)) / (total - 900)
 
 const isOnTheTrainer = (one: Invented) =>
   one.type === 'VirtualRide' || one === watchCopy
@@ -3640,6 +3812,7 @@ function recording(
     }
   }
   const workedFor = worked.filter((effort) => effort !== undefined)
+  const steady = id === activityIdOf('steady-ride')
   // What is left for the rest of the moving time, and no less than very easy.
   const easy = Math.max(
     0.45,
@@ -3651,7 +3824,9 @@ function recording(
       ? 0
       : workedFor.length > 0
         ? (worked[second] ?? easy)
-        : effortAt(one, second, total, flat),
+        : steady
+          ? steadyEffortAt(second)
+          : effortAt(one, second, total, flat),
   )
   const wayTotal = efforts.reduce((sum, effort) => sum + effort, 0)
   // As a share of the whole way, then in metres: it ends where the activity does.
@@ -3675,7 +3850,9 @@ function recording(
       workedFor.length > 0
         ? // A beat more every five minutes, as a heart rate drifts at one effort.
           (worked[second] === undefined ? 122 : 149) + second / 300
-        : (detail.average_heartrate ?? 130) + 45 * (effort - 1)
+        : (detail.average_heartrate ?? 130) +
+          45 * (effort - 1) +
+          (steady ? steadyDriftAt(second, total) : 0)
     beats += (Math.max(88, aim) - beats) / 50
     return beats
   })
@@ -3840,6 +4017,128 @@ function plannedOf(
   }
 }
 
+// --- the steady work of one activity ----------------------------------------------------------
+
+/**
+ * Scenes of the steady work on the page of an activity. Open one with a scene
+ * in the address, `/calendar/activity/<id>?steady=too-short`; it is read like
+ * `rides=` and goes with any of the other scenes. It holds for every ride on
+ * the trainer: anything else has no steady work and its page says nothing.
+ *
+ *   (none)          measured where power was, and not where `recording=` says
+ *                   that there is no recording
+ *   measured        power over heart rate fell
+ *   rose            it rose: a number below zero
+ *   too-short       the steady part is too short
+ *   not-steady      the power was not steady enough
+ *   holes           too much is missing or flagged
+ *   no-heart-rate   there is no heart rate
+ *   no-power        the power was not measured
+ *   not-fetched     its recording is still to be fetched
+ *
+ * An activity's id changes with the week, so a ride on the trainer has an
+ * address that does not (`KEY_ACTIVITIES`): `/calendar/activity/steady-ride`,
+ * as in `/calendar/activity/steady-ride?steady=rose`. Its recording is drawn as
+ * a steady ride whatever the scene; the other rides on the trainer are repeats.
+ */
+const STEADY_SCENES = [
+  'measured',
+  'rose',
+  'too-short',
+  'not-steady',
+  'holes',
+  'no-heart-rate',
+  'no-power',
+  'not-fetched',
+] as const
+type SteadyScene = (typeof STEADY_SCENES)[number]
+
+/** The scene the address names; none leaves the answer to the activity. */
+function steadySceneOf(referer: string | undefined): SteadyScene | null {
+  if (referer === undefined) return null
+  let asked: string | null = null
+  try {
+    asked = new URL(referer).searchParams.get('steady')
+  } catch {
+    // Not an address: no scene.
+  }
+  return STEADY_SCENES.find((one) => one === asked) ?? null
+}
+
+/** What the server answers when there is nothing measured, in its own sentences. */
+const withoutSteadyWork = (sentence: string | null): SteadyWork => ({
+  state: sentence === null ? 'none' : 'not_measured',
+  sentence,
+  decoupling_percent: null,
+  direction: null,
+  change_percent: null,
+  starts_seconds: null,
+  ends_seconds: null,
+  first: null,
+  second: null,
+})
+
+const STEADY_UNMEASURED: Record<
+  Exclude<SteadyScene, 'measured' | 'rose'>,
+  string | null
+> = {
+  'too-short': 'The steady part of this ride is too short to measure.',
+  'not-steady': 'The power of this ride was not steady enough to measure.',
+  holes:
+    "Too much of this ride's recording is missing or flagged to measure its steady work.",
+  'no-heart-rate':
+    'This ride has no heart rate, so its steady work is not measured.',
+  'no-power':
+    'This ride has no measured power, so its steady work is not measured.',
+  'not-fetched': NOT_FETCHED.sentence,
+}
+
+/** What the scene of the recording alone says, where nothing was read. */
+const STEADY_UNREAD: Partial<Record<RecordingScene, string | null>> = {
+  'not-fetched': NOT_FETCHED.sentence,
+  refused: RECORDING_REFUSED.sentence,
+  none: NOT_RECORDED.sentence,
+}
+
+/** The steady work of an invented activity, around its own averages. */
+function steadyWork(
+  detail: ActivityDetail,
+  steadyScene: SteadyScene | null,
+  recordingScene: RecordingScene,
+): SteadyWork {
+  const { average_watts: watts, average_heartrate: beats } = detail
+  const { moving_seconds: moving } = detail
+  if (detail.sport !== 'bike' || detail.indoor !== true) {
+    return withoutSteadyWork(null)
+  }
+  if (steadyScene === null) {
+    const unread = STEADY_UNREAD[recordingScene]
+    if (unread !== undefined) return withoutSteadyWork(unread)
+  } else if (steadyScene !== 'measured' && steadyScene !== 'rose') {
+    return withoutSteadyWork(STEADY_UNMEASURED[steadyScene])
+  }
+  if (watts === null) return withoutSteadyWork(STEADY_UNMEASURED['no-power'])
+  if (beats === null || moving === null) {
+    return withoutSteadyWork(NOT_RECORDED.sentence)
+  }
+  const drift = steadyScene === 'rose' ? -1 : 2
+  const [before, after] = [beats - drift, beats + drift]
+  // The same power in both halves, so the heart rates alone make the fall.
+  const percent = Math.round((1 - before / after) * 1_000) / 10
+  return {
+    state: 'measured',
+    sentence: null,
+    decoupling_percent: percent,
+    direction: percent < 0 ? 'rose' : 'fell',
+    change_percent: Math.abs(percent),
+    starts_seconds: 600,
+    ends_seconds: moving - 300,
+    first: { power_watts: watts, heart_rate_bpm: before },
+    second: { power_watts: watts, heart_rate_bpm: after },
+  }
+}
+
+const A_STEADY_WORK = /^GET \/api\/v1\/activities\/([^/]+)\/steady$/
 const A_RECORDING = /^GET \/api\/v1\/activities\/([^/]+)\/recording$/
 const AN_ACTIVITY = /^GET \/api\/v1\/activities\/([^/]+)$/
 const A_CHOICE = /^POST \/api\/v1\/activities\/([^/]+)\/dedup$/
@@ -3919,6 +4218,9 @@ function removeUpload(
  *
  * Wherever the shorter efforts reach from 5 minutes or less to 12 minutes or
  * more, they give an estimate of their own too (95% of their critical power).
+ *
+ * The critical power on Statistics follows them, `/statistics?rides=below`:
+ * its fit is of the same shorter efforts.
  *
  * Each scene keeps thresholds of its own while this server runs.
  */
@@ -4540,16 +4842,19 @@ const RIDES: Record<
 
 /** The efforts from 3 to 15 minutes of the default scene, and how many days back each was. */
 const EFFORTS = [
-  [180, 358, 56],
+  [180, 348, 56],
   [240, 333, 56],
-  [300, 318, 41],
-  [360, 308, 41],
-  [420, 300.86, 28],
-  [480, 295.5, 28],
-  [600, 288, 11],
-  [720, 283, 11],
-  [900, 278, 5],
+  [300, 322, 41],
+  [360, 311, 41],
+  [420, 303, 28],
+  [480, 296, 28],
+  [600, 286, 11],
+  [720, 281, 11],
+  [900, 279, 5],
 ] as const
+
+/** The work above critical power of a fit to them, in joules; the critical power is 258 W. */
+const W_PRIME = 17_958
 
 /** The latest trainer ride at least ten days old, which the activity route answers for. */
 function rideOfTheBest(): { day: string; id: string; name: string | null } {
@@ -4730,11 +5035,15 @@ function ftpProposalOf(scene: Scene): ThresholdProposal {
  *   slower          they point to 4:40/km, slower than 4:22/km
  *   none            no fit stands: the runs reach too few durations, and one
  *                   run still waits
+ *   unread          no outdoor run was read yet, and two still wait
+ *
+ * The pace curve on Statistics follows them, `/statistics?runs=none`, with
+ * the same efforts and the same critical speed.
  *
  * Taking the pace moves the run's threshold pace of the scene of the sports,
  * after which the runs show it in line.
  */
-const RUN_SCENES = ['faster', 'in-line', 'slower', 'none'] as const
+const RUN_SCENES = ['faster', 'in-line', 'slower', 'none', 'unread'] as const
 type RunScene = (typeof RUN_SCENES)[number]
 
 function runSceneOf(referer: string | undefined): RunScene {
@@ -4754,29 +5063,60 @@ const RUN_PACES: Record<RunScene, number | null> = {
   'in-line': 258,
   slower: 280,
   none: null,
+  unread: null,
 }
 
 /** The default scene's best efforts: seconds, metres, and how many days back. */
 const RUN_EFFORTS = [
-  [180, 920, 56],
+  [180, 906, 56],
   [240, 1160, 56],
-  [300, 1400, 41],
-  [360, 1640, 41],
-  [420, 1880, 28],
-  [480, 2120, 28],
-  [600, 2600, 28],
-  [720, 3080, 11],
-  [900, 3800, 11],
-  [1200, 5000, 11],
-  [1500, 6200, 5],
-  [1800, 7400, 5],
+  [300, 1408, 41],
+  [360, 1646, 41],
+  [420, 1889, 28],
+  [480, 2124, 28],
+  [600, 2598, 28],
+  [720, 3076, 11],
+  [900, 3792, 11],
+  [1200, 4998, 11],
+  [1500, 6206, 5],
+  [1800, 7397, 5],
 ] as const
+
+/** The distance above the critical speed of a fit to them, in metres; the critical speed is 4:10/km. */
+const RUN_D_PRIME = 200.6
+
+/** How many outdoor runs of the last 90 days each scene has read, and how many wait. */
+const RUNS_READ: Record<RunScene, { runs: number; waiting: number }> = {
+  faster: { runs: 14, waiting: 0 },
+  'in-line': { runs: 14, waiting: 0 },
+  slower: { runs: 14, waiting: 0 },
+  none: { runs: 3, waiting: 1 },
+  unread: { runs: 0, waiting: 2 },
+}
+
+/** Why a scene's efforts give no fit, in the server's words. */
+const RUN_NO_FIT: Partial<
+  Record<RunScene, { no_fit: RunThresholdProposal['no_fit']; why: string }>
+> = {
+  none: {
+    no_fit: 'too_few_durations',
+    why: 'Your outdoor runs of the last 90 days reach fewer than 3 of the durations from 3 to 30 minutes, so there is no pace to propose',
+  },
+  unread: {
+    no_fit: 'no_efforts',
+    why: 'No outdoor run of the last 90 days with an altitude profile lasts 3 minutes, so there is no pace to propose',
+  },
+}
 
 /** The efforts of a scene: the default scene's, as far as the pace says. */
 function runEffortsOf(scene: RunScene): RunProposalEffort[] {
   const pace = RUN_PACES[scene]
   const efforts =
-    scene === 'none' ? RUN_EFFORTS.slice(0, 2) : RUN_EFFORTS.slice()
+    scene === 'unread'
+      ? []
+      : scene === 'none'
+        ? RUN_EFFORTS.slice(0, 2)
+        : RUN_EFFORTS.slice()
   return efforts.map(([seconds, metres, back]) => ({
     duration_seconds: seconds,
     distance_m: pace === null ? metres : Math.round((metres * 250) / pace),
@@ -4820,14 +5160,10 @@ function runProposalOf(
     margin,
     first_day: dayBefore(89),
     last_day: dayBefore(0),
-    runs: scene === 'none' ? 3 : 14,
-    waiting: scene === 'none' ? 1 : 0,
+    ...RUNS_READ[scene],
     efforts: runEffortsOf(scene),
-    no_fit: pace === null ? 'too_few_durations' : null,
-    why:
-      pace === null
-        ? 'Your outdoor runs of the last 90 days reach fewer than 3 of the durations from 3 to 30 minutes, so there is no pace to propose'
-        : null,
+    no_fit: RUN_NO_FIT[scene]?.no_fit ?? null,
+    why: RUN_NO_FIT[scene]?.why ?? null,
     assumes:
       'This pace comes from your best 3- to 30-minute efforts on outdoor runs of the last 90 days, each corrected for hills by grade-adjusted pace. It assumes each was run as hard as you could hold for that long; if some were not, it can be too slow or too fast.',
   }
@@ -18482,6 +18818,7 @@ function answer(
   garminScene: GarminScene,
   filesScene: FilesScene,
   recordingScene: RecordingScene,
+  steadyScene: SteadyScene | null,
 ): { status: number; body?: unknown } | undefined {
   const route = `${method} ${url.pathname}`
   if (route === 'GET /health') return { status: 200, body: { status: 'ok' } }
@@ -18509,6 +18846,20 @@ function answer(
       planScene,
     )
     return found ? { status: 200, body: found } : NO_SUCH_ACTIVITY
+  }
+  const steady = A_STEADY_WORK.exec(route)
+  if (steady) {
+    const found = activity(
+      activityIdOf(steady[1] ?? ''),
+      scene,
+      sportScene,
+      weightingSet(inputs, sportScene, history),
+      planScene,
+      recordingScene,
+    )
+    return found
+      ? { status: 200, body: steadyWork(found, steadyScene, recordingScene) }
+      : NO_SUCH_ACTIVITY
   }
   const aSession = A_PLANNED_SESSION.exec(route)
   if (aSession) {
@@ -18689,7 +19040,9 @@ function answer(
         : { status: 422, body: { detail: 'Not a number of days' } }
     }
     case 'GET /api/v1/stats/power-curve':
-      return { status: 200, body: powerCurve() }
+      return { status: 200, body: powerCurve(scene) }
+    case 'GET /api/v1/stats/pace-curve':
+      return { status: 200, body: paceCurve(runScene) }
     case 'GET /api/v1/stats/data-check':
       return {
         status: 200,
@@ -18895,6 +19248,7 @@ export function mockBackend(): Plugin {
             garminSceneOf(request.headers.referer),
             filesSceneOf(request.headers.referer),
             recordingSceneOf(request.headers.referer),
+            steadySceneOf(request.headers.referer),
           )
           if (found === undefined) {
             next()

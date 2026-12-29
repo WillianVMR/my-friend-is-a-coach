@@ -4,11 +4,11 @@ import {
   formatClimbRate,
   formatClock,
   formatDuration,
-  formatGradient,
   formatHeartRate,
   formatMetres,
   formatPace,
   formatPercent,
+  formatPercentToTenth,
   formatRoadLength,
   formatWatts,
 } from '../../format'
@@ -130,7 +130,7 @@ function Row({
       <td>{fromTo(formatClock(row.starts_at), formatClock(row.ends_at))}</td>
       <td>{formatRoadLength(row.length_m)}</td>
       <td>{formatMetres(row.gain_m)}</td>
-      <td>{formatGradient(row.gradient_percent)}</td>
+      <td>{formatPercentToTenth(row.gradient_percent)}</td>
       <td>{formatDuration(row.seconds)}</td>
       <td>{formatClimbRate(row.climb_rate_m_per_h)}</td>
       <td>{read(row.heart_rate, formatHeartRate)}</td>

@@ -1,10 +1,13 @@
 import { useId, type FormEvent } from 'react'
 import { explain } from '../../api/explain'
 import type { GoalBounds } from '../../api/goals'
-import { markerChoice, TEST_WEEK_HINT } from './goalWords'
+import { useWords } from '../../words/useLanguage'
+import { markerFormWords } from './goalFormWords'
+import { markerChoiceWords, setGoalWords } from './goalWords'
 import type { MarkerDraft } from './markerDraft'
 import styles from './settings.module.css'
-import { isPace, typingHint, UNITS } from './thresholdWords'
+import { settingsWords } from './settingsWords'
+import { isPace, thresholdUnitWords, typingHintNow } from './thresholdWords'
 
 /**
  * The one form a marker goal is set or changed in. It checks nothing itself:
@@ -37,6 +40,11 @@ export function MarkerForm({
   onSave: (event: FormEvent) => void
   onCancel: () => void
 }) {
+  const shared = useWords(settingsWords)
+  const set = useWords(setGoalWords)
+  const words = useWords(markerFormWords)
+  const choices = useWords(markerChoiceWords)
+  const units = useWords(thresholdUnitWords)
   const markerName = useId()
   const weeksName = useId()
   const dayId = useId()
@@ -55,16 +63,14 @@ export function MarkerForm({
   return (
     <form
       key={draft.opened}
-      aria-label={
-        draft.id === null ? 'Set a marker goal' : 'Change the marker goal'
-      }
+      aria-label={draft.id === null ? set.marker : words.change}
       className={styles.confirming}
       // The server says whether a marker goal can be, in its own sentence.
       noValidate
       onSubmit={onSave}
     >
       <fieldset className={`${styles.priorities} ${styles.whole}`}>
-        <legend>Threshold to raise</legend>
+        <legend>{words.threshold}</legend>
         <div className={styles.choices}>
           {bounds.markers.map((one) => (
             <label key={one.marker} className={styles.choice}>
@@ -77,13 +83,13 @@ export function MarkerForm({
                 autoFocus={draft.marker === one.marker}
                 onChange={() => onType({ marker: one.marker })}
               />
-              {markerChoice(one.marker, one.sport)}
+              {choices[one.marker]}
             </label>
           ))}
         </div>
       </fieldset>
       <fieldset className={`${styles.priorities} ${styles.whole}`}>
-        <legend>Focus block</legend>
+        <legend>{words.focusBlock}</legend>
         <div className={styles.choices}>
           {lengths.map((weeks) => (
             <label key={weeks} className={styles.choice}>
@@ -94,13 +100,13 @@ export function MarkerForm({
                 checked={draft.focusWeeks === weeks}
                 onChange={() => onLength(weeks)}
               />
-              {`${weeks} weeks`}
+              {words.weeks(weeks)}
             </label>
           ))}
         </div>
       </fieldset>
       <div className={styles.field}>
-        <label htmlFor={dayId}>Test week</label>
+        <label htmlFor={dayId}>{words.testWeek}</label>
         <input
           id={dayId}
           className={styles.input}
@@ -114,13 +120,11 @@ export function MarkerForm({
           }
         />
         <p id={dayHintId} className={styles.hint}>
-          {TEST_WEEK_HINT}
+          {words.testWeekHint}
         </p>
       </div>
       <div className={styles.field}>
-        <label htmlFor={targetId}>
-          Target (optional), {UNITS[draft.marker]}
-        </label>
+        <label htmlFor={targetId}>{words.target(units[draft.marker])}</label>
         {isPace(draft.marker) ? (
           // Text, sent as typed: the server reads a pace, as in the
           // Thresholds section.
@@ -150,7 +154,7 @@ export function MarkerForm({
         )}
         {chosen && (
           <p id={targetHintId} className={styles.hint}>
-            {typingHint(chosen.marker, chosen.lowest, chosen.highest)}
+            {typingHintNow(chosen.marker, chosen.lowest, chosen.highest)}
           </p>
         )}
       </div>
@@ -161,7 +165,7 @@ export function MarkerForm({
           // A day the browser holds no date for cannot be sent at all.
           disabled={sending || draft.date === ''}
         >
-          Save
+          {shared.save}
         </button>
         <button
           type="button"
@@ -169,7 +173,7 @@ export function MarkerForm({
           disabled={sending}
           onClick={onCancel}
         >
-          Cancel
+          {shared.cancel}
         </button>
       </div>
       {failure !== null && (

@@ -8,6 +8,7 @@ import type {
   RecordingWork,
   RepeatRow,
 } from '../../api/types'
+import { besideAnActivity } from '../../test/activityPage'
 import { loggedIn, stubBackend } from '../../test/backend'
 import { coachOffRoutes } from '../../test/coach'
 import {
@@ -16,12 +17,9 @@ import {
   activityRunExample,
 } from '../../test/examples'
 import { comesBefore, figures } from '../../test/read'
-import {
-  noRecording,
-  recordingRead,
-  recordingRoute,
-} from '../../test/recording'
+import { noRecording, recordingRead } from '../../test/recording'
 import { renderApp } from '../../test/render'
+import { steadyRoute } from '../../test/steady'
 import { onAPhone } from '../../test/viewport'
 
 /** What was recorded, on the page of an activity (spec 4.1). Every number is made up. */
@@ -36,6 +34,7 @@ function open(routes: Routes, activity = activityExample) {
     'GET /api/v1/auth/me': loggedIn,
     ...coachOffRoutes,
     [`GET /api/v1/activities/${activity.id}`]: () => Response.json(activity),
+    ...steadyRoute(activity.id),
     ...routes,
   })
   renderApp(`/calendar/activity/${activity.id}`)
@@ -43,7 +42,7 @@ function open(routes: Routes, activity = activityExample) {
 }
 
 const openWith = (recording: Recording, activity = activityExample) =>
-  open(recordingRoute(activity.id, recording), activity)
+  open(besideAnActivity(activity.id, recording), activity)
 
 const section = () => screen.findByRole('region', { name: 'Recording' })
 const slider = () =>
@@ -134,7 +133,7 @@ describe('a recording that is drawn', () => {
   })
 
   it('stands after what it was planned as and before what a check flagged', async () => {
-    open(recordingRoute(ID, { ...RIDE, flags: [SPIKE] }), {
+    open(besideAnActivity(ID, { ...RIDE, flags: [SPIKE] }), {
       ...activityExample,
       flags: [SPIKE],
     })

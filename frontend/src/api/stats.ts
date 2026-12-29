@@ -7,6 +7,7 @@ import type {
   DataCheck,
   Distribution,
   LoadSeries,
+  PaceCurve,
   PowerCurve,
   PowerCurveCheck,
   SeriesName,
@@ -27,6 +28,8 @@ export type {
   Compliance,
   ComplianceWeek,
   Count,
+  CriticalPowerReading,
+  CriticalSpeedReading,
   CurveDuration,
   CurvePoint,
   CurveWindow,
@@ -46,6 +49,8 @@ export type {
   LoadDay,
   LoadSeries,
   PacedActivityCheck,
+  PaceCurve,
+  PacePoint,
   PowerCurve,
   PowerCurveCheck,
   RideCheck,
@@ -61,6 +66,7 @@ export type {
   WellnessDay,
   WellnessTrend,
   WindowCurve,
+  WindowPaceCurve,
   ZoneBoundaries,
   ZonedSport,
 } from './types'
@@ -158,6 +164,15 @@ export function usePowerCurve() {
     queryKey: ['stats', 'power-curve'],
     queryFn: ({ signal }) =>
       whenAwake(() => getJson<PowerCurve>('/api/v1/stats/power-curve'), signal),
+  })
+}
+
+/** The best pace of the outdoor runs, hill-corrected and as recorded, with the critical speed. */
+export function usePaceCurve() {
+  return useQuery({
+    queryKey: ['stats', 'pace-curve'],
+    queryFn: ({ signal }) =>
+      whenAwake(() => getJson<PaceCurve>('/api/v1/stats/pace-curve'), signal),
   })
 }
 

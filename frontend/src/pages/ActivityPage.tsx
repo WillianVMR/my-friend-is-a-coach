@@ -37,6 +37,7 @@ import own from './calendar/planned.module.css'
 import { Recording } from './calendar/Recording'
 import { RemoveUpload } from './calendar/RemoveUpload'
 import { sharedCalendarWords } from './calendar/sharedCalendarWords'
+import { SteadyWork } from './calendar/SteadyWork'
 import { uploadWords } from './calendar/uploadWords'
 import { WhichCounts } from './calendar/WhichCounts'
 import titles from './Screen.module.css'
@@ -220,6 +221,7 @@ function Detail({ activity }: { activity: ActivityDetail }) {
         id={activity.id}
         sport={activity.sport}
       />
+      <SteadyWork id={activity.id} />
 
       {activity.flags.length > 0 && (
         <section aria-labelledby={flaggedId} className={styles.section}>

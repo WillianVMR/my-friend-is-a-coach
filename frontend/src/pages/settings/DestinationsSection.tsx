@@ -1,4 +1,6 @@
 import { useId } from 'react'
+import { useWords } from '../../words/useLanguage'
+import { destinationsWords } from './destinationsWords'
 import { sectionName, type SectionId } from './sections'
 import styles from './settings.module.css'
 
@@ -11,6 +13,7 @@ import styles from './settings.module.css'
  * It asks the server nothing, and leads to no other site.
  */
 export function DestinationsSection() {
+  const words = useWords(destinationsWords)
   const headingId = useId()
 
   return (
@@ -22,28 +25,17 @@ export function DestinationsSection() {
       <h2 id={headingId} className={styles.heading} tabIndex={-1}>
         {sectionName('destinations')}
       </h2>
-      <p className={styles.lede}>
-        Workouts go to Intervals.icu alone. Zwift, the watch and Google Calendar
-        get them from there, once this is set up:
-      </p>
-      <ol aria-label="The setup" className={styles.setup}>
+      <p className={styles.lede}>{words.lede}</p>
+      <ol aria-label={words.setup} className={styles.setup}>
+        <li>{words.connect}</li>
+        <li>{words.turnOn}</li>
+        <li>{words.subscribe}</li>
         <li>
-          Connect Garmin Connect and Zwift to Intervals.icu directly, not
-          through Strava.
-        </li>
-        <li>
-          In Intervals.icu, turn on “Upload planned workouts” and set its
-          filter.
-        </li>
-        <li>
-          Subscribe Google Calendar to the export address of your Intervals.icu
-          calendar: in Intervals.icu, Calendar, then Options, then Export
-          Calendar.
-        </li>
-        <li>
-          Make the FTP the same in Zwift, in Intervals.icu and here, under{' '}
-          <a href={`#${'thresholds' satisfies SectionId}`}>Thresholds</a>: Zwift
-          applies its own FTP to the percentages it is sent.
+          {words.sameFtp(
+            <a href={`#${'thresholds' satisfies SectionId}`}>
+              {sectionName('thresholds')}
+            </a>,
+          )}
         </li>
       </ol>
     </section>
