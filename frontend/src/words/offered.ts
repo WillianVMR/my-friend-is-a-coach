@@ -1,22 +1,19 @@
-import { DEFAULT_LANGUAGE, LANGUAGES, type Language } from './language'
+import { LANGUAGES, type Language } from './language'
 
 /**
  * Which languages the application offers. This is the one place that says.
  *
- * Only English, until every screen has its words in the other two; the mock
- * (`pnpm dev:mock`) offers all three, so they can be looked at. While only
- * English is offered nothing else of `src/words` does anything: the browser is
- * not asked for its languages, its storage is not touched, and no request is
- * made about a language.
+ * All three, everywhere. A test is the exception: `src/test/setup.ts` offers
+ * English alone, unless the test asks for the others. While only one language
+ * is offered nothing else of `src/words` does anything: the browser is not
+ * asked for its languages, its storage is not touched, and no request is made
+ * about a language.
  */
-
-const ONLY_ENGLISH: readonly Language[] = [DEFAULT_LANGUAGE]
 
 let offeredByATest: readonly Language[] | null = null
 
 export function offeredLanguages(): readonly Language[] {
-  if (offeredByATest !== null) return offeredByATest
-  return import.meta.env.MODE === 'mock' ? LANGUAGES : ONLY_ENGLISH
+  return offeredByATest ?? LANGUAGES
 }
 
 export function isOffered(language: Language): boolean {
