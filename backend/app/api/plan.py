@@ -864,7 +864,7 @@ class FuelSaid(BaseModel):
     # The same ends over this session's own planned time, in whole grams.
     low_g: int | None
     high_g: int | None
-    # Whether the lower end is enough: a range of an easy session.
+    # Whether the lower end is enough: a range, and every leg's category is low.
     lower_end_enough: bool
     # The grams an hour above which a mix of glucose and fructose is needed; null when
     # the range does not reach above it.

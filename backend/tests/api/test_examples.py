@@ -498,8 +498,9 @@ def test_the_page_of_a_planned_session_has_an_example() -> None:
 
 @pytest.mark.parametrize("name", [n for n, m in MODELS.items() if m is plan.PlannedSessionDetail])
 def test_the_page_examples_say_what_the_rule_says_they_take(name: str) -> None:
-    """Each a session read alone, whose column is said by `key`: a key session's category is
-    moderate or high (step F1)."""
+    """Each a session read alone. The answer has no category, so the column is taken from
+    `key`: true of these made-up examples, not a rule, since a key session can be of
+    category low (step F1)."""
     example = json.loads((_examples() / name).read_text())
     assert example["brick"] is None
 

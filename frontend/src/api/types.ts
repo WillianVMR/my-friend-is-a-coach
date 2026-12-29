@@ -3009,6 +3009,35 @@ export interface PlannedSessionDetail extends PlanSession {
   done: SessionDone | null
   /** True when the session is missed; then `done` is null. */
   missed: boolean
+  /** How much carbohydrate to take during it. */
+  fuel: FuelSaid
+}
+
+/**
+ * How much carbohydrate to take during a planned session, as the server works it
+ * out from its sport, its length and how hard it is; the page words it.
+ */
+export interface FuelSaid {
+  /**
+   * `optional` is a small amount or a mouth rinse, with no number; `not_in_water`
+   * a swim, which has no target.
+   */
+  kind: 'none' | 'optional' | 'range' | 'not_in_water'
+  /** Grams an hour. These two and the two below are null unless the kind is `range`. */
+  low_g_per_hour: number | null
+  high_g_per_hour: number | null
+  /** The same ends over this session's own planned time, in whole grams. */
+  low_g: number | null
+  high_g: number | null
+  /** True for a range of a session of low intensity, which a key session can be. */
+  lower_end_enough: boolean
+  /**
+   * The grams an hour above which a mix of glucose and fructose is needed; null
+   * when the range does not reach above it.
+   */
+  mix_above_g_per_hour: number | null
+  /** True for a leg of a brick, whose legs chose it together; never for a swim. */
+  by_brick: boolean
 }
 
 /** The activity that carried a planned session out, as the session's page shows it. */

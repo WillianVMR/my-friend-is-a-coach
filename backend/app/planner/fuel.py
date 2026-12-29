@@ -50,8 +50,8 @@ class FuelTarget:
     """What a session takes.
 
     For a `range`: its ends in grams an hour as the file gives them, the same ends
-    over the session's own time in whole grams, whether the lower end is enough (an
-    easy session), and, when the range reaches above it, the grams an hour above
+    over the session's own time in whole grams, whether the lower end is enough (every
+    leg's category is low), and, when the range reaches above it, the grams an hour above
     which a mix of glucose and fructose is needed. None of them for any other kind.
     `by_brick` says that the whole brick's length and legs chose it.
     """

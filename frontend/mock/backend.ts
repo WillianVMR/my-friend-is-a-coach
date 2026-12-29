@@ -102,6 +102,7 @@ import type {
   MissingCase,
   NoTarget,
   Plan,
+  FuelSaid,
   PlannedSessionDetail,
   PlannedZone,
   PlannedWeek,
@@ -14347,11 +14348,63 @@ function plannedSession(
           // The coach's purpose of a session it wrote (step C4 of the coach).
           purpose: writtenKept.get(one.id)?.purpose ?? null,
           ...doneOf(one, monday, steps.steps, scene, sports, weighted, rides),
+          fuel: fuelOf(one, week.sessions),
         } satisfies PlannedSessionDetail,
       }
     }
   }
   return NO_SUCH_PLANNED_SESSION
+}
+
+/**
+ * How much carbohydrate to take during an invented session. THIS IS NOT THE
+ * RULE: that is the server's (`app/planner/fuel.py` and its file of numbers).
+ * This is a lookup by length and by whether the session is key, on the same
+ * four bands, so that the page has something plausible to show. The legs of a
+ * brick are looked up together, and a swim has no target. The states, each in a
+ * session of the scene's next week (`mock/fuel.test.ts`):
+ *
+ *   none               ?plan=planned, Thursday's easy ride of 1 h
+ *   optional           ?plan=triathlon, Wednesday's key run of 53 min
+ *   a range            ?plan=planned, Sunday's easy ride of 1 h 30 min, for
+ *                      which the lower end is enough
+ *   a range and a mix  ?plan=long-distance, Saturday's key ride of 3 h
+ *   a leg of a brick   ?plan=brick, Saturday's run of 30 min after a ride
+ *   a swim             ?plan=triathlon, Monday's
+ */
+function fuelOf(one: PlanSession, sessions: PlanSession[]): FuelSaid {
+  const without = (kind: FuelSaid['kind'], byBrick: boolean): FuelSaid => ({
+    kind,
+    low_g_per_hour: null,
+    high_g_per_hour: null,
+    low_g: null,
+    high_g: null,
+    lower_end_enough: false,
+    mix_above_g_per_hour: null,
+    by_brick: byBrick,
+  })
+  if (one.sport === 'swim') return without('not_in_water', false)
+  const byBrick = one.brick !== null
+  const whole = byBrick
+    ? sessions.filter((each) => each.day === one.day && each.brick !== null)
+    : [one]
+  const minutes = whole.reduce((sum, each) => sum + each.seconds, 0) / 60
+  const key = whole.some((each) => each.key)
+  if (minutes < 45) return without('none', byBrick)
+  if (minutes < 75) return without(key ? 'optional' : 'none', byBrick)
+  const [low, high] = minutes < 150 ? [30, 60] : [60, 90]
+  const inAll = (anHour: number) =>
+    Math.floor((anHour * one.seconds) / 3600 + 0.5)
+  return {
+    kind: 'range',
+    low_g_per_hour: low,
+    high_g_per_hour: high,
+    low_g: inAll(low),
+    high_g: inAll(high),
+    lower_end_enough: !key,
+    mix_above_g_per_hour: high > 60 ? 60 : null,
+    by_brick: byBrick,
+  }
 }
 
 /** The activity that carried an invented session out, or whether it is missed. */
