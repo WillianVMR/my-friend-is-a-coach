@@ -545,6 +545,10 @@ while you train, by the session's planned length and its intensity.
   session. At a low intensity the lower end is enough, and the page says so: a key session
   can be one, like a long ride by heart rate. When the range goes above 60 g an hour, the
   page says that you need a mix of glucose and fructose.
+- A hard session of 2 h 30 or more also says that, with practice in training, some athletes
+  take up to 120 g an hour of such a mix, and that studies so far have not shown it makes
+  you faster than 90. It is not a target: the range and its total stay as they are. The
+  application cannot know whether you have practised, so that is for you to judge.
 - A leg of a brick goes by the whole brick's length, and its total is for that leg alone.
 - A swim has no target, since nothing is taken in the water.
 
