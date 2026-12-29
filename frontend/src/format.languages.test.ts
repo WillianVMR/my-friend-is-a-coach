@@ -43,6 +43,7 @@ const CASES: Case[] = [
   ['formatWhole', [1200], '1.200', '1200'],
   ['formatWhole', [-20], '−20', '−20'],
 
+  ['formatDegrees', [-5], '−5 °C', '−5 °C'],
   ['formatWatts', [262], '262 W', '262 W'],
   ['formatWatts', [1050], '1.050 W', '1050 W'],
   ['formatHeartRate', [165], '165 bpm', '165 bpm'],
