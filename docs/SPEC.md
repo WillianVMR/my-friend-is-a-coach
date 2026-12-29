@@ -28536,9 +28536,12 @@ ruff, format and mypy. On `f02df8fa`, the last commit that changed the frontend:
 suite, lint, format, type check and build. The checker looked at both sections in the mock at
 desktop width in English and at phone width in Portuguese, the pace curve with a fit and with
 too few efforts; "As recorded", Spanish and the states of loading and failing were looked at by
-the builder or are held by tests alone. Not run: `conditions_check` against anything but a test
-database, any command against real training, and the real-call check of the coach, since no
-tool, schema or prompt changed.
+the builder or are held by tests alone. Step 8 of the languages (pull request 130) merged after
+this one was opened, and `main` was merged in: on that head (`38559ea1`) the checker ran again
+the same backend tests, with a database and with none reachable, ruff, format and mypy, and the
+frontend's whole suite, lint, format, type check and build. Not run: `conditions_check` against
+anything but a test database, any command against real training, and the real-call check of
+the coach, since no tool, schema or prompt changed.
 
 ### The page of an activity
 
