@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from app.db.locks import try_lock
 from app.db.models import PlannedSessionDrift
 from app.planner import store
-from app.publishing.decide import StoredSession
+from app.publishing.decide import Naming, StoredSession
 from app.publishing.drift import OVERWRITE
 
 LOCK_NAME = "intervals-publish"
@@ -44,11 +44,15 @@ def one_at_a_time(engine: Engine, athlete_id: uuid.UUID) -> Iterator[None]:
         yield
 
 
-def stored_sessions(session: Session, athlete_id: uuid.UUID) -> list[StoredSession]:
+def stored_sessions(session: Session, athlete_id: uuid.UUID, naming: Naming) -> list[StoredSession]:
     """The stored sessions a publish looks at, as `what_to_publish` takes them.
 
     Whether the athlete asked for an overwrite of a session edited outside is
     read from `planned_session_drift` in one query more (step 21 of stage 3).
+
+    `naming` gives each the name it is sent under. The status, the run and the check
+    all read the sessions here, and must be handed the same naming: one that names them
+    otherwise finds every hash changed.
     """
     found = store.sessions_to_publish(session, athlete_id)
     values = store.session_values(row for row, _ in found)
@@ -68,6 +72,7 @@ def stored_sessions(session: Session, athlete_id: uuid.UUID) -> list[StoredSessi
         StoredSession(
             id=row.id,
             title=row.title,
+            name=naming(row.title),
             session=value,
             newest=newest,
             stands=row.stands,

@@ -17,6 +17,7 @@ from app.publishing.decide import (
     Publish,
     StoredSession,
     ToSend,
+    as_stored,
     sent_by_a_publish,
     what_to_publish,
 )
@@ -532,3 +533,45 @@ def test_an_overwrite_moves_only_an_unchanged_session_to_update(
             assert (sent.event, sent.hash) == sent_before[sent.stored.id]
         else:
             assert sent.hash == sent.stored.published_hash
+
+
+# --- the name it is sent under (step 13 of the languages) ----------------------------------------
+
+
+def named(one: StoredSession, name: str) -> StoredSession:
+    return replace(one, name=name)
+
+
+def test_a_session_with_a_name_is_sent_under_it_and_keeps_its_title() -> None:
+    one = named(stored(1, TODAY), "Pedal inventado 1")
+
+    (sent,) = what_to_publish(TODAY, [one]).create
+
+    assert sent.event.name == "Pedal inventado 1"
+    assert sent.stored.title == "Made-up ride 1"
+    assert sent.hash == sent_hash(sent.event)
+    # Nothing else of the event is another's.
+    unnamed = event_for(an_id(1), "Made-up ride 1", one.session)
+    assert unnamed is not None
+    assert sent.event == unnamed.model_copy(update={"name": "Pedal inventado 1"})
+
+
+def test_a_name_that_is_the_title_changes_no_hash() -> None:
+    one = stored(1, TODAY, published="same")
+
+    assert as_stored(one.title) == one.title
+    assert lists(what_to_publish(TODAY, [named(one, as_stored(one.title))])) == only("unchanged", 1)
+
+
+def test_a_published_session_named_otherwise_is_updated_until_it_is_sent_so() -> None:
+    renamed = named(stored(1, TODAY, published="same"), "Pedal inventado 1")
+    same = stored(2, TODAY, published="same")
+
+    publish = what_to_publish(TODAY, [renamed, same])
+
+    assert (ids(publish.update), ids(publish.unchanged)) == ([an_id(1)], [an_id(2)])
+    after = applied(publish, [renamed, same])
+    assert lists(what_to_publish(TODAY, after)) == only("unchanged", 1, 2)
+    # Named as before again, once sent under the other name, it is sent again.
+    back = [replace(one, name=None) for one in after]
+    assert lists(what_to_publish(TODAY, back))["update"] == [an_id(1)]

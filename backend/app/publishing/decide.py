@@ -26,7 +26,7 @@ be stored from before the methodology loader refused such a template (R46).
 """
 
 import uuid
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import date, timedelta
 
@@ -36,6 +36,15 @@ from app.publishing.events import event_for, sent_hash
 
 # Today and the 13 days after it (spec 14.2: the next 14 days).
 WINDOW_DAYS = 14
+
+# The name a session is sent under, from its title as stored: `app/api` hands in the one
+# of the account's language, since nothing here knows of a language.
+type Naming = Callable[[str], str]
+
+
+def as_stored(title: str) -> str:
+    """The naming that sends a title as it is stored, in English or as the coach wrote it."""
+    return title
 
 
 @dataclass(frozen=True)
@@ -47,6 +56,9 @@ class StoredSession:
     and `published_hash` are both None when it is not published; `overwrite`
     whether the athlete asked that its event be sent again although its hash is
     the one stored.
+
+    `title` is as stored, and `name` what the event is called when that is not the
+    title: None sends the title. What a screen shows of a session is its `title`.
     """
 
     id: uuid.UUID
@@ -60,10 +72,17 @@ class StoredSession:
     # outside (the answer `overwrite` of its row of `planned_session_drift`,
     # spec 14.4, step 21 of stage 3).
     overwrite: bool = False
+    name: str | None = None
 
     @property
     def published(self) -> bool:
         return self.remote_event_id is not None
+
+    @property
+    def event(self) -> EventToSend | None:
+        """The event that publishes it, under the name it is sent with, or None when it has
+        no workout text. Whatever sends, hashes or compares a session takes this one."""
+        return event_for(self.id, self.title if self.name is None else self.name, self.session)
 
 
 @dataclass(frozen=True)
@@ -136,7 +155,7 @@ def what_to_publish(today: date, sessions: Iterable[StoredSession]) -> Publish:
             continue
         if not sent_by_a_publish(today, newest=one.newest, stands=one.stands, day=one.session.day):
             continue
-        event = event_for(one.id, one.title, one.session)
+        event = one.event
         if event is None:
             cannot.append(one)
             continue

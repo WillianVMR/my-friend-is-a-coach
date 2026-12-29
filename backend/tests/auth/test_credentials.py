@@ -265,3 +265,15 @@ def test_an_owner_not_bound_yet_has_the_only_athlete(engine: Engine) -> None:
         session.add(Account(name=OWNER, password_hash="made-up", owner=True))
 
     assert walked(engine, STORES) == [(OWNER, True, athlete_id, SERVER_KEY)]
+
+
+@pytest.mark.usefixtures("athletes")
+def test_the_accounts_with_a_key_come_with_the_language_each_stored(engine: Engine) -> None:
+    store(engine, SECOND, SECOND_KEY)
+    with Session(engine) as session, session.begin():
+        account(session, SECOND).language = "pt"
+
+    with Session(engine) as session:
+        walk = accounts_with_a_key(session, STORES)
+
+    assert [(row.name, row.language) for row in walk] == [(OWNER, None), (SECOND, "pt")]
