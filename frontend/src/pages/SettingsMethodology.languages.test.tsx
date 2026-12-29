@@ -32,11 +32,11 @@ const SAID = [
     language: 'pt',
     section: 'Metodologia',
     lede: [
-      'Uma metodologia para o plano, escolhida entre as instaladas.',
+      'Uma só metodologia para o plano, escolhida entre as instaladas.',
       'O plano gerado em Planejamento lê a metodologia.',
     ],
     importFirst:
-      'Importe primeiro o histórico, na seção Intervals.icu, acima: não há metodologia escolhida sem atleta, e não há atleta antes de chegar algum dado.',
+      'Importe primeiro o histórico, na seção Intervals.icu, acima: a metodologia é escolhida para um atleta, e não há atleta antes de chegar algum dado.',
     gone: 'A metodologia escolhida antes, made_up_retired, não está mais instalada. Escolha outra.',
     noneChosen: 'Nenhuma escolhida ainda.',
     warning: `${WARNING} O objetivo é definido na seção Objetivo.`,
@@ -65,12 +65,12 @@ const SAID = [
       ['Alta', '10%', '5%', '20%'],
     ],
     week: [
-      'Em uma semana com tempo planejado de menos de 3 h, cada proporção pode se desviar em até 20 min.',
+      'Em uma semana com tempo planejado de menos de 3 h, cada proporção pode ficar até 20 min fora dos seus limites.',
       'Treinos-chave: de 1 a 2 por semana.',
       DOUBLES,
       'O pedal longo: no máximo 35% da semana.',
       'A corrida longa: no máximo 25% da semana.',
-      'A natação longa: no máximo 40% da semana.',
+      'O treino longo de natação: no máximo 40% da semana.',
     ],
     kinds: ['Treinos-chave', 'Treinos leves'],
     phases: [
@@ -113,11 +113,11 @@ const SAID = [
     language: 'es',
     section: 'Metodología',
     lede: [
-      'Una metodología para el plan, elegida entre las instaladas.',
+      'Una sola metodología para el plan, elegida entre las instaladas.',
       'El plan generado en Planificación lee la metodología.',
     ],
     importFirst:
-      'Importa primero el historial, en la sección Intervals.icu, más arriba: no hay metodología elegida sin atleta, y no hay atleta antes de que llegue algún dato.',
+      'Importa primero el historial, en la sección Intervals.icu, más arriba: la metodología se elige para un atleta, y no hay atleta antes de que llegue algún dato.',
     gone: 'La metodología elegida antes, made_up_retired, ya no está instalada. Elige otra.',
     noneChosen: 'Ninguna elegida todavía.',
     warning: `${WARNING} El objetivo se define en la sección Objetivo.`,
@@ -146,12 +146,12 @@ const SAID = [
       ['Alta', '10\u00a0%', '5\u00a0%', '20\u00a0%'],
     ],
     week: [
-      'En una semana con un tiempo planificado de menos de 3 h, cada proporción puede desviarse hasta 20 min.',
+      'En una semana con un tiempo planificado de menos de 3 h, cada proporción puede quedar hasta 20 min fuera de sus límites.',
       'Sesiones clave: de 1 a 2 por semana.',
       DOUBLES,
       'La salida larga en bici: como máximo el 35\u00a0% de la semana.',
       'El rodaje largo: como máximo el 25\u00a0% de la semana.',
-      'La natación larga: como máximo el 40\u00a0% de la semana.',
+      'La sesión larga de natación: como máximo el 40\u00a0% de la semana.',
     ],
     kinds: ['Sesiones clave', 'Sesiones suaves'],
     phases: [

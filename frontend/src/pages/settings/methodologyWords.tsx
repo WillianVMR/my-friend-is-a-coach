@@ -84,10 +84,10 @@ export const methodologyWords = catalog({
     most: 'Most',
   },
   pt: {
-    lede: 'Uma metodologia para o plano, escolhida entre as instaladas.',
+    lede: 'Uma só metodologia para o plano, escolhida entre as instaladas.',
     whatReadsIt: 'O plano gerado em Planejamento lê a metodologia.',
     importFirst:
-      'Importe primeiro o histórico, na seção Intervals.icu, acima: não há metodologia escolhida sem atleta, e não há atleta antes de chegar algum dado.',
+      'Importe primeiro o histórico, na seção Intervals.icu, acima: a metodologia é escolhida para um atleta, e não há atleta antes de chegar algum dado.',
 
     gone: (id) =>
       `A metodologia escolhida antes, ${id}, não está mais instalada. Escolha outra.`,
@@ -108,7 +108,7 @@ export const methodologyWords = catalog({
     week: 'A semana',
     shares: 'Proporções da semana',
     shortWeek: (under, tolerance) =>
-      `Em uma semana com tempo planejado de menos de ${formatDuration(under)}, cada proporção pode se desviar em até ${formatDuration(tolerance)}.`,
+      `Em uma semana com tempo planejado de menos de ${formatDuration(under)}, cada proporção pode ficar até ${formatDuration(tolerance)} fora dos seus limites.`,
     keySessionsAWeek: (count) => `Treinos-chave: ${count} por semana.`,
     keySessionsAWeekRange: (least, most) =>
       `Treinos-chave: de ${least} a ${most} por semana.`,
@@ -136,10 +136,10 @@ export const methodologyWords = catalog({
     most: 'Máximo',
   },
   es: {
-    lede: 'Una metodología para el plan, elegida entre las instaladas.',
+    lede: 'Una sola metodología para el plan, elegida entre las instaladas.',
     whatReadsIt: 'El plan generado en Planificación lee la metodología.',
     importFirst:
-      'Importa primero el historial, en la sección Intervals.icu, más arriba: no hay metodología elegida sin atleta, y no hay atleta antes de que llegue algún dato.',
+      'Importa primero el historial, en la sección Intervals.icu, más arriba: la metodología se elige para un atleta, y no hay atleta antes de que llegue algún dato.',
 
     gone: (id) =>
       `La metodología elegida antes, ${id}, ya no está instalada. Elige otra.`,
@@ -160,7 +160,7 @@ export const methodologyWords = catalog({
     week: 'La semana',
     shares: 'Proporciones de la semana',
     shortWeek: (under, tolerance) =>
-      `En una semana con un tiempo planificado de menos de ${formatDuration(under)}, cada proporción puede desviarse hasta ${formatDuration(tolerance)}.`,
+      `En una semana con un tiempo planificado de menos de ${formatDuration(under)}, cada proporción puede quedar hasta ${formatDuration(tolerance)} fuera de sus límites.`,
     keySessionsAWeek: (count) => `Sesiones clave: ${count} por semana.`,
     keySessionsAWeekRange: (least, most) =>
       `Sesiones clave: de ${least} a ${most} por semana.`,
@@ -205,7 +205,7 @@ export const longSessionShareWords = catalog({
     run: (share) =>
       `A corrida longa: no máximo ${formatShare(share)} da semana.`,
     swim: (share) =>
-      `A natação longa: no máximo ${formatShare(share)} da semana.`,
+      `O treino longo de natação: no máximo ${formatShare(share)} da semana.`,
   },
   es: {
     bike: (share) =>
@@ -213,7 +213,7 @@ export const longSessionShareWords = catalog({
     run: (share) =>
       `El rodaje largo: como máximo el ${formatShare(share)} de la semana.`,
     swim: (share) =>
-      `La natación larga: como máximo el ${formatShare(share)} de la semana.`,
+      `La sesión larga de natación: como máximo el ${formatShare(share)} de la semana.`,
   },
 })
 
