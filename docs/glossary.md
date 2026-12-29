@@ -26,6 +26,8 @@ and nobody has read them yet.
 The eight rows with the path of `recordingWords.ts` and a line above 100 were added on 2026-12-28
 with the table of repeats on an activity's page (spec 4.1), after a blind reading of its
 Portuguese by a model; the athlete has not read them yet.
+The rows whose path is `P/calendar/steadyWords.ts` were added on 2026-12-29 with the section
+Steady work of that page (spec 4.1), and nobody has read them yet.
 The 29 rows under Statistics of the section Intensity, and the 17 after them of the section Recovery
 signals, were added on 2026-12-28 and were true then; the athlete has not read them either.
 
@@ -124,6 +126,10 @@ Rules for every translator.
 | Highest / Fastest (of the seconds a point stands for) | "highest 312 W" `P/calendar/recordingWords.ts:14` | máxima 312 W / mais rápido 4:05/km | máxima 312 W / más rápido 4:05/km | Agrees with power and heart rate, feminine, and with pace, masculine. |
 | Altitude | "Altitude" `P/calendar/recordingWords.ts:11` | Altitude | Altitud |  |
 | Power curve | "Left out of the power curve" `P/calendar/activityPageWords.ts:193` | Curva de potência | Curva de potencia | **?** The sentence ends "conta como ausência de potência" / "cuenta como ausencia de potencia": "zero de potência" / "potencia cero" says a number the English does not. |
+| Steady work | "Steady work" `P/calendar/steadyWords.ts:9` | Trabalho constante | Trabajo constante | **?** The heading of the part, of a ride at an even power. "Constant" is the power, not the athlete's habit. The part measured: "a parte constante" / "la parte constante"; "not steady enough": "não foi constante o bastante" / "no fue lo bastante constante". |
+| Decoupling | "Decoupling: how much the power" `P/calendar/steadyWords.ts:16` | Desacoplamento | Desacoplamiento | **?** How far power over heart rate changed from one half to the other. Always with its sentence of what it is: the word alone says little. |
+| Power to heart rate | "Power to heart rate fell by" `P/calendar/steadyWords.ts:12` | A relação entre potência e frequência cardíaca | La relación entre potencia y frecuencia cardíaca | One divided by the other. "Fell" / "rose": "caiu" / "subiu", "bajó" / "subió". |
+| First half / Second half (of the steady part) | "from the first half to the second" `P/calendar/steadyWords.ts:12` | Primeira metade / Segunda metade | Primera mitad / Segunda mitad | Feminine in both. In the table the head is "Half", "Metade" / "Mitad", and its rows "Primeira" / "Segunda", "Primera" / "Segunda". |
 | Starts from (a load) | "starts from" `P/planning/reportBlockWords.tsx:38` | Parte de | Parte de | The server says it of the same load: "toda semana parte da carga já feita". |
 | To catch up | "Nothing is added to catch up" `B/words/catalogs/report.yaml:7` | Para compensar | Para compensar | **?** "Recuperar" weighed: it clashes with Recovery and with a session made up. |
 | Worked out as usual | "is worked out as usual" `B/words/catalogs/report.yaml:10` | Calculada normalmente | Se calcula con normalidad | **?** Of a load. "Como sempre" / "como siempre" weighed. |
