@@ -1,10 +1,18 @@
+import { loggedIn } from './backend'
 import {
   complianceExample,
+  curveCheckExample,
+  dataCheckExample,
   distributionExample,
+  loadExample,
   paceCurveExample,
+  powerCurveExample,
+  thresholdsExample,
   volumeExample,
   wellnessExample,
 } from './examples'
+import { accountLanguageRoutes } from './language'
+import type { Language } from '../words/language'
 
 /** What the Volume section asks as it opens: twelve weeks. */
 export const VOLUME = 'GET /api/v1/stats/volume?weeks=12'
@@ -33,3 +41,16 @@ export const weekBarsRoutes = {
   [PACE_CURVE]: () => Response.json(paceCurveExample),
   [WELLNESS]: () => Response.json(wellnessExample),
 }
+
+/** All that the Statistics screen asks for, its data checks included, for an account that speaks `language`. */
+export const statisticsRoutes = (language: Language) => ({
+  'GET /api/v1/auth/me': loggedIn,
+  ...accountLanguageRoutes(language),
+  'GET /api/v1/athlete/thresholds': () => Response.json(thresholdsExample),
+  'GET /api/v1/stats/load?sport=all': () => Response.json(loadExample),
+  'GET /api/v1/stats/power-curve': () => Response.json(powerCurveExample),
+  'GET /api/v1/stats/data-check': () => Response.json(dataCheckExample),
+  'GET /api/v1/stats/data-check/power-curve': () =>
+    Response.json(curveCheckExample),
+  ...weekBarsRoutes,
+})
