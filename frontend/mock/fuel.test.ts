@@ -1,4 +1,12 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest'
 import type {
   FuelSaid,
   PlannedSessionDetail,
@@ -16,13 +24,14 @@ let handler: Handler
 
 beforeAll(() => {
   vi.useFakeTimers({ toFake: ['Date'] })
-  vi.setSystemTime('2026-12-30T12:00:00Z')
   const { configureServer } = mockBackend()
   const server = {
     middlewares: { use: (given: Handler) => (handler = given) },
   }
   ;(configureServer as unknown as (server: object) => void)(server)
 })
+// Before each test: the set-up of the tests puts the real clock back after each.
+beforeEach(() => vi.setSystemTime('2026-12-30T12:00:00Z'))
 afterAll(() => vi.useRealTimers())
 
 function read<Answer>(path: string, scene: string): Answer {

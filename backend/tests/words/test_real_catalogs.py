@@ -27,6 +27,8 @@ from app.words.wording import in_language, is_known, own_catalogs
 from tests.words import (
     calendar,
     check_in,
+    coach,
+    conditions,
     frame,
     methodologies,
     planning_rest,
@@ -43,6 +45,8 @@ from tests.words import (
 LISTED: tuple[str, ...] = (
     *frame.SENTENCES,
     *calendar.SENTENCES,
+    *coach.SENTENCES,
+    *conditions.SENTENCES,
     *planning_week.SENTENCES,
     *planning_rules.SENTENCES,
     *planning_rest.SENTENCES,
@@ -143,12 +147,8 @@ def test_the_two_refusals_of_a_report_that_cannot_be_written_are_the_entries_of_
 def test_what_has_no_words_on_purpose_is_known_to_no_catalog() -> None:
     """The day one of these leaves by a route, it gets words and moves to the list above."""
     assert len(planning_rest.NEVER_LEAVE) == 15
-    assert len(planning_rest.OF_THE_COACHS_DRAFTS) == 13
-    assert [
-        one
-        for one in (*planning_rest.NEVER_LEAVE, *planning_rest.OF_THE_COACHS_DRAFTS)
-        if is_known(one)
-    ] == []
+    assert len(coach.TO_THE_MODEL) == 5
+    assert [one for one in (*planning_rest.NEVER_LEAVE, *coach.TO_THE_MODEL) if is_known(one)] == []
 
 
 def test_the_thresholds_of_settings_say_24_sentences_each_an_entry_of_its_own() -> None:
@@ -303,6 +303,29 @@ def test_what_a_source_backs_keeps_its_field_paths_and_its_quotations(
 
     assert Counter(sources.paths_in(said)) == Counter(sources.paths_in(text))
     assert re.findall(r'"[^"]*"', said) == re.findall(r'"[^"]*"', text)
+
+
+def test_the_coachs_panel_says_each_sentence_from_an_entry_of_its_own() -> None:
+    """A new end of a turn, a new case of a written week or a new tool fails until it has
+    words. Each is an entry to the letter, as it leaves, and none from a template."""
+    fixed = {one.en for one in ENTRIES if not one.is_template}
+
+    assert len(coach.ENDS) == 11
+    assert len(coach.ROUTES) == 7
+    assert (len(coach.EDITOR), len(coach.WRITTEN)) == (2, 10)
+    assert len(coach.LABELS) == 13
+    assert len(coach.SENT) == 18
+    assert set(coach.SENTENCES) <= fixed
+
+
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_a_draft_of_the_coachs_that_cannot_be_used_is_refused_with_no_mark_at_its_end(
+    language: Language,
+) -> None:
+    """The screen closes it with a full stop itself."""
+    for sentence in (*coach.EDITOR, *coach.WRITTEN):
+        said = in_language(sentence, language)
+        assert said[-1].isalpha(), said
 
 
 # --- a sync or an import refused over deletions -----------------------------------------------

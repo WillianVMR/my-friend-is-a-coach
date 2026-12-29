@@ -1,14 +1,18 @@
 import { useId } from 'react'
 import type { SessionsDraftWarning } from '../../api/types'
-import { formatWeekdayAndDay } from '../../format'
+import { violationWords } from '../../pages/planning/violationWords'
+import { useWords } from '../../words/useLanguage'
 import styles from './coach.module.css'
 
-/** Where a rule is broken, before its sentence, as Planning says it. */
-function whereOf({ day, start }: SessionsDraftWarning): string {
-  if (day === null) return ''
+/** A rule broken in one line, as Planning says it: where, then the server's sentence. */
+function lineOf(
+  { day, start, sentence }: SessionsDraftWarning,
+  words: (typeof violationWords)['en'],
+): string {
+  if (day === null) return sentence
   return start === null
-    ? `${formatWeekdayAndDay(day)}: `
-    : `${formatWeekdayAndDay(day)}, ${start}: `
+    ? words.onDay(day, sentence)
+    : words.onDayAt(day, start, sentence)
 }
 
 /**
@@ -22,17 +26,15 @@ export function DraftWarnings({
 }: {
   warnings: SessionsDraftWarning[] | undefined
 }) {
+  const words = useWords(violationWords)
   const headingId = useId()
   if (warnings === undefined || warnings.length === 0) return null
   return (
     <>
-      <h4 id={headingId}>Rules this week breaks</h4>
+      <h4 id={headingId}>{words.weekBreaks}</h4>
       <ul aria-labelledby={headingId} className={styles.draftList}>
         {warnings.map((one, index) => (
-          <li key={index}>
-            {whereOf(one)}
-            {one.sentence}
-          </li>
+          <li key={index}>{lineOf(one, words)}</li>
         ))}
       </ul>
     </>

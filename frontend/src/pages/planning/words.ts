@@ -1,5 +1,4 @@
 import type {
-  BrickKind,
   PlanEvent,
   PlanEventDay,
   BriefBy,
@@ -17,14 +16,12 @@ import type {
   PlanSession,
   SessionCommand,
   SessionDouble,
-  SetBy,
   Weekday,
   WeekEvent,
   WeekKind,
 } from '../../api/types'
 import { formatWeekdayInFull } from '../../format'
 import { shiftDays } from '../calendar/days'
-import { WEEKDAY_NAMES } from '../settings/weekdays'
 import { wordsNow, type WordsOf } from '../../words/catalog'
 import { listOf } from '../../words/intl'
 import { actionWords } from './editorWords'
@@ -41,86 +38,46 @@ import {
   markerGoalWords,
   phaseFocusWords,
   phaseWords,
-  planSportWords,
   planWords,
   raiseMarkerWords,
-  setByWords,
   testWords,
   weekEventWords,
   weekFocusWords,
   weekKindWords,
 } from './planWords'
 import {
-  brickWords,
   doubleDayWords,
   driftFieldWords,
   outsideWords,
   sessionMarkShortWords,
   sessionMarkWords,
-  sessionSportWords,
 } from './sessionWords'
 
 /**
  * The codes of a plan in the screen's words (spec 10.1 and 10.2). Only words:
  * the sentences of a plan are the server's, and are shown as it sends them.
  *
- * They are English, whatever language is spoken, for the coach's cards, which
- * are not worded in the others yet. Their words are in
- * `planWords.ts`, `sessionWords.ts`, `editorWords.ts` and `historyWords.ts`,
- * in every language: a component of a worded page reads a
- * map there with `useWords`, and calls the functions here whose names end in
- * `Now`. Days and numbers are written by `format.ts`, in the language spoken,
- * in both.
+ * The words are in `planWords.ts`, `sessionWords.ts`, `editorWords.ts` and
+ * `historyWords.ts`, in every language: a component reads a map there with
+ * `useWords`, and calls the functions here whose names end in `Now`. The rest
+ * is English whatever language is spoken, from before those pages were worded,
+ * and no screen reads it any more. Days and numbers are written by
+ * `format.ts`, in the language spoken, in both.
  */
 
 export const PHASE_NAMES: Record<PhaseName, string> = phaseWords.en
 
 export const KIND_NAMES: Record<WeekKind, string> = weekKindWords.en
 
-/**
- * What gave a week its target load: the name of the figure, and what stands
- * beside it or after "set by" in a sentence, so in small letters. The limit
- * on fitness gain is the methodology's rule, which Settings lists; the most
- * the availability holds is the load of the heaviest week that can be built
- * in it (spec 10.2).
- */
-export const SET_BY_LABEL = planWords.en.setBy
-
-export const SET_BY_NAMES: Record<SetBy, string> = setByWords.en
-
 /** Words that stand alone, in a figure or a cell: with a capital. */
 export const standingAlone = (words: string) =>
   words.charAt(0).toUpperCase() + words.slice(1)
-
-/**
- * The sport of a planned session, as a word beside its title, so that it is
- * read without the colour of its card: Ride, Run, Swim. "Planned ride" on the
- * Calendar and on the session's page takes it in small letters.
- */
-export const SESSION_SPORTS: Record<PlannedSport, string> = sessionSportWords.en
-
-/** One of a plan's sports, as a row of what a week adds up to by sport. */
-export const SPORT_NAMES: Record<PlannedSport, string> = planSportWords.en
-
-/**
- * The kinds of brick in words, in race order. After a colon they are taken in
- * small letters: "Brick: bike, then run".
- */
-export const BRICK_NAMES: Record<BrickKind, string> = brickWords.en
 
 /**
  * A brick asked of the week that the week does not hold: its day and kind in
  * words, then the server's sentence of why. Planning says it of a generated
  * week, the coach's panel of a drafted one (step C3 of the coach).
  */
-export const leftOutSentence = ({ day, kind, sentence }: LeftOut) =>
-  planWords.en.brickLeftOut(
-    formatWeekdayInFull(day),
-    brickInLineWords.en[kind],
-    sentence,
-  )
-
-/** `leftOutSentence` in the language spoken. */
 export const leftOutSentenceNow = ({ day, kind, sentence }: LeftOut) =>
   wordsNow(planWords).brickLeftOut(
     formatWeekdayInFull(day),
@@ -169,10 +126,6 @@ export const doublePlaceNow = ({ session, sessions }: SessionDouble) =>
 export const doubleSentenceNow = ({ session, sessions }: SessionDouble) =>
   wordsNow(doubleDayWords).sentence(session, sessions)
 
-export const doublesLeftOutSentence = ({ day, sentence }: DoubleLeftOut) =>
-  planWords.en.doubleLeftOut(WEEKDAY_NAMES[day], sentence)
-
-/** `doublesLeftOutSentence` in the language spoken. */
 export const doublesLeftOutSentenceNow = ({ day, sentence }: DoubleLeftOut) =>
   wordsNow(planWords).doubleLeftOut(weekdayNow(day), sentence)
 

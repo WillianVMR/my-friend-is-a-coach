@@ -4,7 +4,9 @@ import { deleteConversation } from '../../api/coach'
 import { explain } from '../../api/explain'
 import type { ConversationListed } from '../../api/types'
 import { formatDayOfInstant } from '../../format'
+import { useWords } from '../../words/useLanguage'
 import styles from './coach.module.css'
+import { earlierWords } from './panelWords'
 
 /**
  * The earlier conversations, newest first, each opened by its title, each
@@ -19,11 +21,13 @@ export function Earlier({
   onOpen: (id: string) => void
   onDeleted: (id: string) => void
 }) {
+  const words = useWords(earlierWords)
   const client = useQueryClient()
   const headingId = useId()
   const [asking, setAsking] = useState<string | null>(null)
   const [deleting, setDeleting] = useState(false)
-  const [problem, setProblem] = useState<string | null>(null)
+  // Why the last conversation was not deleted; put into words when it is drawn.
+  const [problem, setProblem] = useState<{ error: unknown } | null>(null)
   const deleteButtons = useRef(new Map<string, HTMLButtonElement>())
   // The Delete button the focus goes back to once the question is gone.
   const focusBack = useRef<string | null>(null)
@@ -56,7 +60,7 @@ export function Earlier({
       setAsking(null)
       onDeleted(id)
     } catch (error) {
-      setProblem(explain(error))
+      setProblem({ error })
     } finally {
       setDeleting(false)
     }
@@ -64,7 +68,7 @@ export function Earlier({
 
   return (
     <section aria-labelledby={headingId} className={styles.earlier}>
-      <h3 id={headingId}>Earlier conversations</h3>
+      <h3 id={headingId}>{words.heading}</h3>
       <ul>
         {conversations.map((conversation) => (
           <li key={conversation.id}>
@@ -72,7 +76,7 @@ export function Earlier({
               <DeleteQuestion
                 title={conversation.title}
                 deleting={deleting}
-                problem={problem}
+                problem={problem === null ? null : explain(problem.error)}
                 onDelete={() => void remove(conversation.id)}
                 onKeep={() => keep(conversation.id)}
               />
@@ -96,10 +100,10 @@ export function Earlier({
                     else deleteButtons.current.delete(conversation.id)
                   }}
                   className={styles.quiet}
-                  aria-label={`Delete ${conversation.title}`}
+                  aria-label={words.deleteOne(conversation.title)}
                   onClick={() => ask(conversation.id)}
                 >
-                  Delete
+                  {words.delete}
                 </button>
               </div>
             )}
@@ -124,6 +128,7 @@ function DeleteQuestion({
   onDelete: () => void
   onKeep: () => void
 }) {
+  const words = useWords(earlierWords)
   const questionId = useId()
   const group = useRef<HTMLDivElement>(null)
   useEffect(() => group.current?.focus(), [])
@@ -136,7 +141,7 @@ function DeleteQuestion({
       tabIndex={-1}
       className={styles.question}
     >
-      <p id={questionId}>Delete &ldquo;{title}&rdquo;? It cannot be undone.</p>
+      <p id={questionId}>{words.question(title)}</p>
       {problem !== null && (
         <p role="alert" className={styles.problem}>
           {problem}
@@ -149,10 +154,10 @@ function DeleteQuestion({
           disabled={deleting}
           onClick={onDelete}
         >
-          Delete it
+          {words.deleteIt}
         </button>
         <button type="button" className={styles.quiet} onClick={onKeep}>
-          Keep it
+          {words.keepIt}
         </button>
       </div>
     </div>

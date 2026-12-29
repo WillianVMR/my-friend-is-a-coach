@@ -4,24 +4,32 @@ import { Link } from 'react-router'
 import { applyChangesDraft } from '../../api/coach'
 import { explain } from '../../api/explain'
 import type { ShownChangesDraft } from '../../api/types'
-import { formatDay } from '../../format'
+import { summaryWords } from '../../pages/calendar/summaryWords'
 import {
   Figures,
   Rules,
   Sessions,
   Zones,
 } from '../../pages/planning/impactParts'
+import { previewWords } from '../../pages/planning/previewWords'
+import { weekWords } from '../../pages/planning/weekWords'
+import { useWords } from '../../words/useLanguage'
+import { frameWords } from '../frameWords'
 import styles from './coach.module.css'
-import { UNDER_WAY } from './SessionsDraftCard'
+import {
+  draftButtonWords,
+  draftHeadingWords,
+  draftStandingWords,
+} from './draftWords'
 
 type State =
   { phase: 'idle' } | { phase: 'sending' } | { phase: 'failed'; error: unknown }
 
-/** What a draft of changes says of itself once it is no longer offered. */
+/** What a draft of changes says of itself once it is no longer offered, by the name of its words. */
 const CHANGES_DRAFT_SAYS = {
-  used: 'This week has this change.',
-  replaced: 'A newer draft replaced this one.',
-  past: 'The week changed since this draft.',
+  used: 'changeUsed',
+  replaced: 'replaced',
+  past: 'weekChanged',
 } as const
 
 /**
@@ -48,17 +56,25 @@ export function ChangesDraftCard({
   /** The athlete follows the link to Planning. */
   onLeave: () => void
 }) {
+  const headings = useWords(draftHeadingWords)
+  const standings = useWords(draftStandingWords)
+  const buttons = useWords(draftButtonWords)
+  const { whatChanges, applying } = useWords(previewWords)
+  const { seeIt } = useWords(summaryWords)
+  const { planning } = useWords(frameWords)
+  const ofTheWeek = useWords(weekWords)
   const headingId = useId()
   const client = useQueryClient()
   const [state, setState] = useState<State>({ phase: 'idle' })
-  const week = `the week of ${formatDay(draft.week_start)} to ${formatDay(draft.week_end)}`
 
   // The refusal of the last press, in words, said once, as the card of a
   // draft of sessions says it: left out when it is the very sentence the card
   // now says of where the draft stands, and said in its place when it begins
   // with it.
   const standingSays =
-    draft.standing === 'offered' ? null : CHANGES_DRAFT_SAYS[draft.standing]
+    draft.standing === 'offered'
+      ? null
+      : standings[CHANGES_DRAFT_SAYS[draft.standing]]
   const said = state.phase === 'failed' ? explain(state.error) : null
   const refusal = said === standingSays ? null : said
   const saysStanding =
@@ -78,16 +94,23 @@ export function ChangesDraftCard({
   const { before, after } = draft
   return (
     <article aria-labelledby={headingId} className={styles.draft}>
-      <h3 id={headingId}>The coach&apos;s change for {week}</h3>
+      <h3 id={headingId}>
+        {headings.change(draft.week_start, draft.week_end)}
+      </h3>
       {/* The server says whether the week has started; the card only says so. */}
-      {draft.under_way && draft.standing === 'offered' && <p>{UNDER_WAY}</p>}
+      {draft.under_way && draft.standing === 'offered' && (
+        <p>{standings.underWay}</p>
+      )}
       <p>
-        <span className={styles.draftName}>Why:</span> {draft.why}
+        <span className={styles.draftName}>
+          {ofTheWeek.briefLine(ofTheWeek.why)}
+        </span>{' '}
+        {draft.why}
       </p>
       {/* A used draft's week is on Planning, as stored: the link leads there. */}
       {draft.standing !== 'used' && (
         // Named and not headed: its parts have headings of their own.
-        <section aria-label="What this changes">
+        <section aria-label={whatChanges}>
           <Sessions before={before} after={after} saysAddedAndDeleted />
           <Figures before={before} after={after} />
           <Zones before={before} after={after} />
@@ -105,14 +128,14 @@ export function ChangesDraftCard({
           disabled={state.phase === 'sending'}
           onClick={() => void apply()}
         >
-          {state.phase === 'sending' ? 'Applying…' : 'Apply this change'}
+          {state.phase === 'sending' ? applying : buttons.apply}
         </button>
       )}
       {saysStanding && <p>{standingSays}</p>}
       {draft.standing === 'used' && (
         <p>
           <Link to="/planning" onClick={onLeave}>
-            See it on Planning
+            {seeIt(planning)}
           </Link>
         </p>
       )}

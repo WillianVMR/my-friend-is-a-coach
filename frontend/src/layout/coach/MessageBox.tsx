@@ -1,13 +1,12 @@
 import { useId, type FormEvent, type KeyboardEvent, type Ref } from 'react'
 import type { ShownAbout } from '../../api/types'
+import { useWords } from '../../words/useLanguage'
 import { AttachedChips } from './AboutChips'
 import styles from './coach.module.css'
+import { messageBoxWords } from './panelWords'
 
 /** The longest message the server takes, in characters once trimmed (spec 16). */
 const LONGEST = 4_000
-
-/** Said by the box when a fourth workout is attached. */
-const TOO_MANY_ATTACHED = 'A message can point at three workouts at most.'
 
 /**
  * Where the athlete writes to the coach. Enter sends, Shift+Enter makes a new
@@ -44,6 +43,7 @@ export function MessageBox({
   onStop: () => void
   boxRef: Ref<HTMLTextAreaElement>
 }) {
+  const words = useWords(messageBoxWords)
   const boxId = useId()
   const limitId = useId()
   const tooManyId = useId()
@@ -79,7 +79,7 @@ export function MessageBox({
       }
       onSubmit={send}
     >
-      <label htmlFor={boxId}>Message to the coach</label>
+      <label htmlFor={boxId}>{words.label}</label>
       <AttachedChips attached={attached} onDetach={onDetach} />
       <textarea
         id={boxId}
@@ -96,12 +96,12 @@ export function MessageBox({
       />
       {atLimit && (
         <p id={limitId} className={styles.limit}>
-          A message to the coach can be at most 4,000 characters.
+          {words.longest}
         </p>
       )}
       {tooMany && (
         <p id={tooManyId} role="status" className={styles.limit}>
-          {TOO_MANY_ATTACHED}
+          {words.mostAttached}
         </p>
       )}
       {refusal !== null && (
@@ -119,7 +119,7 @@ export function MessageBox({
             if (!stopping) onStop()
           }}
         >
-          Stop
+          {words.stop}
         </button>
       ) : (
         <button
@@ -128,7 +128,7 @@ export function MessageBox({
           className={`button ${styles.send}`}
           aria-disabled={!sendable}
         >
-          Send
+          {words.send}
         </button>
       )}
     </form>

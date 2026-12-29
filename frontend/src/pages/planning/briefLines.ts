@@ -1,13 +1,8 @@
-import type {
-  DraftBrief,
-  PlannedSport,
-  Weekday,
-  WeekBriefSet,
-} from '../../api/types'
+import type { DraftBrief, PlannedSport, WeekBriefSet } from '../../api/types'
 import { formatDuration, formatNumber, formatPercent } from '../../format'
-import { wordsNow, type WordsOf } from '../../words/catalog'
-import { WEEKDAY_NAMES } from '../settings/weekdays'
+import { wordsNow } from '../../words/catalog'
 import {
+  briefPartInLineWords,
   briefPartWords,
   briefValueWords,
   splitShareWords,
@@ -23,9 +18,8 @@ import { weekdayNow } from './words'
 /**
  * A week's brief in lines, one for each part it set, in the words and the
  * order of the brief's form (the week brief, stage 3). Planning lists a
- * generated week's brief so, in the language spoken (`briefLinesNow`), and the
- * coach's panel a draft's (step C3 of the coach), in English until the panel
- * is worded (`briefLines`). Every value is the server's.
+ * generated week's brief so, and the coach's panel a draft's (step C3 of the
+ * coach). Every value is the server's.
  */
 
 /** The parts of a brief, as a generated week's and a coach's draft both hold them. */
@@ -59,43 +53,6 @@ export function partsOfDraft(brief: DraftBrief): BriefParts {
   }
 }
 
-/** What the lines are made of, in one language. */
-interface Says {
-  part: WordsOf<typeof briefPartWords.en>
-  value: WordsOf<typeof briefValueWords.en>
-  share: WordsOf<typeof splitShareWords.en>
-  brick: WordsOf<typeof brickInLineWords.en>
-  sport: WordsOf<typeof planSportInLineWords.en>
-  long: WordsOf<typeof longWords.en>
-  plan: WordsOf<typeof planWords.en>
-  weekday: (weekday: Weekday) => string
-  percent: (percent: number) => string
-}
-
-const IN_ENGLISH: Says = {
-  part: briefPartWords.en,
-  value: briefValueWords.en,
-  share: splitShareWords.en,
-  brick: brickInLineWords.en,
-  sport: planSportInLineWords.en,
-  long: longWords.en,
-  plan: planWords.en,
-  weekday: (weekday) => WEEKDAY_NAMES[weekday],
-  percent: (percent) => `${percent}%`,
-}
-
-const inTheLanguageSpoken = (): Says => ({
-  part: wordsNow(briefPartWords),
-  value: wordsNow(briefValueWords),
-  share: wordsNow(splitShareWords),
-  brick: wordsNow(brickInLineWords),
-  sport: wordsNow(planSportInLineWords),
-  long: wordsNow(longWords),
-  plan: wordsNow(planWords),
-  weekday: weekdayNow,
-  percent: formatPercent,
-})
-
 /**
  * The shares of a split in one line, in the language spoken, each percentage
  * as its caller wrote it: "Bike 50%, Run 30%, Swim 20%", "bike 50%, corrida
@@ -111,53 +68,51 @@ export const splitInWordsNow = (
 }
 
 /** One line for each part the brief set, in the order of the brief's form. */
-export const briefLines = (brief: BriefParts): BriefLine[] =>
-  linesOf(brief, IN_ENGLISH)
-
-/** `briefLines` in the language spoken. */
-export const briefLinesNow = (brief: BriefParts): BriefLine[] =>
-  linesOf(brief, inTheLanguageSpoken())
-
-function linesOf(brief: BriefParts, says: Says): BriefLine[] {
+export function briefLinesNow(brief: BriefParts): BriefLine[] {
+  const part = wordsNow(briefPartWords)
+  const value = wordsNow(briefValueWords)
+  const share = wordsNow(splitShareWords)
+  const brick = wordsNow(brickInLineWords)
+  const sportName = wordsNow(planSportInLineWords)
+  const long = wordsNow(longWords)
+  const { levelInLine } = wordsNow(planWords)
   const lines: BriefLine[] = []
   if (brief.load !== null) {
     lines.push({
       code: 'load',
-      name: says.part.load,
+      name: part.load,
       value: formatNumber(brief.load),
     })
   }
   if (brief.split !== null) {
     lines.push({
       code: 'split',
-      name: says.part.split,
-      value: says.value.shares(
-        brief.split.map((one) =>
-          says.share[one.sport](says.percent(one.percent)),
-        ),
+      name: part.split,
+      value: value.shares(
+        brief.split.map((one) => share[one.sport](formatPercent(one.percent))),
       ),
     })
   }
   if (brief.bricks !== null) {
     lines.push({
       code: 'bricks',
-      name: says.part.bricks,
+      name: part.bricks,
       value:
         brief.bricks.length === 0
-          ? says.value.noBrick
+          ? value.noBrick
           : brief.bricks
-              .map((one) => `${says.weekday(one.day)}, ${says.brick[one.kind]}`)
+              .map((one) => `${weekdayNow(one.day)}, ${brick[one.kind]}`)
               .join('; '),
     })
   }
   if (brief.days !== null) {
     lines.push({
       code: 'days',
-      name: says.part.days,
+      name: part.days,
       value: brief.days
         .map((one) => {
-          const sports = one.sports.map((sport) => says.sport[sport])
-          return `${says.weekday(one.day)}, ${says.value.sports(sports)}`
+          const sports = one.sports.map((sport) => sportName[sport])
+          return `${weekdayNow(one.day)}, ${value.sports(sports)}`
         })
         .join('; '),
     })
@@ -165,15 +120,15 @@ function linesOf(brief: BriefParts, says: Says): BriefLine[] {
   if (brief.keys !== null) {
     lines.push({
       code: 'keys',
-      name: says.part.keys,
+      name: part.keys,
       value:
         brief.keys.length === 0
-          ? says.value.noKey
+          ? value.noKey
           : brief.keys
               .map((one) =>
                 one.level === null
                   ? one.name
-                  : `${one.name}, ${says.plan.levelInLine(one.level + 1)}`,
+                  : `${one.name}, ${levelInLine(one.level + 1)}`,
               )
               .join('; '),
     })
@@ -181,7 +136,7 @@ function linesOf(brief: BriefParts, says: Says): BriefLine[] {
   for (const one of brief.long ?? []) {
     lines.push({
       code: `long ${one.sport}`,
-      name: says.long[one.sport],
+      name: long[one.sport],
       value: formatDuration(one.seconds),
     })
   }
@@ -189,39 +144,29 @@ function linesOf(brief: BriefParts, says: Says): BriefLine[] {
 }
 
 /**
- * The names of the parts a brief did not set, in the order of the
- * brief's form, among those a week of the plan's sports has: the split and
- * the bricks only for a plan of more than one sport, the long ride and the
- * long run only for a plan with that sport. `sports` are the plan's sports as
- * the server listed them with the week (`by_sport`), never worked out here.
+ * The names of the parts a brief did not set, as they stand inside a line, in
+ * the order of the brief's form, among those a week of the plan's sports has:
+ * the split and the bricks only for a plan of more than one sport, the long
+ * ride and the long run only for a plan with that sport. `sports` are the
+ * plan's sports as the server listed them with the week (`by_sport`), never
+ * worked out here.
  */
-export const partsLeft = (
+export function partsLeftNow(
   brief: BriefParts,
   sports: PlannedSport[],
-): string[] => leftOf(brief, sports, IN_ENGLISH)
-
-/** `partsLeft` in the language spoken. */
-export const partsLeftNow = (
-  brief: BriefParts,
-  sports: PlannedSport[],
-): string[] => leftOf(brief, sports, inTheLanguageSpoken())
-
-function leftOf(
-  brief: BriefParts,
-  sports: PlannedSport[],
-  says: Says,
 ): string[] {
+  const words = wordsNow(briefPartInLineWords)
   const several = sports.length > 1
   const longs = brief.long ?? []
   const left: string[] = []
-  if (brief.load === null) left.push(says.part.load)
-  if (several && brief.split === null) left.push(says.part.split)
-  if (several && brief.bricks === null) left.push(says.part.bricks)
-  if (brief.days === null) left.push(says.part.days)
-  if (brief.keys === null) left.push(says.part.keys)
+  if (brief.load === null) left.push(words.load)
+  if (several && brief.split === null) left.push(words.split)
+  if (several && brief.bricks === null) left.push(words.bricks)
+  if (brief.days === null) left.push(words.days)
+  if (brief.keys === null) left.push(words.keys)
   for (const sport of ['bike', 'run'] as const) {
     if (sports.includes(sport) && !longs.some((one) => one.sport === sport)) {
-      left.push(says.long[sport])
+      left.push(words[sport])
     }
   }
   return left

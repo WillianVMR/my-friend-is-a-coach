@@ -1,21 +1,26 @@
 import { useId, useState } from 'react'
 import {
   useDataCheck,
-  type Count,
   type PacedActivityCheck,
   type RunsAndSwimsCheck,
 } from '../../api/stats'
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
 import {
-  countOf,
   formatChange,
   formatDay,
   formatNumber,
   formatShare,
 } from '../../format'
+import { useWords } from '../../words/useLanguage'
+import { activityPageWords } from '../calendar/activityPageWords'
+import { checksWords } from './checksWords'
+import { distributionWords } from './distributionWords'
+import { recoveryWords } from './recoveryWords'
 import { Marked } from './RidesCheckSection'
+import { runsAndSwimsCheckWords } from './runsAndSwimsCheckWords'
 import styles from './statistics.module.css'
+import { volumeWords } from './volumeWords'
 
 /**
  * Our load of each run and swim next to Intervals.icu's load from pace
@@ -26,13 +31,14 @@ import styles from './statistics.module.css'
  * here compares two numbers.
  */
 export function RunsAndSwimsCheckSection() {
+  const words = useWords(runsAndSwimsCheckWords)
   const headingId = useId()
   const check = useDataCheck()
 
   return (
     <section aria-labelledby={headingId} className={styles.check}>
       <h3 id={headingId} className={styles.checkHeading}>
-        Data check: runs and swims
+        {words.heading}
       </h3>
       {check.isPending ? (
         <Pending />
@@ -49,101 +55,80 @@ export function RunsAndSwimsCheckSection() {
   )
 }
 
-const SPORTS = { run: 'Run', swim: 'Swim' } as const
-
 function RunsAndSwims({ check }: { check: RunsAndSwimsCheck }) {
+  const words = useWords(runsAndSwimsCheckWords)
+  const shared = useWords(checksWords)
   const [all, setAll] = useState(false)
   const outside = check.activities.filter((one) => !one.load_agrees)
-  const within = `within ${formatShare(check.load_tolerance_share)} or ${check.load_tolerance_points} points`
+  const share = formatShare(check.load_tolerance_share)
+  const points = check.load_tolerance_points
 
   return (
     <>
-      <p className={styles.lede}>
-        Each run and swim is compared with Intervals.icu&apos;s load from pace,
-        our formula worked out with the threshold pace Intervals.icu recorded on
-        it, so that what is compared is the formula. Load agrees within{' '}
-        {formatShare(check.load_tolerance_share)} or{' '}
-        {check.load_tolerance_points} points of Intervals.icu&apos;s, whichever
-        is more. It is counted, and nothing is asked of it.
-      </p>
-      <p className={styles.note}>
-        Intervals.icu&apos;s training load for runs and swims is worked out from
-        heart rate, a different formula, so it is not what is compared here.
-      </p>
+      <p className={styles.lede}>{words.lede(share, points)}</p>
+      <p className={styles.note}>{words.notTrainingLoad}</p>
       {check.activities.length > 0 && (
         <p className={styles.note}>
-          {onAnotherThreshold(check.on_another_threshold)}
+          {words.onAnotherThreshold(check.on_another_threshold)}
         </p>
       )}
 
-      <div
-        role="group"
-        aria-label="Runs and swims that agree with Intervals.icu"
-      >
+      <div role="group" aria-label={words.counts}>
         <dl className={styles.verdicts}>
           <div className={styles.verdict}>
-            <dt>Runs</dt>
-            <dd>{agreeing(check.runs, within, 'run')}</dd>
+            <dt>{shared.runs}</dt>
+            <dd>
+              {check.runs.compared === 0
+                ? shared.noRunCompared
+                : shared.loadsAgreeing(
+                    check.runs.agreeing,
+                    check.runs.compared,
+                    share,
+                    points,
+                  )}
+            </dd>
           </div>
           <div className={styles.verdict}>
-            <dt>Swims</dt>
-            <dd>{agreeing(check.swims, within, 'swim')}</dd>
+            <dt>{shared.swims}</dt>
+            <dd>
+              {check.swims.compared === 0
+                ? shared.noSwimCompared
+                : shared.loadsAgreeing(
+                    check.swims.agreeing,
+                    check.swims.compared,
+                    share,
+                    points,
+                  )}
+            </dd>
           </div>
         </dl>
       </div>
 
       {check.activities.length === 0 ? (
-        <p className={styles.empty}>No run or swim to compare yet.</p>
+        <p className={styles.empty}>{words.noneYet}</p>
       ) : (
         <>
           {all || outside.length > 0 ? (
             <div className={styles.tableFrame}>
               <PacedTable
-                caption={
-                  all
-                    ? 'All runs and swims compared'
-                    : 'Runs and swims outside the tolerance'
-                }
+                caption={all ? words.all : words.outside}
                 activities={all ? check.activities : outside}
               />
             </div>
           ) : (
-            <p className={styles.note}>
-              No run or swim is outside the tolerance.
-            </p>
+            <p className={styles.note}>{words.noneOutside}</p>
           )}
           <button
             type="button"
             className={styles.quiet}
             onClick={() => setAll(!all)}
           >
-            {all
-              ? 'Show only the runs and swims outside the tolerance'
-              : `Show all ${countOf(check.activities.length, 'run or swim', 'runs and swims')}`}
+            {all ? words.showOutside : words.showAll(check.activities.length)}
           </button>
         </>
       )}
     </>
   )
-}
-
-/** How many of one sport agree, as the server counted them; a sport with none says so. */
-function agreeing(count: Count, within: string, sport: string): string {
-  if (count.compared === 0) return `No ${sport} compared`
-  return `${count.agreeing} of ${count.compared} ${within}`
-}
-
-/**
- * How many of the runs and swims compared have a load on the other screens
- * worked out with a threshold pace or CSS of the athlete's other than
- * Intervals.icu's. The server counts them; it is said, and judged against
- * nothing.
- */
-function onAnotherThreshold(count: number): string {
-  if (count === 0) {
-    return 'No run or swim compared uses another threshold pace or CSS of yours.'
-  }
-  return `${countOf(count, 'run or swim compared uses', 'runs and swims compared use')} another threshold pace or CSS of yours.`
 }
 
 /**
@@ -159,19 +144,25 @@ function PacedTable({
   caption: string
   activities: PacedActivityCheck[]
 }) {
+  const words = useWords(runsAndSwimsCheckWords)
+  const { loadDifference, untitledRun, untitledSwim } = useWords(checksWords)
+  const { load, run, swim } = useWords(volumeWords)
+  const { activity } = useWords(activityPageWords)
+  const { sport } = useWords(distributionWords)
+  const { day: dayLabel } = useWords(recoveryWords)
   return (
     <table className={styles.table}>
       <caption>{caption}</caption>
       <thead>
         <tr>
-          <th scope="col">Day</th>
+          <th scope="col">{dayLabel}</th>
           <th scope="col" className={styles.name}>
-            Activity
+            {activity}
           </th>
-          <th scope="col">Load difference</th>
-          <th scope="col">Load</th>
-          <th scope="col">Intervals.icu, from pace</th>
-          <th scope="col">Sport</th>
+          <th scope="col">{loadDifference}</th>
+          <th scope="col">{load}</th>
+          <th scope="col">{words.intervalsFromPace}</th>
+          <th scope="col">{sport}</th>
         </tr>
       </thead>
       <tbody>
@@ -184,7 +175,7 @@ function PacedTable({
                 target="_blank"
                 rel="noreferrer"
               >
-                {one.name ?? `Untitled ${one.sport}`}
+                {one.name ?? (one.sport === 'run' ? untitledRun : untitledSwim)}
               </a>
             </td>
             <td>
@@ -194,7 +185,7 @@ function PacedTable({
             </td>
             <td>{formatNumber(one.load)}</td>
             <td>{formatNumber(one.intervals_pace_load)}</td>
-            <td>{SPORTS[one.sport]}</td>
+            <td>{one.sport === 'run' ? run : swim}</td>
           </tr>
         ))}
       </tbody>

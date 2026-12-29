@@ -31,6 +31,7 @@ import {
   flaggedStretchWords,
 } from './calendar/activityPageWords'
 import { CheckIn } from './calendar/CheckIn'
+import { Conditions } from './calendar/Conditions'
 import { PlannedAs } from './calendar/Matched'
 import { garminWords } from './calendar/garminWords'
 import { unpairedWords } from './calendar/matchingWords'
@@ -156,8 +157,8 @@ function Detail({ activity }: { activity: ActivityDetail }) {
           kind: 'activity',
           id: activity.id,
           day: activity.day,
-          // English in every language, as the server's own word for it is.
-          title: activity.name ?? sharedCalendarWords.en.untitled,
+          // Shown on the chip alone: what is sent is the kind and the id.
+          title: activity.name ?? shared.untitled,
         }}
         paragraph={styles.ask}
       />
@@ -214,6 +215,8 @@ function Detail({ activity }: { activity: ActivityDetail }) {
           </p>
         )}
       </div>
+
+      <Conditions key={`conditions ${activity.id}`} activity={activity} />
 
       {/* The planned session it carried out (spec 13.1); nothing when none. */}
       {activity.planned !== null && <PlannedAs planned={activity.planned} />}
