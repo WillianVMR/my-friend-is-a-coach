@@ -205,10 +205,10 @@ const percentSign = () =>
 
 /**
  * A whole number of percent as the server gives it or takes it: 35 as 35%,
- * with the sign as `formatShare` writes it in the same language.
+ * −3 as −3%, with the sign as `formatShare` writes it in the same language.
  */
 export function formatPercent(percentage: number): string {
-  return `${whole().format(percentage)}${percentSign()}`
+  return `${withMinus(whole().format(percentage))}${percentSign()}`
 }
 
 /** A percentage the server gives to one decimal, always with it: 3.2 as 3.2%, 2 as 2.0%. */
@@ -524,6 +524,17 @@ export function formatMetres(metres: number): string {
 /** The length of a stretch of road: 850 m, and from a kilometre up 2.1 km. */
 export function formatRoadLength(metres: number): string {
   return metres < 1000 ? formatMetres(metres) : formatDistance(metres, 'bike')
+}
+
+const upToTwoDecimals = inEachLanguage(
+  (locale) => new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }),
+)
+
+/** A distance along the bottom of a chart, with no digit it does not need: 500 m, 1.5 km, 20 km. */
+export function formatDistanceTick(metres: number): string {
+  return metres < 1000
+    ? formatMetres(metres)
+    : `${upToTwoDecimals().format(metres / 1000)} km`
 }
 
 /** Whole metres climbed in an hour: 934 m/h, 1,050 m/h. */
