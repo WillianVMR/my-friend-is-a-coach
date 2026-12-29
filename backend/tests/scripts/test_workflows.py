@@ -28,6 +28,9 @@ SCHEDULED = {
         ("27 0 * * 1", "37 9 * * 1,2"),
         "scheduled-adaptation",
     ),
+    # Eight minutes after each sync, while the service is still awake, on a minute no other
+    # schedule has.
+    "garmin.yml": ("Scheduled Garmin fetch", "garmin", ("25 */3 * * *",), "scheduled-garmin"),
 }
 
 

@@ -40,7 +40,7 @@ def test_a_test_cannot_reach_garmin(garmin_guard: GarminGuard) -> None:
         app.state.open_garmin(TOKEN)
 
     # Whoever catches those, the test fails when it ends.
-    with pytest.raises(AssertionError, match="by ask_for_a_token, GarminReads"):
+    with pytest.raises(AssertionError, match="by request_token, GarminReads"):
         garmin_guard.check()
     garmin_guard.reached.clear()
 

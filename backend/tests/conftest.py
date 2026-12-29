@@ -116,7 +116,7 @@ def _no_real_way_out_for_the_check_of_garmin(monkeypatch: pytest.MonkeyPatch) ->
 
 
 # What `create_app` hands the application to reach Garmin with, by its name in `app.main`.
-_WAYS_TO_GARMIN = {name: vars(main)[name] for name in ("ask_for_a_token", "GarminReads")}
+_WAYS_TO_GARMIN = {name: vars(main)[name] for name in ("request_token", "GarminReads")}
 
 
 class GarminGuard:

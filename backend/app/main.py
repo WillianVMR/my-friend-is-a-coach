@@ -54,7 +54,7 @@ from app.auth.accounts import AccountsInTable
 from app.auth.rate_limit import LoginRateLimiter
 from app.chat.notes import check_notes
 from app.db.session import create_db_engine
-from app.ingestion.garmin import GarminReads, ask_for_a_token
+from app.ingestion.garmin import GarminReads, request_token
 from app.ingestion.intervals import IntervalsClient
 from app.methodology.benchmark_rides import (
     BENCHMARKS_FILE,
@@ -157,8 +157,8 @@ def create_app(
     # Replaceable, so tests can supply a fake Intervals.icu and a fixed time. The client is
     # made with the key it is handed: the one of the account it works for.
     app.state.intervals_client_factory = lambda key: IntervalsClient.with_key(settings, key)
-    # What the scheduled sync asks Garmin for a token with (spec 7.5), replaceable too.
-    app.state.ask_garmin = ask_for_a_token
+    # What the scheduled Garmin job asks for a token with (spec 7.5), replaceable too.
+    app.state.ask_garmin = request_token
     # And what reads Garmin with a token (spec 7.8).
     app.state.open_garmin = GarminReads
     app.state.clock = lambda: datetime.now(UTC)

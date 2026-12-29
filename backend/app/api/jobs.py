@@ -15,12 +15,13 @@ the publish those with a key to use, the adaptation those with an athlete. One a
 the other, since Intervals.icu limits the calls of an address, and the one that synced
 longest ago first. What one account's part ends in does not stop the next.
 
-The sync job also tries Garmin's door for the owner, once a day (spec 7.5). What comes of
-it is on Settings and never changes what the job answers.
+The Garmin job walks no accounts: the Garmin key is the owner's, so it works for the owner's
+account alone (spec 7.8). What Garmin answers never changes what the job answers.
 """
 
 import logging
 import traceback
+import uuid
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from time import monotonic
@@ -34,10 +35,13 @@ from app.api.adaptation import adapt_once
 from app.api.intervals import Work
 from app.api.publish import publish_once, refuse_with_writes_off
 from app.api.sync import AlreadyRunning, sync_once
-from app.auth.accounts import AccountsInTable, athlete_id_of_account, owner_account_id
+from app.auth.accounts import AccountsInTable, athlete_id_of_account
 from app.auth.credentials import accounts_with_a_key, can_hold_a_key
 from app.auth.job import require_job_secret
 from app.db.models import Account, SyncState
+from app.ingestion.garmin import Token
+from app.ingestion.garmin_fetch import fetch_once
+from app.ingestion.garmin_token import drop, keep, kept
 from app.ingestion.garmin_tries import try_once
 from app.settings import Settings
 
@@ -164,36 +168,14 @@ _ANSWERS: dict[int | str, dict[str, Any]] = {
     responses=_ANSWERS,
 )
 def sync(request: Request) -> Response:
-    """Sync each account that has a key, as the first call of Sync now does (spec 7.2), then
-    try Garmin's door (spec 7.5). Safe to repeat."""
+    """Sync each account that has a key, as the first call of Sync now does (spec 7.2). Safe to
+    repeat."""
     started = monotonic()
     settings: Settings = request.app.state.settings
     if not can_hold_a_key(settings):
         # Nobody has a key, and nothing is read to say so.
         return Response(status_code=status.HTTP_409_CONFLICT)
-    answer = _walk(started, _with_a_key(request), lambda one: sync_once(request, one))
-    _try_garmin(request, started)
-    return answer
-
-
-def _try_garmin(request: Request, started: float) -> None:
-    """Try Garmin's door with the owner's key, when one is set and there is time (spec 7.5).
-
-    Nothing it ends in leaves here: the job answers for the sync alone.
-    """
-    settings: Settings = request.app.state.settings
-    key = settings.garmin_api_key
-    if key is None or monotonic() - started >= WALK_SECONDS:
-        return
-    try:
-        engine, now = request.app.state.engine, request.app.state.clock()
-        with Session(engine) as session:
-            account_id = owner_account_id(session)
-        if account_id is not None:
-            try_once(engine, account_id, key, now=now, ask=request.app.state.ask_garmin)
-    except Exception as error:
-        # The class alone: a message may hold the key.
-        logger.error("The try at Garmin's door failed: %s", type(error).__name__)
+    return _walk(started, _with_a_key(request), lambda one: sync_once(request, one))
 
 
 # The publish job's answers, a ruling of step 14 of stage 2: the statuses
@@ -267,3 +249,79 @@ def adapt(request: Request) -> Response:
     started = monotonic()
     works = _with_an_athlete(request)
     return _walk(started, works, lambda one: adapt_once(request, one.athlete_id))
+
+
+_GARMIN_ANSWERS: dict[int | str, dict[str, Any]] = {
+    204: {
+        "description": "The job ended, whatever Garmin answered: it read what it may, or had "
+        "no key, no token or no athlete to read with"
+    },
+    401: {"description": "The job secret is missing or wrong"},
+    403: {"description": "No job secret is set on the service"},
+}
+
+
+@router.post(
+    "/garmin",
+    status_code=status.HTTP_204_NO_CONTENT,
+    response_class=Response,
+    responses=_GARMIN_ANSWERS,
+)
+def garmin(request: Request) -> Response:
+    """Fetch the owner's workouts and daily values from Garmin (spec 7.8), with the token kept or
+    the day's one request for another (spec 7.5). Safe to repeat."""
+    started = monotonic()
+    try:
+        _fetch_from_garmin(request, started)
+    except Exception as error:
+        # The class alone: a message may hold the key, the token or what the athlete trained.
+        logger.error("The Garmin job failed: %s", type(error).__name__)
+        return Response(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+def _fetch_from_garmin(request: Request, started: float) -> None:
+    """The Garmin job's work. No session is open while Garmin is asked."""
+    engine, now = request.app.state.engine, request.app.state.clock()
+    with Session(engine) as session:
+        _bring_in(request, session)
+        owner = session.scalars(select(Account).where(Account.owner)).one()
+        account_id, athlete_id = owner.id, athlete_id_of_account(session, owner)
+
+    token = _garmin_token(request, account_id, now)
+    if token is None or athlete_id is None:
+        return
+    with request.app.state.open_garmin(token.value) as reads:
+        ended = fetch_once(
+            engine,
+            account_id,
+            athlete_id,
+            reads,
+            now=now,
+            elapsed=lambda: monotonic() - started,
+        )
+    if ended in ("rate_limited", "unauthorized"):
+        # Without it nothing asks Garmin before the next day's request.
+        with Session(engine) as session, session.begin():
+            drop(session, account_id)
+
+
+def _garmin_token(request: Request, account_id: uuid.UUID, now: datetime) -> Token | None:
+    """The kept token, else the one the day's request brings, which is then kept. None without
+    either. With no Garmin key on the service, a kept one is thrown away."""
+    settings: Settings = request.app.state.settings
+    engine = request.app.state.engine
+    with Session(engine) as session, session.begin():
+        if settings.garmin_api_key is None:
+            drop(session, account_id)
+            return None
+        token = kept(session, settings.credentials_key, account_id, now=now)
+    if token is not None:
+        return token
+    token = try_once(
+        engine, account_id, settings.garmin_api_key, now=now, ask=request.app.state.ask_garmin
+    )
+    if token is not None:
+        with Session(engine) as session, session.begin():
+            keep(session, settings.credentials_key, account_id, token, now=now)
+    return token

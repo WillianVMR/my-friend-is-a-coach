@@ -9,14 +9,21 @@ from datetime import UTC, date, datetime, time, timedelta
 import httpx2
 import pytest
 from fastapi.testclient import TestClient
-from pydantic import SecretStr
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api import jobs
 from app.db.locks import wait_for_lock
-from app.db.models import Account, AdaptationReport, Athlete, GarminTry, SyncState
-from app.ingestion.garmin import Answer
+from app.db.models import (
+    Account,
+    Activity,
+    AdaptationReport,
+    Athlete,
+    GarminConnection,
+    GarminFetch,
+    GarminTry,
+    SyncState,
+)
 from app.main import create_app
 from tests.accounts import TwoAccounts
 from tests.adaptation.test_report_store import NOW as JUDGED_AT
@@ -38,6 +45,8 @@ from tests.api.two_keys import (
 from tests.api.unbound import unbind
 from tests.conftest import make_settings
 from tests.ingestion.fake_calendar import FakeCalendar, Fault
+from tests.ingestion.fake_garmin import FakeGarmin
+from tests.ingestion.test_garmin_fetch import rides
 
 pytestmark = pytest.mark.db
 
@@ -263,28 +272,31 @@ def test_one_already_running_is_no_failure_and_the_next_is_done(
     assert there.keys_asked == [SECONDS_KEY]
 
 
-# --- the try at Garmin's door ---------------------------------------------------------------------
+# --- the fetch from Garmin ----------------------------------------------------------------------
 
 
-def test_the_sync_job_tries_garmins_door_for_the_owner_alone(make: Make) -> None:
+def test_the_garmin_job_works_for_the_owner_alone_and_no_other_job_asks_garmin(
+    make: Make,
+) -> None:
     two = make(garmin_api_key="made-up-garmin-key")
-    keys: list[SecretStr] = []
+    garmin = FakeGarmin(now=NOW)
+    rides(garmin, 1, newest=NOW - timedelta(days=1))
+    two.app.state.ask_garmin = garmin.ask
+    two.app.state.open_garmin = garmin.open
 
-    def ask(key: SecretStr) -> Answer:
-        keys.append(key)
-        return Answer("refused", 500)
+    for job in ("sync", "publish", "adapt"):
+        call(two, job)
+    assert garmin.requests == []
 
-    two.app.state.ask_garmin = ask
+    assert call(two, "garmin").status_code == 204
 
-    assert call(two).status_code == 204
-
-    # It is no part of the publish or the adaptation.
-    call(two, "publish")
-    call(two, "adapt")
-    assert len(keys) == 1
+    assert garmin.requests.count("token") == 1
+    assert garmin.violations == []
     with Session(two.engine) as session:
         owners = session.scalars(select(Account.id).where(Account.owner)).one()
-        assert session.scalars(select(GarminTry.account_id)).all() == [owners]
+        for whose in (GarminTry.account_id, GarminConnection.account_id, GarminFetch.account_id):
+            assert session.scalars(select(whose)).all() == [owners]
+        assert session.scalars(select(Activity.athlete_id)).all() == [two.owner_id]
 
 
 # --- the publish and the adaptation -------------------------------------------------------------
