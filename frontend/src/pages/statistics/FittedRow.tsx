@@ -10,8 +10,8 @@ import styles from './statistics.module.css'
 export function FittedRow({ value }: { value: string | null }) {
   const words = useWords(fittedCurveWords)
   return (
-    <tr>
-      <th scope="row">
+    <tr role="row">
+      <th role="rowheader" scope="row">
         <span
           className={styles.dots}
           style={{ color: FIT_COLOR }}
@@ -20,12 +20,14 @@ export function FittedRow({ value }: { value: string | null }) {
         {words.fitted}
       </th>
       {value === null ? (
-        // Over both columns, so that it takes no room from the names on a phone.
-        <td colSpan={2}>{words.outside}</td>
+        // Over both columns, so that it widens neither.
+        <td role="cell" colSpan={2}>
+          {words.outside}
+        </td>
       ) : (
         <>
-          <td>{value}</td>
-          <td />
+          <td role="cell">{value}</td>
+          <td role="cell" />
         </>
       )}
     </tr>

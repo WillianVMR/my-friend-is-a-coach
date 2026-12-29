@@ -162,22 +162,26 @@ function Periods({
         {form === 'flat' ? words.ledeHillCorrected : words.ledeAsRecorded}
       </p>
 
-      <div className={`${styles.readout} ${styles.tight}`}>
-        <table className={styles.sides}>
+      <div className={styles.readout}>
+        <table role="table" className={`${styles.sides} ${styles.stacked}`}>
           <caption>{words.durationShown(seconds[shown]!)}</caption>
-          <thead>
-            <tr>
-              <th scope="col" />
-              <th scope="col">{words.bestPace}</th>
-              <th scope="col">{words.setOn}</th>
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader" scope="col" />
+              <th role="columnheader" scope="col">
+                {words.bestPace}
+              </th>
+              <th role="columnheader" scope="col">
+                {words.setOn}
+              </th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {periods.map((period) => {
               const point = period.points[shown] ?? null
               return (
-                <tr key={period.window}>
-                  <th scope="row">
+                <tr role="row" key={period.window}>
+                  <th role="rowheader" scope="row">
                     <span
                       className={styles.key}
                       style={{ background: period.color }}
@@ -185,8 +189,8 @@ function Periods({
                     />
                     {period.name}
                   </th>
-                  <td>{paceOf(point)}</td>
-                  <td>{point ? formatDay(point.day) : ''}</td>
+                  <td role="cell">{paceOf(point)}</td>
+                  <td role="cell">{point ? formatDay(point.day) : ''}</td>
                 </tr>
               )
             })}

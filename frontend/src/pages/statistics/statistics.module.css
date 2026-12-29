@@ -285,11 +285,45 @@
   padding-right: 0;
 }
 
-/* A pace and a long day beside a name in any language, on a phone too. */
+/*
+ * A curve's readout on a phone: each name whole on a line of its own, its key
+ * beside it, with its value and its day under it. The rows are no table to the
+ * browser then, so the markup gives them their roles.
+ */
 @media (width < 40rem) {
-  .tight .sides th:not(:last-child),
-  .tight .sides td:not(:last-child) {
-    padding-right: 0.375rem;
+  .stacked,
+  .stacked caption,
+  .stacked thead,
+  .stacked tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .stacked tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    padding-left: 1.25rem;
+  }
+
+  .stacked tbody tr {
+    margin-top: 0.375rem;
+  }
+
+  .stacked th,
+  .stacked td {
+    padding-right: 0;
+    text-align: left;
+  }
+
+  .stacked tbody th {
+    grid-column: 1 / -1;
+    margin-left: -1.25rem;
+    white-space: nowrap;
+  }
+
+  /* The empty head over the names. */
+  .stacked thead th:first-child {
+    display: none;
   }
 }
 

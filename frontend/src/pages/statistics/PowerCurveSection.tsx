@@ -112,21 +112,25 @@ function Curves({ curve, today }: { curve: PowerCurve; today: string }) {
       </p>
 
       <div className={styles.readout}>
-        <table className={styles.sides}>
+        <table role="table" className={`${styles.sides} ${styles.stacked}`}>
           <caption>Duration shown: {formatDuration(seconds[shown]!)}</caption>
-          <thead>
-            <tr>
-              <th scope="col" />
-              <th scope="col">Best power</th>
-              <th scope="col">Set on</th>
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader" scope="col" />
+              <th role="columnheader" scope="col">
+                Best power
+              </th>
+              <th role="columnheader" scope="col">
+                Set on
+              </th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {periods.map((period) => {
               const point = period.points[shown] ?? null
               return (
-                <tr key={period.window}>
-                  <th scope="row">
+                <tr role="row" key={period.window}>
+                  <th role="rowheader" scope="row">
                     <span
                       className={styles.key}
                       style={{ background: period.color }}
@@ -134,8 +138,8 @@ function Curves({ curve, today }: { curve: PowerCurve; today: string }) {
                     />
                     {period.name}
                   </th>
-                  <td>{point ? formatWatts(point.watts) : NONE}</td>
-                  <td>{point ? formatDay(point.day) : ''}</td>
+                  <td role="cell">{point ? formatWatts(point.watts) : NONE}</td>
+                  <td role="cell">{point ? formatDay(point.day) : ''}</td>
                 </tr>
               )
             })}
