@@ -2,9 +2,13 @@ import { useIsFetching, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef } from 'react'
 import { useLocation, useNavigationType } from 'react-router'
 
-/** Put the focus on a section's heading and the section at the top of the window. */
+/**
+ * Put the focus on a section's heading and the section at the top of the window.
+ * A part of a section has an `h3` for its heading.
+ */
 export function land(section: HTMLElement) {
-  section.querySelector('h2')?.focus({ preventScroll: true })
+  const heading = section.querySelector('h2') ?? section.querySelector('h3')
+  heading?.focus({ preventScroll: true })
   section.scrollIntoView({ block: 'start' })
 }
 
