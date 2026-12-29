@@ -63,7 +63,15 @@ from app.chat.prompts import instructions
 from app.chat.providers import configured_provider
 from app.chat.sentences import FAILED, STOPPED, StoppedKind
 from app.chat.tools import TOOLS
-from app.chat.tools.propose_brief import DraftBrief, DraftSportSum, DraftWeek
+from app.chat.tools.common import DoubleDayLeftOut
+from app.chat.tools.propose_brief import (
+    DraftBrief,
+    DraftKey,
+    DraftLeftOut,
+    DraftSession,
+    DraftSportSum,
+    DraftWeek,
+)
 from app.chat.tools.propose_sessions import UNMADE, SessionsDraftSession, SessionsRemoved
 from app.chat.tools.week import WeekWarning
 from app.db.models import Athlete, Conversation, ConversationMessage, PlanChange
@@ -310,6 +318,68 @@ class TurnEnded(BaseModel):
     sentence: Sentence | None
 
 
+# --- the drafts as the card reads them --------------------------------------------------------
+#
+# A tool's result is stored, compared and read again by the model in English
+# (`app.chat.drafts`), so the models of `app.chat.tools` hold plain text and are left alone.
+# These are the same fields, in the same order, with a title, a template's name and a fixed
+# sentence worded as the answer is written. The coach's own words, a reason (`why`) and a
+# purpose, never are.
+
+
+class ShownKey(DraftKey):
+    name: Sentence
+
+
+class ShownBrief(DraftBrief):
+    keys: list[ShownKey] | None  # type: ignore[assignment]
+
+
+class ShownLeftOut(DraftLeftOut):
+    sentence: Sentence
+
+
+class ShownDoubleLeftOut(DoubleDayLeftOut):
+    sentence: Sentence
+
+
+class ShownWarning(WeekWarning):
+    sentence: Sentence
+
+
+class ShownBriefSession(DraftSession):
+    title: Sentence
+    reason: Sentence
+
+
+class ShownBriefWeek(DraftWeek):
+    limited_by: Sentence
+    left_out: list[ShownLeftOut]  # type: ignore[assignment]
+    # Left out of the answer when there is none, as in the tool's result.
+    doubles_left_out: list[ShownDoubleLeftOut] = Field(  # type: ignore[assignment]
+        default_factory=list, exclude_if=lambda value: not value
+    )
+    sessions: list[ShownBriefSession]  # type: ignore[assignment]
+    warnings: list[ShownWarning] = Field(  # type: ignore[assignment]
+        default_factory=list, exclude_if=lambda value: not value
+    )
+
+
+class ShownDraftSession(SessionsDraftSession):
+    # A template's name, or the title the coach wrote, which has no words unless it is one.
+    title: Sentence
+    reason: Sentence
+
+
+class ShownRemoved(SessionsRemoved):
+    title: Sentence
+
+
+def _as_shown[Shown: BaseModel](shown: type[Shown], given: BaseModel) -> Shown:
+    """A part of a draft in the route's own model of it, each value as it is."""
+    return shown.model_validate(given, from_attributes=True)
+
+
 # Where a draft stands, worked out when read: `generated`, the newest plan of its week
 # holds a brief equal to the draft's, whoever filled it; else `replaced`, a newer
 # draft stands in its conversation; else `offered`, Generate makes its week now;
@@ -326,9 +396,10 @@ class ShownDraft(BaseModel):
     week_start: date
     week_end: date
     # The brief and the week as the tool's result holds them: the athlete is shown what
-    # the coach was shown. The coach's reason is the brief's `why`.
-    brief: DraftBrief
-    week: DraftWeek
+    # the coach was shown, in the language asked for. The coach's reason is the brief's
+    # `why`.
+    brief: ShownBrief
+    week: ShownBriefWeek
     standing: DraftStanding
     # Whether the week is planned now, and whether the planned week was changed by
     # hand, as GET /plan's next says them; both false unless the draft is offered.
@@ -351,7 +422,8 @@ SessionsDraftStanding = Literal["offered", "used", "replaced", "past"]
 class ShownSessionsDraft(BaseModel):
     """A draft of a week's sessions by the coach, as its conversation shows it (step C4 of
     the coach). The removed sessions, the sessions, the warnings and the numbers are the
-    tool's result as stored: the athlete is shown what the coach was shown."""
+    tool's result as stored: the athlete is shown what the coach was shown, in the language
+    asked for."""
 
     # The id of the stored row that holds the tool's result.
     id: uuid.UUID
@@ -365,9 +437,9 @@ class ShownSessionsDraft(BaseModel):
     under_way: bool
     # The coach's reason, trimmed.
     why: str
-    removed: list[SessionsRemoved]
-    sessions: list[SessionsDraftSession]
-    warnings: list[WeekWarning]
+    removed: list[ShownRemoved]
+    sessions: list[ShownDraftSession]
+    warnings: list[ShownWarning]
     target_load: float
     load: float
     planned_seconds: int
@@ -807,8 +879,8 @@ def _briefs_standing(
                 id=one.id,
                 week_start=one.result.week_start,
                 week_end=one.result.week_end,
-                brief=one.result.brief,
-                week=week,
+                brief=_as_shown(ShownBrief, one.result.brief),
+                week=_as_shown(ShownBriefWeek, week),
                 standing=standing,
                 planned=planned,
                 edited=edited,
@@ -906,9 +978,9 @@ def _sessions_standing(
                 ),
                 under_way=one.result.week_start < today <= one.result.week_end,
                 why=one.result.why,
-                removed=draft.removed,
-                sessions=draft.sessions,
-                warnings=draft.warnings,
+                removed=[_as_shown(ShownRemoved, each) for each in draft.removed],
+                sessions=[_as_shown(ShownDraftSession, each) for each in draft.sessions],
+                warnings=[_as_shown(ShownWarning, each) for each in draft.warnings],
                 target_load=draft.target_load,
                 load=draft.load,
                 planned_seconds=draft.planned_seconds,
