@@ -74,8 +74,8 @@
       "day": "2026-11-01",
       "start": "2026-11-01T08:20:00Z",
       "sport": "other",
-      "type": "Hike",
-      "name": "Hill walk",
+      "type": "WeightTraining",
+      "name": "Strength at the hut",
       "hot": {
         "marked": false,
         "by": null

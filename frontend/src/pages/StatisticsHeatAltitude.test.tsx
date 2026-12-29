@@ -127,8 +127,8 @@ describe('the log', () => {
       ],
       [
         '1 Nov 2026',
-        'Hill walk',
-        'Hike',
+        'Strength at the hut',
+        'Weight training',
         ['At altitude, marked by you'],
         '–',
         '1,650 m',
