@@ -1,0 +1,42 @@
+/* The series drawn: as wide as its longest name on a wide screen, the whole row on a phone. */
+.series {
+  max-width: 24rem;
+  margin-bottom: 1.25rem;
+}
+
+.series label {
+  display: block;
+  margin-bottom: 0.375rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.series select {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+}
+
+.chart {
+  margin-top: 1.5rem;
+}
+
+/* The rides of no series, apart from those of the series above them. */
+.apart {
+  margin-top: 1.5rem;
+}
+
+/* A heading of one long word keeps its column as wide as it is, in every language. */
+.rides thead th:not(:last-child) {
+  max-width: none;
+}
+
+/* The day stands at the top of its row, beside its numbers. */
+.rides tbody th {
+  vertical-align: top;
+}

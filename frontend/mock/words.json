@@ -360,6 +360,26 @@
     "es": "Los vatios vienen del FTP con el que se empezó la serie, que puede no ser tu FTP de hoy."
   },
   {
+    "en": "This benchmark was not ridden on the trainer, so it is not on the line.",
+    "pt": "Este pedal de referência não foi feito no rolo, por isso não está na linha.",
+    "es": "Esta sesión de referencia en bici no se hizo en rodillo, por eso no está en la línea."
+  },
+  {
+    "en": "The steady part of this benchmark was cut short, so it is not on the line.",
+    "pt": "A parte constante deste pedal de referência foi interrompida antes do fim, por isso ele não está na linha.",
+    "es": "La parte constante de esta sesión de referencia en bici se cortó antes del final, por eso no está en la línea."
+  },
+  {
+    "en": "This benchmark was not ridden at the watts of its series, so it is not on the line.",
+    "pt": "Este pedal de referência não foi feito nos watts da série dele, por isso não está na linha.",
+    "es": "Esta sesión de referencia en bici no se hizo a los vatios de su serie, por eso no está en la línea."
+  },
+  {
+    "en": "This benchmark belongs to no series, so it is on no line.",
+    "pt": "Este pedal de referência não pertence a nenhuma série, por isso não está em nenhuma linha.",
+    "es": "Esta sesión de referencia en bici no pertenece a ninguna serie, por eso no está en ninguna línea."
+  },
+  {
     "en": "A day of the brief names at least one sport",
     "pt": "Cada dia das orientações precisa incluir pelo menos um esporte",
     "es": "Cada día de las indicaciones debe incluir al menos un deporte"

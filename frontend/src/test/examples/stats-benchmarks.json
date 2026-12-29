@@ -1,0 +1,101 @@
+{
+  "benchmark": {
+    "id": "benchmark_ride",
+    "name": "Benchmark ride"
+  },
+  "held_within_percent": 3,
+  "series": [
+    {
+      "id": "01975a30-0000-7000-8000-000000000002",
+      "started_on": "2026-10-05",
+      "ended_on": null,
+      "ftp_w": 250,
+      "steady_w": 175,
+      "points": [
+        {
+          "activity_id": "01975a10-0000-7000-8000-000000000003",
+          "session_id": "01975a20-0000-7000-8000-000000000003",
+          "ridden_on": "2026-10-10",
+          "on_the_line": true,
+          "steady_heart_rate_bpm": 138,
+          "steady_decoupling_percent": 3.6,
+          "held_w": 174,
+          "left_off": null,
+          "temperature_c": 21,
+          "effort_given": 5
+        },
+        {
+          "activity_id": "01975a10-0000-7000-8000-000000000004",
+          "session_id": "01975a20-0000-7000-8000-000000000004",
+          "ridden_on": "2026-11-07",
+          "on_the_line": false,
+          "steady_heart_rate_bpm": 140,
+          "steady_decoupling_percent": 4.1,
+          "held_w": 184,
+          "left_off": "This benchmark was not ridden at the watts of its series, so it is not on the line.",
+          "temperature_c": 20,
+          "effort_given": 6
+        },
+        {
+          "activity_id": "01975a10-0000-7000-8000-000000000005",
+          "session_id": "01975a20-0000-7000-8000-000000000005",
+          "ridden_on": "2026-12-05",
+          "on_the_line": true,
+          "steady_heart_rate_bpm": 133,
+          "steady_decoupling_percent": -0.4,
+          "held_w": 176,
+          "left_off": null,
+          "temperature_c": 19,
+          "effort_given": 4
+        }
+      ]
+    },
+    {
+      "id": "01975a30-0000-7000-8000-000000000001",
+      "started_on": "2026-06-01",
+      "ended_on": "2026-10-05",
+      "ftp_w": 240,
+      "steady_w": 168,
+      "points": [
+        {
+          "activity_id": "01975a10-0000-7000-8000-000000000001",
+          "session_id": "01975a20-0000-7000-8000-000000000001",
+          "ridden_on": "2026-06-13",
+          "on_the_line": true,
+          "steady_heart_rate_bpm": 141,
+          "steady_decoupling_percent": 5.2,
+          "held_w": 168,
+          "left_off": null,
+          "temperature_c": null,
+          "effort_given": null
+        },
+        {
+          "activity_id": "01975a10-0000-7000-8000-000000000002",
+          "session_id": "01975a20-0000-7000-8000-000000000002",
+          "ridden_on": "2026-07-11",
+          "on_the_line": true,
+          "steady_heart_rate_bpm": 137,
+          "steady_decoupling_percent": 4.4,
+          "held_w": 167,
+          "left_off": null,
+          "temperature_c": 24,
+          "effort_given": 5
+        }
+      ]
+    }
+  ],
+  "no_series": [
+    {
+      "activity_id": "01975a10-0000-7000-8000-000000000006",
+      "session_id": "01975a20-0000-7000-8000-000000000006",
+      "ridden_on": "2026-05-16",
+      "on_the_line": false,
+      "steady_heart_rate_bpm": 139,
+      "steady_decoupling_percent": 4.9,
+      "held_w": 161,
+      "left_off": "This benchmark belongs to no series, so it is on no line.",
+      "temperature_c": null,
+      "effort_given": null
+    }
+  ]
+}

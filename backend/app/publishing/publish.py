@@ -62,7 +62,15 @@ from app.db.models import Athlete, Plan, PlannedSessionDrift, PlanWeek, RaceLegP
 from app.db.models import PlannedSession as PlannedSessionRow
 from app.ingestion.intervals import IntervalsClient, IntervalsUnexpectedResponse
 from app.ingestion.schemas import Event
-from app.publishing.decide import WINDOW_DAYS, Publish, StoredSession, ToSend, what_to_publish
+from app.publishing.decide import (
+    WINDOW_DAYS,
+    Naming,
+    Publish,
+    StoredSession,
+    ToSend,
+    as_stored,
+    what_to_publish,
+)
 from app.publishing.decide_race import LegAction, RacePublish, what_to_publish_legs
 from app.publishing.legs import races_to_publish, stored_legs
 
@@ -111,13 +119,14 @@ class WhatNow:
     race: RacePublish
 
 
-def what_now(session: Session, athlete: Athlete, now: datetime) -> WhatNow:
+def what_now(session: Session, athlete: Athlete, now: datetime, naming: Naming) -> WhatNow:
     """What a publish would do at `now`, from the database alone.
 
-    Today is the athlete's own, as the plan's routes take it (`today_of`).
+    Today is the athlete's own, as the plan's routes take it (`today_of`). `naming`
+    gives each session the name it is sent under; a race leg's name takes no part in it.
     """
     today = today_of(athlete, now)
-    sessions = tuple(stored_sessions(session, athlete.id))
+    sessions = tuple(stored_sessions(session, athlete.id, naming))
     return WhatNow(
         today=today,
         last_day=today + timedelta(days=WINDOW_DAYS - 1),
@@ -149,10 +158,12 @@ def publish(
     athlete_id: uuid.UUID | None,
     *,
     now: datetime,
+    naming: Naming = as_stored,
 ) -> Published:
     """Do what a publish of the athlete's would do now, one at a time; answer what it did.
 
     None, before the first sync made an athlete, has nothing to publish.
+    `naming` gives each session the name it is sent under.
     `connect` gives the client, open for the length of its block; it is asked
     for only when there is something to remove or to send. Raises
     PublishAlreadyRunning, having done nothing, when another publish holds the
@@ -165,7 +176,7 @@ def publish(
         return Published()
     with one_at_a_time(engine, athlete_id):
         with Session(engine) as session:
-            found = what_now(session, session.get_one(Athlete, athlete_id), now)
+            found = what_now(session, session.get_one(Athlete, athlete_id), now, naming)
         work = found.publish
         legs = found.race
         to_send = work.create + work.update

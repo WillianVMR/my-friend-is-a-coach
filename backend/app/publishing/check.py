@@ -41,7 +41,13 @@ from sqlalchemy.orm import Session
 from app.athlete.thresholds import today_of
 from app.db.models import Athlete, PlannedSessionDrift, PublishCheck
 from app.ingestion.intervals import IntervalsClient
-from app.publishing.decide import WINDOW_DAYS, StoredSession, sent_by_a_publish
+from app.publishing.decide import (
+    WINDOW_DAYS,
+    Naming,
+    StoredSession,
+    as_stored,
+    sent_by_a_publish,
+)
 from app.publishing.drift import Found, answer_kept, looked_at, what_differs
 from app.publishing.runs import one_at_a_time, stored_sessions
 
@@ -67,10 +73,12 @@ def check(
     athlete_id: uuid.UUID | None,
     *,
     now: datetime,
+    naming: Naming = as_stored,
 ) -> Checked:
     """Read the athlete's calendar and store what differs from what was sent, one run at a time.
 
     None, before the first sync made an athlete, has nothing to look at.
+    `naming` is the one the sessions were published with.
     `connect` gives the client, open for the length of its block; it is asked
     for only when there is a session to look at. Raises PublishAlreadyRunning,
     having done nothing, when a publish or another check holds the lock.
@@ -79,7 +87,7 @@ def check(
     if athlete_id is None:
         return Checked()
     with one_at_a_time(engine, athlete_id):
-        return check_holding_the_lock(engine, connect, athlete_id, now=now)
+        return check_holding_the_lock(engine, connect, athlete_id, now=now, naming=naming)
 
 
 def check_holding_the_lock(
@@ -88,6 +96,7 @@ def check_holding_the_lock(
     athlete_id: uuid.UUID,
     *,
     now: datetime,
+    naming: Naming,
 ) -> Checked:
     """The check itself, for a caller that already holds the athlete's publisher's lock.
 
@@ -96,7 +105,7 @@ def check_holding_the_lock(
     """
     with Session(engine) as session:
         today = today_of(session.get_one(Athlete, athlete_id), now)
-        sessions = stored_sessions(session, athlete_id)
+        sessions = stored_sessions(session, athlete_id, naming)
     looked = looked_at(today, sessions)
     if not looked:
         return Checked()

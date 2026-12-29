@@ -14,7 +14,11 @@ import { LanguageSection } from './settings/LanguageSection'
 import { MethodologySection } from './settings/MethodologySection'
 import { PreferencesSection } from './settings/PreferencesSection'
 import { ProfileSection } from './settings/ProfileSection'
-import { namedSection, shownSections } from './settings/sections'
+import {
+  BENCHMARK_SERIES,
+  namedSection,
+  shownSections,
+} from './settings/sections'
 import styles from './settings/settings.module.css'
 import { StillMissing } from './settings/StillMissing'
 import { ThresholdsSection } from './settings/ThresholdsSection'
@@ -30,7 +34,7 @@ import { ThresholdsSection } from './settings/ThresholdsSection'
  */
 export function SettingsPage() {
   const sections = shownSections()
-  useArrival(sections)
+  useArrival([...sections, BENCHMARK_SERIES])
   const { settings } = useWords(frameWords)
   return (
     <>

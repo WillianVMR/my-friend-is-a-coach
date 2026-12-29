@@ -5,7 +5,8 @@
 
 They work for the session's account and not for its athlete: an account may choose
 before its first sync makes one. What is kept here words no answer: an answer is worded
-in the language its request asks for (`app.words.door`).
+in the language its request asks for (`app.words.door`). It words the names of the
+sessions published to Intervals.icu (`app.api.publish`).
 """
 
 from typing import cast
