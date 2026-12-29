@@ -33,10 +33,10 @@ export const recordingWords = catalog({
     hatched: 'Hatched stretches are flagged in the recording, listed below.',
     /** Under the charts, when the profile is among them. */
     profileNote:
-      "The altitude profile runs over distance, so its slope is the road's own. The altitude chart above it runs over time.",
+      'The altitude profile runs over distance, so the line is steeper where the road is steeper. The altitude chart above it runs over time.',
     /** `length` comes formatted: the metres the server read the gradient over. */
     gradientNote: (length: string) =>
-      `The gradient of a moment is read over the ${length} of road around it.`,
+      `The gradient at a point is read over a stretch of ${length} of road with the point in its middle.`,
     showTable: 'Show as table',
     hideTable: 'Hide the table',
     pointByPoint: 'The recording, point by point',
@@ -71,9 +71,9 @@ export const recordingWords = catalog({
     hatched:
       'Os trechos hachurados estão sinalizados no registro, listados abaixo.',
     profileNote:
-      'O perfil de altitude segue a distância, por isso a inclinação da linha é a do próprio percurso. O gráfico de altitude acima dele segue o tempo.',
+      'O perfil de altitude é traçado pela distância, por isso a linha fica mais inclinada onde o percurso é mais íngreme. O gráfico de altitude acima dele é traçado pelo tempo.',
     gradientNote: (length) =>
-      `A inclinação de cada momento é medida nos ${length} de percurso ao redor daquele ponto.`,
+      `A inclinação em cada ponto é medida em um trecho de ${length} do percurso, com o ponto no meio.`,
     showTable: 'Mostrar como tabela',
     hideTable: 'Ocultar a tabela',
     pointByPoint: 'O registro, ponto a ponto',
@@ -107,9 +107,9 @@ export const recordingWords = catalog({
     hatched:
       'Los tramos rayados están señalados en el registro, listados abajo.',
     profileNote:
-      'El perfil de altitud sigue la distancia, por eso la pendiente de la línea es la del propio recorrido. El gráfico de altitud de encima sigue el tiempo.',
+      'El perfil de altitud sigue la distancia, por eso la línea se inclina más donde el recorrido es más empinado. El gráfico de altitud de arriba sigue el tiempo.',
     gradientNote: (length) =>
-      `La pendiente de cada momento se mide en los ${length} de recorrido alrededor de ese punto.`,
+      `La pendiente en cada punto se mide sobre un tramo de ${length} de recorrido centrado en él.`,
     showTable: 'Mostrar como tabla',
     hideTable: 'Ocultar la tabla',
     pointByPoint: 'El registro, punto a punto',

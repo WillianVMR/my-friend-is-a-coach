@@ -1101,9 +1101,9 @@ describe('the altitude over the road', () => {
     gradient_window_m: 120,
   }
   const PROFILE_NOTE =
-    "The altitude profile runs over distance, so its slope is the road's own. The altitude chart above it runs over time."
+    'The altitude profile runs over distance, so the line is steeper where the road is steeper. The altitude chart above it runs over time.'
   const GRADIENT_NOTE =
-    'The gradient of a moment is read over the 120 m of road around it.'
+    'The gradient at a point is read over a stretch of 120 m of road with the point in its middle.'
 
   /** Where the point shown stands on a chart, by its dot; null without one. */
   const dotOn = (chart: Element) => chart.querySelector('circle:last-of-type')
