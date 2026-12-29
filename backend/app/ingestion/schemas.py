@@ -9,8 +9,11 @@ with no data (spec 7.4), and wellness days are often partly empty.
 any field it does not know.
 """
 
+import math
+import re
 from datetime import date, datetime
-from typing import Any, Literal
+from itertools import zip_longest
+from typing import Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -206,6 +209,135 @@ class ActivityStream(_ApiModel):
             if not plain:
                 return {**value, "data": None}
         return value
+
+
+# How the positions of an activity came: latitudes and longitudes as two lists (`data` and
+# `data2`), as one list of pairs, as something else, or not at all (no stream of positions,
+# or one that holds nothing to tell its shape by).
+PositionShape = Literal["two lists", "pairs", "other", "none"]
+type Position = tuple[float, float] | None
+
+# A key is named only when it is letters, with one digit at most at its end (`data2`), so
+# that a key made of a value is never kept.
+_PLAIN_KEY = re.compile(r"[A-Za-z_]+[0-9]?")
+
+
+class ActivityPositions(_ApiModel):
+    """What `GET /activity/{id}/streams` answers when asked for the time and the positions.
+
+    Built from the reply by `from_reply`, which takes any reply: whether positions come at
+    all, and in which shape, is not known (spec 7.1, **Verify**), and the probe
+    `check --positions` is there to say. No field that holds a coordinate is in the repr.
+    """
+
+    # None when the answer holds no list of times.
+    time_samples: int | None
+    # Whether the answer holds a stream of type latlng, whatever is in it.
+    has_latlng: bool
+    shape: PositionShape
+    # In the order they came, each pair as (first list, second list) or as sent, which is
+    # expected to be (latitude, longitude). None for a sample with a half missing or not a
+    # finite number. Empty unless the shape is one of the two known ones.
+    positions: tuple[Position, ...] = Field(default=(), repr=False)
+    # Of a shape that is not known, names of Python types and of keys, never a value.
+    other_types: tuple[str, ...] = ()
+    other_keys: tuple[str, ...] = ()
+
+    @classmethod
+    def from_reply(cls, reply: Any) -> Self:
+        if not isinstance(reply, list) or not all(isinstance(stream, dict) for stream in reply):
+            return cls(
+                time_samples=None,
+                has_latlng=False,
+                shape="other",
+                other_types=(f"reply {_type_name(reply)}",),
+                other_keys=_keys_within(reply),
+            )
+        times = next((s.get("data") for s in reply if s.get("type") == "time"), None)
+        time_samples = len(times) if isinstance(times, list) else None
+        stream = next((s for s in reply if s.get("type") == "latlng"), None)
+        if stream is None:
+            return cls(time_samples=time_samples, has_latlng=False, shape="none")
+
+        first, second = stream.get("data"), stream.get("data2")
+        shape: PositionShape = "other"
+        positions: tuple[Position, ...] = ()
+        if _holds_nothing(first) and not second:
+            shape = "none"
+        elif _are_halves(first) and _are_halves(second):
+            shape = "two lists"
+            positions = tuple(_position(a, b) for a, b in zip_longest(first, second))
+        elif _are_pairs(first) and not second:
+            shape = "pairs"
+            positions = tuple(None if pair is None else _position(*pair) for pair in first)
+        if shape != "other":
+            return cls(time_samples=time_samples, has_latlng=True, shape=shape, positions=positions)
+        return cls(
+            time_samples=time_samples,
+            has_latlng=True,
+            shape=shape,
+            other_types=tuple(
+                f"{key} {_type_name(stream[key])}" for key in ("data", "data2") if key in stream
+            ),
+            other_keys=_keys_within([stream, first, second]),
+        )
+
+
+def _holds_nothing(value: Any) -> bool:
+    return value is None or (isinstance(value, list) and all(item is None for item in value))
+
+
+def _are_halves(value: Any) -> bool:
+    """A list that is not empty, of numbers and of samples with none."""
+    return (
+        isinstance(value, list)
+        and bool(value)
+        and all(item is None or _number_or_none(item) is not None for item in value)
+    )
+
+
+def _are_pairs(value: Any) -> bool:
+    """A list of pairs and of samples with none."""
+    return isinstance(value, list) and all(
+        item is None or (_are_halves(item) and len(item) == 2) for item in value
+    )
+
+
+def _position(first: Any, second: Any) -> Position:
+    one, other = _finite(first), _finite(second)
+    return None if one is None or other is None else (one, other)
+
+
+def _finite(value: Any) -> float | None:
+    number = _number_or_none(value)
+    if number is None:
+        return None
+    try:
+        held = float(number)
+    except OverflowError:  # a whole number too long to be a float
+        return None
+    return held if math.isfinite(held) else None
+
+
+def _type_name(value: Any, depth: int = 0) -> str:
+    """The name of a value's Python type, and of what a list holds, three lists deep."""
+    if not isinstance(value, list) or not value or depth == 3:
+        return type(value).__name__
+    return f"list of {' or '.join(sorted({_type_name(item, depth + 1) for item in value}))}"
+
+
+def _keys_within(value: Any) -> tuple[str, ...]:
+    """The keys of an object, or of the objects of a list, two lists deep."""
+    found: set[str] = set()
+    level = [value]
+    for _ in range(3):
+        for item in level:
+            if isinstance(item, dict):
+                found.update(
+                    key if _PLAIN_KEY.fullmatch(key) else "not a plain name" for key in item
+                )
+        level = [inner for item in level if isinstance(item, list) for inner in item]
+    return tuple(sorted(found))
 
 
 class ActivityPowerCurve(_ApiModel):

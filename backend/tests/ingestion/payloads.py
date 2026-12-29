@@ -418,3 +418,40 @@ OPEN_WATER_SWIM: dict[str, Any] = {
     **swim("i700006", "2026-11-20T07:36:00", 1900.0),
     "type": "OpenWaterSwim",
 }
+
+# --- positions (P4a) ----------------------------------------------------------------------
+# Every coordinate is invented and tiny; none is a place where anybody trains.
+
+# Latitudes and longitudes as two lists, one half missing at one sample, both at another.
+POSITIONS_TWO_LISTS: list[dict[str, Any]] = [
+    {"type": "time", "data": [0, 1, 2, 3, 4]},
+    {
+        "type": "latlng",
+        "data": [0.0001, None, 0.0003, None, 0.0005],
+        "data2": [0.0011, 0.0012, 0.0013, None, 0.0015],
+    },
+]
+
+# A pair a sample: one with a half missing, one with both, and a sample with no pair.
+POSITIONS_PAIRS: list[dict[str, Any]] = [
+    {"type": "time", "data": [0, 1, 2, 3]},
+    {"type": "latlng", "data": [[0.0021, 0.0031], [0.0022, None], [None, None], None]},
+]
+
+# Fewer positions than time samples.
+POSITIONS_FEWER: list[dict[str, Any]] = [
+    {"type": "time", "data": [0, 1, 2]},
+    {"type": "latlng", "data": [0.0041, 0.0042], "data2": [0.0051, 0.0052]},
+]
+
+# A shape nobody described, with a key made of a value.
+POSITIONS_OTHER_SHAPE: list[dict[str, Any]] = [
+    {"type": "time", "data": [0, 1]},
+    {
+        "type": "latlng",
+        "name": "Invented stream name",
+        "data": [{"lat": 0.0061, "lng": 0.0071}, {"lat": 0.0062, "0.0072": True}],
+    },
+]
+
+POSITIONS_NONE: list[dict[str, Any]] = [{"type": "time", "data": [0, 1, 2]}]
