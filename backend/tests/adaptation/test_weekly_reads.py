@@ -24,6 +24,7 @@ from app.athlete.compute import MODEL_VERSION, POWER_CURVE, RUN_FLAT_CURVE
 from app.athlete.week import week_of
 from app.db.models import (
     Activity,
+    ActivityCheckIn,
     ActivityCurve,
     ActivityLap,
     ActivityStream,
@@ -316,12 +317,13 @@ def test_the_read_answers_the_rules_of_three_made_up_weeks(
 # - the series' last day 1; the target of the week judged 2;
 # - the key sessions `levels_last_planned` reads 2;
 # - the matching of the runs 3; the rows of the sessions measured 1, their activities 1,
-#   and the channels of each of the three whose recording is fetched 3;
+#   the answers of how they went 1, and the channels of each of the three whose recording
+#   is fetched 3;
 # - the FTP proposal 3, as the route reads it;
 # - the run's threshold pace proposal 3 (the pace in force 1, the runs' curves 1, the runs
 #   waiting 1) and the swim's CSS proposal 4 (the CSS in force 1, the laps 1, the swims 1,
 #   the swims waiting 1), as the route reads them (step A6 of stage 5).
-QUERIES = 44
+QUERIES = 45
 
 
 def test_a_week_not_generated_has_no_target_and_no_run_costs_no_matching(
@@ -345,6 +347,90 @@ def test_a_week_not_generated_has_no_target_and_no_run_costs_no_matching(
 # judged 1, the key sessions 1, the FTP proposal 3, the run's pace proposal 3 and the swim's
 # CSS proposal 4. No run: no matching, no channel.
 NO_RUN_QUERIES = 19
+
+
+# --- how the athlete rated the effort (pick 8 of the check-in) -------------------------------
+
+
+def said(
+    engine: Engine,
+    activity_id: uuid.UUID,
+    effort: int | None,
+    *,
+    at: datetime = datetime(2027, 1, 17, 12, 0, tzinfo=UTC),
+) -> None:
+    with Session(engine) as session, session.begin():
+        session.add(
+            ActivityCheckIn(activity_id=activity_id, effort=effort, feel="weak", answered_at=at)
+        )
+
+
+def two_intervals(engine: Engine, athlete: Athlete) -> list[uuid.UUID]:
+    """The short intervals at level 1 on two Tuesdays, each ridden as planned; the rides."""
+    rides = []
+    for monday in MONDAYS[1:]:
+        tuesday = monday + timedelta(days=1)
+        a_week(engine, athlete, monday, (key(tuesday, level=1), SHORT))
+        rides.append(ridden(engine, athlete, tuesday, power=210.0))
+    return rides
+
+
+@pytest.mark.parametrize(
+    ("effort", "outcome", "after"),
+    [(10, "rated_hard", 1), (9, "rated_hard", 1), (8, "done", 2), (None, "done", 2)],
+)
+def test_the_effort_of_the_ride_that_carried_a_session_out_is_read(
+    engine: Engine, athlete: Athlete, effort: int | None, outcome: str, after: int
+) -> None:
+    _, second = two_intervals(engine, athlete)
+    said(engine, second, effort)
+
+    (short,) = read(engine, athlete).templates
+
+    assert [one.outcome for one in short.run] == ["done", outcome]
+    assert (short.after, read(engine, athlete).levels()) == (after, {SHORT: after})
+
+
+def test_an_answer_given_on_a_copy_set_aside_is_the_workouts(
+    engine: Engine, athlete: Athlete
+) -> None:
+    first, second = two_intervals(engine, athlete)
+    copies = [ridden(engine, athlete, date(2027, 1, 12)) for _ in range(2)]
+    group = uuid.uuid7()
+    with Session(engine) as session, session.begin():
+        session.get_one(Activity, second).dedup_group_id = group
+        for one in copies:
+            copy = session.get_one(Activity, one)
+            copy.dedup_group_id, copy.is_canonical = group, False
+    said(engine, copies[0], 9)
+    # An older answer on another copy, and one on a ride of another day.
+    said(engine, copies[1], 3, at=datetime(2027, 1, 16, 12, 0, tzinfo=UTC))
+    said(engine, first, 8)
+
+    (short,) = read(engine, athlete).templates
+    assert [one.outcome for one in short.run] == ["done", "rated_hard"]
+
+    # The recording that counts holds its own before any copy's.
+    said(engine, second, 5)
+    (short,) = read(engine, athlete).templates
+    assert [one.outcome for one in short.run] == ["done", "done"]
+
+
+def test_no_answer_is_read_when_no_session_is_measured(engine: Engine, athlete: Athlete) -> None:
+    # One missed, one done in part, rated 10: neither counts whatever was said of it.
+    a_week(
+        engine,
+        athlete,
+        MONDAYS[2],
+        (key(date(2027, 1, 12), level=1), SHORT),
+        (key(date(2027, 1, 14), level=1), LONG),
+    )
+    said(engine, ridden(engine, athlete, date(2027, 1, 14), seconds=300, load=25), 10)
+
+    found, heard = counted(engine, athlete)
+
+    assert [one.run[0].outcome for one in found.templates] == ["partial", "missed"]
+    assert not [one for one in heard if "activity_check_in" in one]
 
 
 def test_with_no_advance_the_levels_are_those_last_planned(

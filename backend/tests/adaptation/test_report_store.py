@@ -6,6 +6,7 @@ in São Paulo, three hours behind UTC. The week judged is the week of Monday 11 
 Now is Monday 18 January at noon in UTC, Monday morning in São Paulo.
 """
 
+import json
 import uuid
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
@@ -22,9 +23,11 @@ from app.adaptation.store import (
     newest_report,
     write_report,
 )
+from app.adaptation.weekly import COUNTS_SENTENCE
 from app.athlete.inputs import set_planning
-from app.db.models import AdaptationReport, Athlete
+from app.db.models import Activity, ActivityCheckIn, AdaptationReport, Athlete
 from app.methodology.loader import LoadedMethodology
+from tests.adaptation.test_report import WHAT_COUNTS_BEFORE
 from tests.adaptation.test_weekly_reads import SHORT, a_week, fill, key, ridden, statements
 from tests.planner import reference
 from tests.planner.test_store import a_day
@@ -171,6 +174,49 @@ def test_a_late_ride_adds_a_newer_report_and_leaves_the_earlier_as_it_was(
         assert latest_reported_week(session, athlete.id) == MONDAY
 
 
+def test_a_ride_rated_9_adds_a_newer_report_that_says_so_and_nothing_more(
+    engine: Engine, athlete: Athlete
+) -> None:
+    the_week(engine, athlete)
+    run(engine)
+    with Session(engine) as session, session.begin():
+        ride = session.scalars(select(Activity)).one()
+        session.add(
+            ActivityCheckIn(
+                activity_id=ride.id, effort=9, feel="weak", reasons=["ill"], answered_at=NOW
+            )
+        )
+
+    done = run(engine, NOW + timedelta(hours=1))
+
+    assert isinstance(done, Written)
+    assert done.stored
+    (short,) = done.report.templates
+    assert [one.outcome for one in short.run] == ["rated_hard"]
+    old, new = (json.dumps(one.content) for one in reports(engine))
+    assert new == old.replace('"outcome": "done"', '"outcome": "rated_hard"').replace(
+        '"counted": 1', '"counted": 0'
+    )
+
+
+def test_a_report_stored_with_the_earlier_words_is_stored_once_more(
+    engine: Engine, athlete: Athlete
+) -> None:
+    the_week(engine, athlete)
+    run(engine)
+    with Session(engine) as session, session.begin():
+        row = session.scalars(select(AdaptationReport)).one()
+        row.content = {**row.content, "what_counts": WHAT_COUNTS_BEFORE}
+
+    again = [run(engine, NOW + timedelta(hours=hour)) for hour in (1, 2)]
+
+    assert [isinstance(one, Written) and one.stored for one in again] == [True, False]
+    assert [one.content["what_counts"] for one in reports(engine)] == [
+        WHAT_COUNTS_BEFORE,
+        COUNTS_SENTENCE,
+    ]
+
+
 def test_another_methodology_file_is_another_report(engine: Engine, athlete: Athlete) -> None:
     the_week(engine, athlete)
     run(engine)
@@ -256,7 +302,8 @@ def test_the_statements_of_one_run(engine: Engine, athlete: Athlete) -> None:
 # The statements of one run that stores a report, on the week above, counted on the test
 # database: the athlete 1, its row held 1, the methodology chosen 1, the newest plan of
 # the week judged 1; the matching of the week and a day either side 3; the weekly rules
-# of the week after (`adaptation`) 34 (27 before step A6 of stage 5, which reads the run's
-# and the swim's proposals: 3 and 4), on one generated week with one session of a run
-# measured; the sessions' titles 1; the week's newest report 1; the insert 1.
-RUN_STATEMENTS = 44
+# of the week after (`adaptation`) 35 (27 before step A6 of stage 5, which reads the run's
+# and the swim's proposals: 3 and 4; and the answers of how the sessions measured went 1), on one
+# generated week with one session of a run measured; the sessions' titles 1; the week's
+# newest report 1; the insert 1.
+RUN_STATEMENTS = 45

@@ -8,9 +8,11 @@ judged is the week of Monday 11 January.
 import uuid
 from collections.abc import Mapping, Sequence
 from datetime import date, time, timedelta
-from typing import get_args
+from typing import Any, get_args
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
 from app.adaptation.weekly import (
     ABOVE,
@@ -18,6 +20,8 @@ from app.adaptation.weekly import (
     BELOW,
     BELOW_RANGE_HOLDS,
     COUNTS_SENTENCE,
+    EFFORT_HOLDS,
+    EFFORT_SENTENCE,
     LEVEL_SENTENCES,
     LOAD_UNJUDGED,
     OUTCOME_COUNTS,
@@ -45,9 +49,10 @@ from app.adaptation.weekly import (
     standing_level,
     week_load,
 )
+from app.athlete.check_in import EFFORT_MAX
 from app.athlete.ftp import Basis as FtpBasis
 from app.athlete.week import Week, week_of
-from app.methodology.loader import LoadedMethodology
+from app.methodology.loader import INSTALLED_DIR, LoadedMethodology, load_file
 from app.methodology.primitives import Ladder
 from tests.planner import reference
 
@@ -348,8 +353,27 @@ def test_a_session_not_judged_is_left_out() -> None:
             "over_ceiling",
         ),
         (Found(kind="done_as_planned", channel="power", found=10, below=9), "below_range"),
+        # An effort of 9 or 10 comes after all of those, and before what counts.
+        (Found(kind="missed", effort=9), "missed"),
+        (Found(kind="partial", effort=10), "partial"),
+        (Found(kind="done_as_planned", over_ceiling=True, effort=9), "over_ceiling"),
+        (Found(kind="exceeded", over_ceiling=True, effort=10), "over_ceiling"),
+        (
+            Found(kind="done_as_planned", channel="power", found=10, below=9, effort=9),
+            "below_range",
+        ),
+        (Found(kind="done_as_planned", effort=9), "rated_hard"),
+        (Found(kind="done_as_planned", effort=10), "rated_hard"),
+        (Found(kind="exceeded", effort=9), "rated_hard"),
+        (Found(kind="exceeded", effort=10), "rated_hard"),
+        # Half of the work below its range is not below range.
+        (Found(kind="exceeded", channel="pace", found=10, below=5, effort=9), "rated_hard"),
+        (Found(kind="done_as_planned", effort=8), "done"),
+        (Found(kind="exceeded", effort=8), "exceeded"),
+        (Found(kind="done_as_planned", effort=1), "done"),
         (Found(kind="done_as_planned"), "done"),
         (Found(kind="exceeded"), "exceeded"),
+        (Found(kind=None, effort=10), "not_judged"),
         # No class: not judged, whatever its work says (ruling 5).
         (Found(kind=None, over_ceiling=True), "not_judged"),
         (None, "not_judged"),
@@ -357,6 +381,82 @@ def test_a_session_not_judged_is_left_out() -> None:
 )
 def test_the_outcomes_order_of_precedence(found: Found | None, outcome: Outcome) -> None:
     assert outcome_of(found) == outcome
+
+
+@given(
+    kind=st.sampled_from([None, "unplanned", "missed", "partial", "done_as_planned", "exceeded"]),
+    channel=st.sampled_from([None, "power", "pace", "heart_rate"]),
+    laid=st.integers(0, 40).flatmap(lambda n: st.tuples(st.just(n), st.integers(0, n))),
+    over_ceiling=st.booleans(),
+    effort=st.sampled_from([None, *range(1, EFFORT_HOLDS)]),
+)
+def test_with_no_effort_or_a_lower_one_an_outcome_is_what_it_was_before_efforts_were_read(
+    kind: Any, channel: Any, laid: tuple[int, int], over_ceiling: bool, effort: int | None
+) -> None:
+    found, below = laid
+    if kind in (None, "unplanned"):
+        before = "not_judged"
+    elif kind in ("missed", "partial"):
+        before = kind
+    elif over_ceiling:
+        before = "over_ceiling"
+    elif channel in ("power", "pace") and below * 2 > found:
+        before = "below_range"
+    else:
+        before = "done" if kind == "done_as_planned" else "exceeded"
+
+    assert (
+        outcome_of(
+            Found(
+                kind=kind,
+                channel=channel,
+                found=found,
+                below=below,
+                over_ceiling=over_ceiling,
+                effort=effort,
+            )
+        )
+        == before
+    )
+
+
+def test_two_sessions_rated_9_hold_a_level_that_two_rated_8_raise() -> None:
+    hard = climbed([done_as_planned(effort=9), done_as_planned(effort=9)])
+    assert only(hard) == (1, 0, 2, 1, "holds")
+    assert [one.outcome for one in hard.templates[0].run] == ["rated_hard", "rated_hard"]
+    assert [one.counts for one in hard.templates[0].run] == [False, False]
+    assert hard.levels() == {"a": 1}
+
+    easier = climbed([done_as_planned(effort=8), done_as_planned(effort=8)])
+    assert only(easier) == (1, 2, 2, 2, "advances")
+    # One rated 9 between two that count takes nothing from them.
+    assert only(climbed([DONE, done_as_planned(effort=9), DONE])) == (1, 2, 2, 2, "advances")
+
+
+@pytest.mark.parametrize(
+    "file",
+    [
+        reference.POLARIZED_FILE,
+        reference.PYRAMIDAL_FILE,
+        reference.NORWEGIAN_FILE,
+        reference.LONG_DISTANCE_FILE,
+    ],
+)
+def test_an_effort_of_9_holds_every_level_of_a_shipped_file_that_an_8_raises(file: str) -> None:
+    climbs = climbs_of(load_file(INSTALLED_DIR / file))
+    assert climbs
+    for template_id, climb in climbs.items():
+        needed = climb.ladder.params.advance_after
+        for level in range(climb.levels - 1):
+            history = [key(template_id, level, weeks_back(needed - n)) for n in range(needed)]
+            for effort, after, rule in ((9, level, "holds"), (8, level + 1, "advances")):
+                found = adapted(
+                    history,
+                    {one.id: done_as_planned(effort=effort) for one in history},
+                    climbs=climbs,
+                )
+                (one,) = found.templates
+                assert (one.template_id, one.after, one.rule) == (template_id, after, rule)
 
 
 def test_the_top_level_stays() -> None:
@@ -613,11 +713,12 @@ def test_a_sentence_holds_no_number_but_the_constants() -> None:
         *BASIS_SENTENCES.values(),
         *LEVEL_SENTENCES.values(),
         COUNTS_SENTENCE,
+        EFFORT_SENTENCE,
         *PROPOSAL_SENTENCES.values(),
         *LOAD_UNJUDGED.values(),
         *OUTCOME_SENTENCES.values(),
     ]
-    numbers = {"85%", "115%", "50%"}
+    numbers = {"85%", "115%", "50%", "9", "10"}
     for sentence in sentences:
         for word in sentence.replace(".", " ").replace(",", " ").split():
             if any(character.isdigit() for character in word):
@@ -625,3 +726,17 @@ def test_a_sentence_holds_no_number_but_the_constants() -> None:
     assert "85%" in BASIS_SENTENCES["builds_on_done"]
     assert "115%" in BASIS_SENTENCES["raise_held"]
     assert "50%" in OUTCOME_SENTENCES["below_range"]
+
+
+def test_the_sentences_of_an_effort_are_these_words() -> None:
+    """ "9 or 10" is right only while the rule starts one below the top of the scale: with
+    either number changed, these words must be written again, with their translations."""
+    assert EFFORT_HOLDS + 1 == EFFORT_MAX
+    assert OUTCOME_SENTENCES["rated_hard"] == "Rated 9 or 10 for effort: it does not count."
+    assert COUNTS_SENTENCE == (
+        "A session counts when it was done as planned or exceeded, unless most of its work was"
+        " below target, it went over its heart rate ceiling or you rated its effort 9 or 10."
+    )
+    assert EFFORT_SENTENCE == (
+        "Rated 9 or 10 for effort, so this session does not count towards the next level."
+    )

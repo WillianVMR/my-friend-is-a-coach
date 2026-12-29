@@ -19,11 +19,12 @@ nothing. No clock is read here: `today` is the caller's.
 measured (step 3 of stage 4): one query more. Whether and how a key session's work is
 measured is decided in one place, `_decided`, which has two doors: `key_work`, which reads
 the channels itself, for the page of a planned session (`app.api.matched`) and the weekly
-rules (`adaptation`, step 5 of stage 4); and `key_work_laid`, which takes the channels
+rules (`_known`, step 5 of stage 4); and `key_work_laid`, which takes the channels
 already read, for the recording of an activity, and gives the recording's seconds too.
 
 `adaptation` gathers what the weekly rules (`app.adaptation.weekly`) take for a week to
-be made, and writes nothing.
+be made, and writes nothing. `effort_holds_a_level` says for one workout, on its page, what
+its effort is to those rules; both know a session through `_known` alone.
 """
 
 import uuid
@@ -36,7 +37,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import and_, select
 from sqlalchemy.orm import Session
 
-from app.adaptation.matching import REACH_DAYS, Done, Matching, Planned, match
+from app.adaptation.matching import REACH_DAYS, Done, Matching, Planned, SessionMatch, match
 from app.adaptation.measured import (
     CeilingUncheckedCase,
     Measured,
@@ -48,6 +49,7 @@ from app.adaptation.measured import (
 )
 from app.adaptation.thinned import moments
 from app.adaptation.weekly import (
+    EFFORT_HOLDS,
     Adaptation,
     CssProposal,
     Found,
@@ -56,16 +58,21 @@ from app.adaptation.weekly import (
     Proposal,
     adapt,
     climbs_of,
+    outcome_of,
     runs_of,
+    standing_level,
 )
+from app.athlete.check_in import Recording, answers_of
 from app.athlete.grade import DESCENTS, WINDOW_M, cost_ratios
 from app.athlete.load import Source, load_brought
+from app.athlete.methodology import standing, stored_choice
 from app.athlete.profile import sports_of
 from app.athlete.thresholds import css_assessed, ftp_assessed, threshold_pace_assessed
 from app.athlete.week import DAYS_IN_A_WEEK, Week, duration, week_of
 from app.db.models import Activity, ActivityStream, Athlete, Plan, PlanWeek
 from app.db.models import PlannedSession as PlannedSessionRow
 from app.ingestion.encoding import decode_samples
+from app.ingestion.sport import Sport
 from app.methodology.loader import LoadedMethodology
 from app.planner.model import Anchor, Item, flat_steps
 from app.planner.store import (
@@ -454,8 +461,9 @@ def adaptation(
     - the key sessions `levels_last_planned` reads (`key_sessions_planned`); of the
       runs (`runs_of`), the matching (`matches`) over the days from the oldest to
       the Sunday before `week`, then, for each paired session done as planned or
-      exceeded, its work as its page measures it (`key_work`): the sessions' rows in
-      one query, their activities' in one, and the channels of each in one;
+      exceeded, its work as its page measures it (`key_work`) and the effort the athlete
+      rated it (`answers_of`): the sessions' rows in one query, their activities' in one,
+      their answers in one, and the channels of each in one;
     - the bike's FTP proposal as the route reads it (`ftp_assessed`); it stands when
       the verdict is `proposed`, with the value of the estimate its basis names;
     - the run's threshold pace and the swim's CSS proposals as the route reads them
@@ -550,7 +558,63 @@ def _found(
         today=today,
     )
     wanted = {one.id for one in in_runs}
-    by_id = {one.planned.id: one for one in matching.sessions if one.planned.id in wanted}
+    return _known(
+        session, athlete.id, [one for one in matching.sessions if one.planned.id in wanted]
+    )
+
+
+def effort_holds_a_level(
+    session: Session,
+    athlete: Athlete,
+    installed: Mapping[str, LoadedMethodology],
+    *,
+    effort: int | None,
+    session_id: uuid.UUID,
+    session_day: date,
+    today: date,
+) -> bool:
+    """Whether the effort the athlete rated a workout keeps the planned session it carried
+    out from counting towards its template's next level.
+
+    `session_id` and `session_day` are of that session, as the matching paired it, and
+    `effort` is that of the workout's answer. True when the weekly rules, read with the
+    methodology chosen as installed, read that session (`key_sessions_planned`), its template
+    climbs (`climbs_of`), it stands below the last level, and its outcome is `rated_hard`. No
+    query for an effort below `EFFORT_HOLDS`. Writes nothing."""
+    if effort is None or effort < EFFORT_HOLDS:
+        return False
+    chosen = standing(stored_choice(session, athlete.id), installed).chosen
+    if chosen is None:
+        return False
+    methodology = installed[chosen]
+    # The rules of a week to be made read the sessions of the weeks before it.
+    after = week_of(session_day + timedelta(days=DAYS_IN_A_WEEK))
+    planned = next(
+        (
+            one
+            for one in key_sessions_planned(session, athlete.id, after, methodology)
+            if one.id == session_id
+        ),
+        None,
+    )
+    climb = None if planned is None else climbs_of(methodology).get(planned.template_id)
+    if planned is None or climb is None:
+        return False
+    if standing_level(planned.level, climb.levels) == climb.levels - 1:
+        return False
+    matching = matches(session, athlete, session_day, session_day, today=today)
+    known = _known(
+        session, athlete.id, [one for one in matching.sessions if one.planned.id == session_id]
+    )
+    return outcome_of(known.get(session_id)) == "rated_hard"
+
+
+def _known(
+    session: Session, athlete_id: uuid.UUID, sessions: Sequence[SessionMatch]
+) -> dict[uuid.UUID, Found]:
+    """What is known of each key session matched, by id; one with no class is not named. The
+    one place a `Found` is made."""
+    by_id = {one.planned.id: one for one in sessions}
     to_measure = {
         planned_id: one.pair.done_id
         for planned_id, one in by_id.items()
@@ -575,21 +639,42 @@ def _found(
                     Activity.streams_fetched_at,
                     Activity.measured_power,
                     Activity.indoor,
+                    Activity.sport,
+                    Activity.local_date,
+                    Activity.is_canonical,
+                    Activity.dedup_group_id,
                 ).where(Activity.id.in_(to_measure.values()))
             )
         }
         if to_measure
         else {}
     )
+    answers = answers_of(
+        session,
+        athlete_id,
+        [
+            Recording(
+                id=row.id,
+                # The table takes only the four.
+                sport=cast(Sport, row.sport),
+                day=row.local_date,
+                counts=row.is_canonical,
+                group=row.dedup_group_id,
+            )
+            for row in activities.values()
+        ],
+    )
     found: dict[uuid.UUID, Found] = {}
     for planned_id, one in by_id.items():
         if one.kind is None:
             continue
         work = None
+        answer = None
         if planned_id in to_measure:
             row = rows[planned_id]
             (value,) = session_values([row])
             activity = activities[to_measure[planned_id]]
+            answer = answers.get(activity.id)
             work = key_work(
                 session,
                 activity.id,
@@ -606,5 +691,6 @@ def _found(
             found=0 if measured is None else measured.found,
             below=0 if measured is None else measured.below,
             over_ceiling=work is not None and work.over_ceiling,
+            effort=None if answer is None else answer.rating.effort,
         )
     return found

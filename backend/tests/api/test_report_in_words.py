@@ -49,13 +49,14 @@ COUNTS = {
     "en": COUNTS_SENTENCE,
     "pt": (
         "Um treino conta quando foi feito como planejado ou acima do planejado, a menos que a"
-        " maior parte do esforço tenha ficado abaixo do alvo ou que o treino tenha passado do"
-        " teto de frequência cardíaca."
+        " maior parte do esforço tenha ficado abaixo do alvo, que o treino tenha passado do"
+        " teto de frequência cardíaca ou que você tenha avaliado o esforço dele em 9 ou 10."
     ),
     "es": (
         "Una sesión cuenta cuando se hizo según lo planificado o por encima de lo planificado,"
-        " salvo que la mayor parte del trabajo haya quedado por debajo del objetivo o que la"
-        " sesión haya superado su techo de frecuencia cardíaca."
+        " salvo que la mayor parte del trabajo haya quedado por debajo del objetivo, que la"
+        " sesión haya superado su techo de frecuencia cardíaca o que hayas valorado su esfuerzo"
+        " en 9 o 10."
     ),
 }
 

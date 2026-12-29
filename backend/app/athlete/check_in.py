@@ -1,8 +1,9 @@
 """What the athlete says of a completed workout: how hard it was, how it felt, and why (spec 4.1).
 
 A check-in, one an activity, stored in `activity_check_in`. It is health data: no value of
-an answer stands in a log line, an error or a refusal's sentence. Nothing else reads it, no
-load, plan nor rule, so a write rebuilds nothing.
+an answer stands in a log line, an error or a refusal's sentence. The weekly rules read the
+effort (`app.adaptation.weekly.EFFORT_HOLDS`) when they are worked out, and nothing reads the
+feel or the reasons; no load reads any of it, so a write rebuilds nothing.
 
 The workout's answer. A row belongs to the recording it was given on. Which recording of a
 workout counts can change later, so the answer of one that counts is its own row, else the
@@ -74,7 +75,8 @@ SET_ASIDE = "This recording is set aside. Answer on the one that counts."
 EFFORT_OUT_OF_RANGE = f"The effort is a whole number from {EFFORT_MIN} to {EFFORT_MAX}"
 NOTHING_ANSWERED = "Answer the effort or how it felt"
 
-# What an answer changes, as the page says it.
+# What an answer changes, as the page says it, unless the weekly rules hold a level by its
+# effort (`app.adaptation.weekly.EFFORT_SENTENCE`).
 KEPT = "Kept with this workout. It changes nothing in your plan."
 
 # What a workout's page says of its check-in: it takes none (a copy set aside), it has one, it

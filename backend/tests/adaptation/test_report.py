@@ -48,6 +48,12 @@ NEXT = week_of(date(2027, 1, 18))
 TODAY = NEXT.first_day
 SHORT = "bike_short_intervals"
 
+# What a report stored before efforts were read says of what counts.
+WHAT_COUNTS_BEFORE = (
+    "A session counts when it was done as planned or exceeded, unless most of its work was"
+    " below target or it went over its heart rate ceiling."
+)
+
 
 def day(number: int) -> date:
     """A day of January 2027."""
@@ -274,6 +280,80 @@ def test_a_report_stored_without_what_counts_reads_back_and_differs() -> None:
     del stored["what_counts"]
     assert report_from_json(stored) == found
     assert not same_report(stored, found)
+
+
+def test_a_session_rated_9_or_10_is_stored_and_read_back() -> None:
+    found = report()
+    (short,) = found.templates
+    run = (short.run[0], replace(short.run[1], outcome="rated_hard"))
+    held = replace(short, run=run, counted=1, after=1, rule="holds")
+    built = replace(found, templates=(held,), levels={"bike_long_intervals": 1, SHORT: 1})
+
+    stored = json.loads(json.dumps(report_to_json(built)))
+
+    assert stored["shape"] == 1
+    assert stored["changes"][1]["run"][1] == {
+        "id": str(A),
+        "day": "2027-01-12",
+        "outcome": "rated_hard",
+    }
+    assert report_from_json(stored) == built
+    assert same_report(stored, built)
+    assert not same_report(stored, found)
+
+
+def test_a_report_stored_before_efforts_were_read_still_reads_and_differs() -> None:
+    # As one was written then, by hand; what it judged is what the rules judge now.
+    stored = {
+        "shape": 1,
+        "week": "2027-01-11",
+        "next_week": "2027-01-18",
+        "load": {
+            "target": 300.0,
+            "done": 360.0,
+            "ratio": 1.2,
+            "verdict": "above",
+            "unjudged": None,
+        },
+        "sessions": [],
+        "unplanned": [],
+        "changes": [
+            {
+                "part": "basis",
+                "rule": "raise_held",
+                "sentence": (
+                    "The week before was above 115% of its target, so a build week right after"
+                    " it aims at the load already done, with no raise for that one week."
+                ),
+                "reference_load": 360.0,
+                "reference_monday": "2027-01-11",
+                "raise_held": True,
+            },
+            {
+                "part": "template",
+                "rule": "holds",
+                "sentence": "The level stays the same until enough sessions count.",
+                "template_id": SHORT,
+                "level": 1,
+                "after": 1,
+                "counted": 1,
+                "needed": 2,
+                "run": [
+                    {"id": str(EARLIER), "day": "2027-01-05", "outcome": "below_range"},
+                    {"id": str(A), "day": "2027-01-12", "outcome": "done"},
+                ],
+            },
+        ],
+        "what_counts": WHAT_COUNTS_BEFORE,
+        "levels": {SHORT: 1},
+    }
+
+    read = report_from_json(stored)
+
+    assert [one.outcome for one in read.templates[0].run] == ["below_range", "done"]
+    # The words of what counts are all that differs, so the next run stores one more.
+    assert report_to_json(read) == {**stored, "what_counts": COUNTS_SENTENCE}
+    assert not same_report(stored, read)
 
 
 def test_a_week_above_its_target() -> None:
