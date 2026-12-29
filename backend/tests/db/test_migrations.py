@@ -35,6 +35,8 @@ def test_upgrade_creates_the_athlete_table(engine: Engine) -> None:
         "updated_at": ("TIMESTAMP WITH TIME ZONE", False),
         "sports": ("TEXT[]", False),
         "hr_weighting": ("DOUBLE PRECISION", True),
+        "hot_from_c": ("SMALLINT", True),
+        "altitude_from_m": ("SMALLINT", True),
     }
 
 
@@ -2760,3 +2762,35 @@ def test_downgrade_from_0048_drops_the_columns_and_what_the_athlete_said(
     with engine.connect() as connection:
         said = connection.execute(text("select count(*) from activity_conditions")).scalar_one()
     assert said == 0
+
+
+CONDITIONS_LINES = "0051"
+BEFORE_CONDITIONS_LINES = "0048"
+
+
+def test_migration_0051_adds_two_empty_numbers_and_its_downgrade_takes_them_back(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), BEFORE_CONDITIONS_LINES)
+    _store_an_athlete(engine)
+    before = _athlete_rows(engine)
+    columns = {column["name"] for column in inspect(engine).get_columns("athlete")}
+    checks = {check["name"] for check in inspect(engine).get_check_constraints("athlete")}
+
+    command.upgrade(alembic_config(migrated_database), CONDITIONS_LINES)
+
+    with engine.connect() as connection:
+        numbers = connection.execute(text("select hot_from_c, altitude_from_m from athlete")).one()
+    assert tuple(numbers) == (None, None)
+    assert _athlete_rows(engine) == before
+    assert {check["name"] for check in inspect(engine).get_check_constraints("athlete")} == {
+        *checks,
+        "ck_athlete_hot_from_c",
+        "ck_athlete_altitude_from_m",
+    }
+
+    command.downgrade(alembic_config(migrated_database), BEFORE_CONDITIONS_LINES)
+
+    assert {column["name"] for column in inspect(engine).get_columns("athlete")} == columns
+    assert {check["name"] for check in inspect(engine).get_check_constraints("athlete")} == checks
+    assert _athlete_rows(engine) == before

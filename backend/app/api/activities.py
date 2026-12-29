@@ -81,8 +81,8 @@ class ConditionMark(BaseModel):
     """Whether a session is marked, hot or at altitude, and what marked it."""
 
     marked: bool
-    # hand: the athlete marked it. check_in: heat is a reason in its check-in. Null when it
-    # is not marked.
+    # hand: the athlete marked it. check_in: heat is a reason in its check-in. number: what is
+    # shown reaches the number the athlete set in the profile. Null when it is not marked.
     by: MarkedBy | None
     # The athlete removed the mark while something else would put it there.
     removed: bool
@@ -540,6 +540,9 @@ def _conditions(session: Session, stored: dict[str, Any]) -> ActivityConditions:
         ),
         said,
         heat_in_check_in=answer is not None and "heat" in answer.rating.reasons,
+        # A copy set aside has no mark, by a number either.
+        lines=(conditions.lines_of(stored["Athlete"]) if recording.counts else conditions.NO_LINES),
+        sport=recording.sport,
     )
     typed = found.said.temperature_c
     return ActivityConditions(
