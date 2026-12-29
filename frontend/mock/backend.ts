@@ -17910,9 +17910,19 @@ const STREAM_HEADERS = {
   'Cache-Control': 'no-store',
 }
 
-/** An event as the server writes it (`encode` in `app/api/coach.py`). */
-const eventOf = (event: CoachEvent) =>
-  `event: ${event.event}\ndata: ${JSON.stringify(event.data)}\n\n`
+/**
+ * An event as the server writes it (`encode` in `app/api/coach.py`). What a
+ * tool reads and how a turn ended are the server's words, in the language the
+ * request asked for. A piece of the reply is the model's: it is never worded.
+ */
+const eventOf = (event: CoachEvent, { req }: ServerResponse) => {
+  const data = JSON.stringify(event.data, (field, value: unknown) =>
+    field === 'label' || field === 'detail'
+      ? JSON.parse(written(value, req.headers['accept-language']))
+      : value,
+  )
+  return `event: ${event.event}\ndata: ${data}\n\n`
+}
 
 const KEEP_ALIVE = ': keep-alive\n\n'
 
@@ -18060,12 +18070,12 @@ async function playTurn(
       for (const piece of piecesOf(beat.write)) {
         if (closed) break
         writing += piece
-        write(eventOf({ event: 'text', data: { text: piece } }))
+        write(eventOf({ event: 'text', data: { text: piece } }, response))
         await sleep(beat.every)
       }
     } else if ('read' in beat) {
       tools.push(beat.read)
-      write(eventOf({ event: 'tool', data: { label: beat.read } }))
+      write(eventOf({ event: 'tool', data: { label: beat.read } }, response))
       keep()
     } else {
       endTurn(
@@ -18116,14 +18126,17 @@ function endTurn(
       athlete.ended = FINISHED
       addTokens(one.tokens, TURN_TOKENS)
       response.write(
-        eventOf({
-          event: 'done',
-          data: {
-            message_id: last.id,
-            unsupported_numbers: close.unsupported,
-            tokens: { ...one.tokens },
+        eventOf(
+          {
+            event: 'done',
+            data: {
+              message_id: last.id,
+              unsupported_numbers: close.unsupported,
+              tokens: { ...one.tokens },
+            },
           },
-        }),
+          response,
+        ),
       )
       break
     }
@@ -18132,23 +18145,29 @@ function endTurn(
       athlete.ended = { end: 'max_tokens', sentence: COACH_SAYS.maxTokens }
       addTokens(one.tokens, TURN_TOKENS)
       response.write(
-        eventOf({
-          event: 'stopped',
-          data: { reason: 'max_tokens', detail: COACH_SAYS.maxTokens },
-        }),
+        eventOf(
+          {
+            event: 'stopped',
+            data: { reason: 'max_tokens', detail: COACH_SAYS.maxTokens },
+          },
+          response,
+        ),
       )
       break
     case 'rate_limited':
       // A provider's failure stores nothing of the answer: the turn stays unfinished.
       response.write(
-        eventOf({
-          event: 'error',
-          data: {
-            kind: 'rate_limited',
-            detail: COACH_SAYS.rateLimited,
-            retry_after_seconds: 45,
+        eventOf(
+          {
+            event: 'error',
+            data: {
+              kind: 'rate_limited',
+              detail: COACH_SAYS.rateLimited,
+              retry_after_seconds: 45,
+            },
           },
-        }),
+          response,
+        ),
       )
       break
     case 'cut':
@@ -18172,40 +18191,51 @@ function replayTurn(
   response.writeHead(200, STREAM_HEADERS)
   for (const reply of replies) {
     if (reply.text !== '') {
-      response.write(eventOf({ event: 'text', data: { text: reply.text } }))
+      response.write(
+        eventOf({ event: 'text', data: { text: reply.text } }, response),
+      )
     }
   }
   const ended = athlete.ended
   const last = replies.at(-1)
   if (ended?.end === 'end' && last !== undefined) {
     response.write(
-      eventOf({
-        event: 'done',
-        data: {
-          message_id: last.id,
-          unsupported_numbers: last.unsupported_numbers,
-          tokens: { ...one.tokens },
+      eventOf(
+        {
+          event: 'done',
+          data: {
+            message_id: last.id,
+            unsupported_numbers: last.unsupported_numbers,
+            tokens: { ...one.tokens },
+          },
         },
-      }),
+        response,
+      ),
     )
   } else if (ended !== null && ended !== undefined && ended.end !== 'end') {
     if (ended.end === 'refused') {
       response.write(
-        eventOf({
-          event: 'error',
-          data: {
-            kind: 'refused',
-            detail: COACH_SAYS.refused,
-            retry_after_seconds: null,
+        eventOf(
+          {
+            event: 'error',
+            data: {
+              kind: 'refused',
+              detail: COACH_SAYS.refused,
+              retry_after_seconds: null,
+            },
           },
-        }),
+          response,
+        ),
       )
     } else {
       response.write(
-        eventOf({
-          event: 'stopped',
-          data: { reason: ended.end, detail: ended.sentence ?? '' },
-        }),
+        eventOf(
+          {
+            event: 'stopped',
+            data: { reason: ended.end, detail: ended.sentence ?? '' },
+          },
+          response,
+        ),
       )
     }
   }
@@ -18277,14 +18307,17 @@ function coachTurn(
     setTimeout(() => {
       if (response.writableEnded || response.destroyed) return
       response.write(
-        eventOf({
-          event: 'error',
-          data: {
-            kind: 'ceiling',
-            detail: COACH_SAYS.ceiling,
-            retry_after_seconds: null,
+        eventOf(
+          {
+            event: 'error',
+            data: {
+              kind: 'ceiling',
+              detail: COACH_SAYS.ceiling,
+              retry_after_seconds: null,
+            },
           },
-        }),
+          response,
+        ),
       )
       response.end()
     }, 600)
