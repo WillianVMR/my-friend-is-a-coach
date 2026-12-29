@@ -29138,10 +29138,9 @@ check; the export of the words, which left `frontend/mock/words.json` unchanged;
 files the step touched and of what reads them, which are the catalogs, the methodology files, the
 methodology routes in the three languages, the examples and the coach's tools; the test files the
 step added or changed, once more with no database to reach; and the frontend's lint, format check,
-type check, whole suite and build. No model was called. Not run locally: the whole backend suite,
-which is CI's on the pull request.
+type check, whole suite and build. All passed. No model was called.
 
-(to follow)
+Not run locally: the whole backend suite. CI on the pull request is that run.
 
 What it leaves:
 
