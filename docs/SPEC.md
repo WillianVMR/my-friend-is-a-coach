@@ -19039,9 +19039,9 @@ that counts and removes what was given on the others, and a removal removes them
 A save writes the row only where it differs, so the same answer twice writes nothing and
 leaves `answered_at`; removing what is not there changes nothing. So both are safe to send
 twice. Both take the athlete's lock and never the sync's, so a running sync refuses neither,
-and nothing is rebuilt, since no number of ours reads an answer. For a workout with a copy
-and no plan near it a read runs 8 statements, a first save 15, the same save again 14 and a
-removal 14, the check-in read back included. No tool of the coach reads these routes (15.3).
+and nothing is rebuilt, since no number of ours reads an answer. A test counts the statements
+of each route, and holds that a read writes nothing, a first save inserts one row and the
+same save again writes none. No tool of the coach reads these routes (15.3).
 
 **`POST /activities/{id}/dedup`** takes `{"choice": "counts" | "alone" | "rules"}`
 (7.3): this recording counts, it is no copy of anything, or what was said is taken
@@ -28403,6 +28403,12 @@ mock is invented. Risks R602 to R615.
   full stop in the constant and the route drops it for the refusal, as the other sentences said
   on a page and as a refusal do. Spanish was seen on one scene only and has no reader (R443).
   Not looked at: a real keyboard, and a screen reader.
+- **Checked** by the checker before the push, all passing: the backend's lint, format and type
+  checks; its targeted tests on a database of the lane's own (the new files, the migrations,
+  the walk of every route for its athlete, the examples, the words, what no tool may return,
+  and the Calendar's, the matching's and the activities'); the changed test files again with no
+  database reachable; and the frontend's lint, format check, type check, whole suite and build.
+  The whole backend suite is CI's, on the pull request.
 
 ---
 
