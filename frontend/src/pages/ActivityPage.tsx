@@ -30,6 +30,7 @@ import {
   activityPageWords,
   flaggedStretchWords,
 } from './calendar/activityPageWords'
+import { CheckIn } from './calendar/CheckIn'
 import { PlannedAs } from './calendar/Matched'
 import { garminWords } from './calendar/garminWords'
 import { unpairedWords } from './calendar/matchingWords'
@@ -170,6 +171,8 @@ function Detail({ activity }: { activity: ActivityDetail }) {
           {words.setAside}
         </p>
       )}
+
+      <CheckIn key={`check-in ${activity.id}`} id={activity.id} />
 
       <div role="group" aria-label={shared.numbers} className={styles.section}>
         <dl className={styles.numbers}>
