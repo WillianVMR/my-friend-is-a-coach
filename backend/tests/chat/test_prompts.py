@@ -488,12 +488,13 @@ def test_the_prompt_says_the_two_ways_to_shape_a_week() -> None:
     assert "change the coming week" not in COACH
     # Both tools' why is refused with a number, as propose_brief's (contract section 4).
     assert "Each draft takes a reason, why, so keep it short and plain, without numbers" in COACH
-    # Step C4, a correction of the checker's: only a brief's reason is stored with the
-    # week; a draft of sessions' reason is read on its card.
+    # A brief's reason is stored with the week. Since stage 4 a used draft's reason, of
+    # sessions or of a change, is stored with its change and the week's History shows it; the
+    # prompt says so since pull request 4 of the check-in (2026-12-29, the languages' R826).
     assert (
         "The reason of a brief is stored with the week and shown on Planning as yours; the"
-        " reason of a draft of sessions or of a change is read on its card and is not stored"
-        " with the change."
+        " reason of a draft of sessions or of a change is read on its card and, once the"
+        " athlete uses the draft, stored with the change and shown in the week's History."
     ) in COACH
     assert "stored with the week or the change" not in COACH
     assert "The tools refuse a number written in digits" in COACH
