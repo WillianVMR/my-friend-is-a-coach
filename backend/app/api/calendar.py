@@ -74,7 +74,7 @@ from app.auth.accounts import session_athlete
 from app.auth.session import require_session
 from app.db.models import Activity, ActivityFlag, Athlete, DailyLoad, Goal, WellnessDay
 from app.db.session import get_session
-from app.ingestion.sport import Sport, is_strength
+from app.ingestion.sport import Sport
 from app.methodology.loader import LoadedMethodology
 from app.methodology.schema import PhaseName
 from app.planner import store
@@ -124,8 +124,6 @@ class CalendarActivity(BaseModel):
     sport: Sport
     # Intervals.icu's finer name: VirtualRide, OpenWaterSwim, WeightTraining, ...
     type: str
-    # Strength work, by its type. Its sport stays `other`.
-    strength: bool
     name: str | None
     # Moving time; the time from start to finish where the device gave none.
     seconds: int | None
@@ -580,7 +578,6 @@ def _stored(
             start_time=start_time.astimezone(UTC),
             sport=cast(Sport, sport),
             type=type,
-            strength=is_strength(type),
             name=name,
             seconds=duration(moving_seconds=moving_seconds, elapsed_seconds=elapsed_seconds),
             distance_m=distance_m,

@@ -916,8 +916,6 @@ export interface CalendarActivity {
   sport: Sport
   /** Intervals.icu's finer name: VirtualRide, OpenWaterSwim, WeightTraining. */
   type: string
-  /** Strength work, by its type. Its sport stays `other`. */
-  strength: boolean
   name: string | null
   /** Moving time; the time from start to finish where the device gave none. */
   seconds: number | null

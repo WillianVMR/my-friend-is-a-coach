@@ -1,4 +1,4 @@
-"""The coach is told nothing of what tells strength apart on the screens (spec 4.1, 4.3 and
+"""The coach is told nothing of what tells strength apart in a week's volume (spec 4.3 and
 15). Every row and number here is made up."""
 
 import typing
@@ -14,8 +14,8 @@ from tests.chat.tools.world import RIDE_DAY, Rows, add, call, keys_and_values
 
 
 def test_no_tool_has_a_field_of_strength_or_of_the_volume() -> None:
-    """Neither the Calendar's `strength` nor the hours by sport of `GET /stats/volume` leaves
-    the machine: naming either in a tool is the athlete's decision."""
+    """No tool returns the hours by sport of `GET /stats/volume`, nor a part of it named
+    `strength`: naming either in a tool is the athlete's decision."""
     theirs = set(models_below(Volume))
 
     for name, tool in TOOLS.items():
@@ -46,4 +46,7 @@ def test_the_week_gives_a_strength_session_as_it_did(
 
     (given,) = [one for day in week["days"] for one in day["done"] if one["id"] == str(lifted)]
     assert (given["sport"], given["type"]) == ("other", "WeightTraining")
-    assert "strength" not in {key for key, _ in keys_and_values(week)}
+    # Its type is sent as before; no key and no value names a part `strength`.
+    assert "strength" not in {
+        one for pair in keys_and_values(week) for one in pair if isinstance(one, str)
+    }

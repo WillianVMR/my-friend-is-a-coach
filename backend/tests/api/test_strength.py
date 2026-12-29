@@ -1,4 +1,4 @@
-"""Strength is told apart on two screens and changes no number (spec 4.1 and 4.3).
+"""Strength is told apart in Statistics' volume and changes no number (spec 4.3).
 Every value here is made up."""
 
 from datetime import date
@@ -143,7 +143,7 @@ def test_the_weeks_totals_are_what_they_were(
     ]
 
 
-def test_an_upload_of_strength_is_strength_on_both_screens(two: TwoAccounts) -> None:
+def test_an_upload_of_strength_is_strength_in_the_volume(two: TwoAccounts) -> None:
     two.app.state.clock = lambda: NOW
     values = {"total_elapsed_time": 1800.0, "total_timer_time": 1800.0}
     data = fit_file(
@@ -158,8 +158,8 @@ def test_an_upload_of_strength_is_strength_on_both_screens(two: TwoAccounts) -> 
     (week,) = two.owner.get(CALENDAR, params=period).json()["weeks"]
     (card,) = [one for day in week["days"] for one in day["activities"]]
     assert (card["intervals_id"], card["type"]) == (None, "WeightTraining")
-    assert card["strength"] is True
-    # The activity's own page says its type and gains no field.
+    # The Calendar and the activity's own page say its type, as before, and gain no field.
+    assert "strength" not in card
     detail = two.owner.get(f"/api/v1/activities/{stored['id']}").json()
     assert detail["type"] == "WeightTraining"
     assert "strength" not in detail
