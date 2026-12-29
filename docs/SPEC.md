@@ -7764,16 +7764,21 @@ prints counts only, in this order:
    rides compared and how many lie within 1 point and within 2.
 6. How many records name both a warm-up and a cool-down of their own, and the bands of part 4
    for ours over the recording less those two lengths, with no other limit.
+7. The same comparison on the rides that are steady by our own limits: ours under the default
+   limits, with the two lengths each record names in place of our warm-up and cool-down. How
+   many rides were asked, which have the three streams and a record that names both lengths; how
+   many were measured; and the bands of part 4 for those.
 
 Intervals.icu's value is read from the stored record, under `decoupling` and only where it is
 a JSON number. The first run confirmed that name (R674). The two lengths of part 6 are read
-the same way, under `icu_warmup_time` and `icu_cooldown_time`, taken as seconds. **Verify:**
-both names are guesses, from memory of their API (R679). The command says how many records
-hold both, prints neither value, and works with none.
+the same way, under `icu_warmup_time` and `icu_cooldown_time`, taken as seconds. Both names
+were guesses, from memory of their API, until the second run found them on every record (R679).
+The command says how many records hold both, prints neither value, and works with none.
 
 **It was run for the first time on 2026-12-29**, with parts 1 to 4 alone. Parts 5 and 6 were
-added after that run and because of it, and have not been run on real training. The counts,
-and what they settle, are in 8.10.
+added after that run and because of it, and the athlete ran the command with them later that
+day. Part 7 was added after that second run and because of it, and has not been run on real
+training. The counts of both runs, and what they settle, are in 8.10.
 
 **Measured on 2026-11-30**, on the local copy of a year of trainer rides:
 
@@ -8023,8 +8028,8 @@ within it.
 | The highest normalized power over mean power | `VARIABILITY_MAX` | 1.05 |
 
 **No source gives any of the limits.** The cool-down of 0 leaves nothing out. The other five
-are defaults until the athlete accepts each of them, which has not happened (R666). The first
-counts, below, settle none of them.
+are defaults until the athlete accepts each of them, which has not happened (R666). The counts
+of the two runs, below, settle none of them.
 
 - **Plain mean power**, not normalized power. It is how Intervals.icu describes its own, so
   ours can be held against theirs; TrainingPeaks uses normalized power. On a stretch this
@@ -8076,13 +8081,57 @@ What they do not settle:
 - **The value of any limit.** Five measured rides rank nothing.
 - **Whether our formula is Intervals.icu's.** It is not verified: over the whole recording the
   two numbers are more than 1 point apart on 115 of the 132 rides compared (R673, R680). The
-  likely cause, which has not been shown, is that Intervals.icu leaves out a warm-up and a
-  cool-down taken from a setting of the athlete's there, while ours leaves out ten minutes at
-  the start and nothing at the end. Users and staff say so on its forum, and no official
-  description was found.
+  cause supposed after this run was that Intervals.icu leaves out a warm-up and a cool-down
+  taken from a setting of the athlete's there, while ours leaves out ten minutes at the start
+  and nothing at the end. Users and staff say on its forum that it does so, and no official
+  description was found. The second run did not bear that cause out.
 
-Parts 5 and 6 of the command (8.8) are there to find that out. They need one more run, which
-is the athlete's.
+Parts 5 and 6 of the command (8.8) were added to find that out.
+
+**The second run.** The athlete ran the command themselves later on 2026-12-29, with parts 5
+and 6 in it, on the same local copy: the first import, 269 activities, 134 trainer rides with
+measured power. Parts 1 to 4 printed exactly the first run's counts.
+
+Part 5, ours with a warm-up and a cool-down left out and no other limit, against theirs. Each
+cell holds the rides compared, then how many of them are within 1 point, then within 2:
+
+| Warm-up left out | Cool-down 0 min | Cool-down 5 min | Cool-down 10 min |
+|---|---|---|---|
+| 0 min | 132; 17; 38 | 132; 25; 40 | 132; 16; 26 |
+| 5 min | 132; 13; 29 | 132; 20; 39 | 130; 22; 40 |
+| 10 min | 132; 10; 17 | 130; 15; 27 | 126; 15; 29 |
+| 15 min | 130; 9; 20 | 126; 10; 27 | 120; 13; 30 |
+| 20 min | 125; 8; 17 | 120; 12; 26 | 113; 20; 32 |
+
+Part 6: all 134 records hold both lengths as numbers. Over the lengths each record names, in
+points whatever the sign of the difference:
+
+| Compared | Within 1 | Over 1 to 2 | Over 2 to 5 | Over 5 | Of opposite signs |
+|---|---|---|---|---|---|
+| 132 | 22 | 26 | 56 | 28 | 26 |
+
+What these counts settle:
+
+- Both names, `icu_warmup_time` and `icu_cooldown_time`, are in every record (R679). The
+  command prints no value of either, so whether those lengths are the ones Intervals.icu's
+  number was made with is not shown.
+- Leaving out the same seconds does not make our number theirs. No pair of lengths puts more
+  than 25 of the 132 rides within 1 point, and the records' own lengths put 22.
+
+What they do not settle:
+
+- **Why the two differ.** Something more than the seconds left out differs, and it is not known
+  what (R680). Parts 5 and 6 run with no other limit, so they hold the two numbers together
+  mostly on rides that are not steady, where a small difference of method moves the number by
+  points. Whether a pause counts as time, where the halves are cut and whether seconds at zero
+  watts are kept are candidates, and none is shown.
+- **Whether our formula is Intervals.icu's.** Ours is the definition written above, worked out
+  by hand in its tests; theirs is described only on their forum. Ours is not shown to be wrong,
+  and it is not shown to be theirs.
+- **The value of any limit.**
+
+Part 7 of the command (8.8) is there for the comparison that matters to a benchmark, the steady
+rides. It needs a third run, which is the athlete's.
 
 ---
 
@@ -29933,6 +29982,14 @@ rule takes a cool-down to leave out, 0 by default, and the command gains its par
 what it said. The five limits are still not accepted (R666). The next run is the athlete's.
 Risks R679 and R680, in [`risks/fuel-benchmarks.md`](risks/fuel-benchmarks.md).
 
+**The second run of the check, and the steady rides alone.** Built on 2026-12-29 on
+`benchmarks/check-steady`, a small pull request with no migration. The athlete had run the
+extended command that day, and its counts are recorded in 8.10: both names are in every record,
+and leaving out the same seconds does not make our number Intervals.icu's. So the command gains
+its part 7 (8.8), which holds the two together on the rides that are steady by our own limits,
+over the lengths each record names. Nothing an athlete sees changed, and no limit is settled
+(R666). The next run is the athlete's.
+
 ### Fuelling
 
 Begun after stage 5 and outside its list, from a comparison with other products. The
@@ -30706,7 +30763,7 @@ here.
 | R670 | The heart rate follows power late, and no lag is allowed for (8.10) | A change of power near the middle, or a pause, puts some of one half's heart rate in the other's. Over halves of 20 minutes or more the effect is small, which was not measured | Accepted: a lag would be one more number with no source |
 | R671 | One flagged gap or heart-rate dropout anywhere in the stretch is enough for "Too much of this ride's recording is missing or flagged to measure its steady work.", though up to a tenth of the seconds may have no reading (8.10) | A ride of three hours with one dropout of ten seconds is not measured, and the sentence sounds like more | Open. The command counts the rides with holes, but not how many are so for a flag alone |
 | R672 | Heat, a fan, drinking, caffeine, sleep and a rising body temperature move the heart rate as much as fitness does (4.1, 8.10) | The number is read as fitness, or as its loss, when it was a warm room | By design it is not judged, and it is compared with nothing. The page does not name these causes |
-| R673 | Our number may differ from the one Intervals.icu shows for the same ride: the warm-up we leave out, the limits, and what theirs leaves out by a setting of the athlete's (8.8, 8.10) | Two numbers of one name for one ride, on two sites | By design. The command says how far apart they are, as counts. On its first run, on 2026-12-29, 17 of the 132 rides compared over the whole recording were within 1 point and 38 were more than 5 apart; of the 5 compared under the default limits none was within 1 (8.10). That our formula is theirs is not verified (R680). Theirs is shown nowhere here |
+| R673 | Our number may differ from the one Intervals.icu shows for the same ride: the warm-up we leave out, the limits, and what theirs leaves out by a setting of the athlete's (8.8, 8.10) | Two numbers of one name for one ride, on two sites | By design. The command says how far apart they are, as counts. On its first run, on 2026-12-29, 17 of the 132 rides compared over the whole recording were within 1 point and 38 were more than 5 apart; of the 5 compared under the default limits none was within 1 (8.10). On the second run, the same day, leaving out the lengths each record names put 22 of the 132 within 1 point (8.10). That our formula is theirs is not verified (R680). Theirs is shown nowhere here |
 | R674 | The name `decoupling` in Intervals.icu's stored record was taken from their public description, before anybody had seen it on a record of this account (8.8) | The command would have had nothing to compare, and the lane would have rested on our formula alone | Settled: confirmed by the first run of the command, on 2026-12-29, where 132 of the 134 records hold it as a number (8.10) |
 | R675 | **Verify:** the cost on the free host. Three channels of the whole recording are decoded and laid on seconds at each opening of a trainer ride's page, beside the recording's own read, which decodes them too (8.10, 16) | The page of a long ride is slower, and a sleepy service slower still | Open: nothing was timed. The section is read by itself, so the rest of the page does not wait for it. Anything that is no ride on the trainer is answered before a channel is read |
 | R676 | The page of every activity asks this read, a run's and a swim's too, to be told that there is nothing to say (4.1, 16) | One more request at each opening; and a read that fails says so on a page that would have had no such section | Accepted. The other way is for the page to decide which activities have it, and that is the server's |

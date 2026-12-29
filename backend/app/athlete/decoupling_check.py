@@ -30,12 +30,18 @@ with no limit at all, no warm-up left out and no flag looked at. A difference on
 band is in the nearer one.
 
 The whole recording was the first guess at how theirs is made, and the first run did not bear
-it out, which is what the last two parts are for. Intervals.icu may leave out a warm-up and a
+it out, which is what parts 5 and 6 are for. Intervals.icu may leave out a warm-up and a
 cool-down of its own, so ours is held against theirs over the recording less each pair of a
 grid of lengths, and then less the two lengths each record names for itself, where it names
-them. Those are read from `raw` as theirs is, and their two names, `icu_warmup_time` and
-`icu_cooldown_time`, are guesses: the command says how many records hold both, and no
-value of either.
+them. Those are read from `raw` as theirs is, under `icu_warmup_time` and
+`icu_cooldown_time`. Both names were guesses until the second run, which found them on every
+record; the command says how many records hold both, and no value of either.
+
+The second run did not bear that out either: with the same seconds left out the two numbers are
+still apart. With no other limit most of the rides held together are not steady by ours, and
+there a small difference of method moves the number by points. So part 7 holds ours against
+theirs on the rides that are steady by the default limits, with the two lengths each record
+names in place of our own warm-up and cool-down.
 """
 
 import sys
@@ -64,7 +70,8 @@ from app.settings import Settings, get_settings
 THEIRS = "decoupling"
 
 # Where the seconds Intervals.icu left out of one activity may be in the stored record: its
-# warm-up and its cool-down. Both names are guesses, from memory of its API.
+# warm-up and its cool-down. Both names were guesses until the command's second run, which found
+# them on every record.
 THEIR_WARM_UP = "icu_warmup_time"
 THEIR_COOL_DOWN = "icu_cooldown_time"
 
@@ -168,6 +175,11 @@ class DecouplingReport:
     # Whose record names both lengths, of all the rides, streams or not.
     with_lengths: int = 0
     over_lengths: Against = field(default_factory=Against)
+    # Whose record names both and whose recording can be assessed; how many of those are steady
+    # by the default limits over those lengths; and ours against theirs on the steady ones.
+    steady_asked: int = 0
+    steady_measured: int = 0
+    steady_over_lengths: Against = field(default_factory=Against)
 
 
 def measure(session: Session, athlete_id: uuid.UUID | None) -> DecouplingReport:
@@ -230,6 +242,18 @@ def _count(
         for value, limits in values.items():
             changed = assess(time, power, heart_rate, flagged=flagged, limits=limits)
             report.measured_with[limit][value] += isinstance(changed, Steady)
+    if named is not None:
+        limits = replace(
+            DEFAULTS,
+            warm_up_seconds=named.warm_up_seconds,
+            cool_down_seconds=named.cool_down_seconds,
+        )
+        steady = assess(time, power, heart_rate, flagged=flagged, limits=limits)
+        report.steady_asked += 1
+        if isinstance(steady, Steady):
+            report.steady_measured += 1
+            if theirs is not None:
+                report.steady_over_lengths.add(steady.decoupling_percent, theirs)
     if theirs is None:
         return
     if isinstance(found, Steady):
@@ -307,11 +331,25 @@ def print_report(report: DecouplingReport, out: TextIO) -> None:
 
     say(
         f"6. With the warm-up and the cool-down each record names ({THEIR_WARM_UP}, "
-        f"{THEIR_COOL_DOWN}; the names are guesses): rides whose record holds both as numbers: "
+        f"{THEIR_COOL_DOWN}): rides whose record holds both as numbers: "
         f"{report.with_lengths}. Ours over those lengths, with no other limit, against "
         "Intervals.icu's:"
     )
     _say_against(out, "Over the lengths each record names", report.over_lengths)
+
+    say(
+        "7. Ours on the rides that are steady by our own limits, the default ones, with the "
+        "warm-up and the cool-down each record names in place of ours, against Intervals.icu's:"
+    )
+    say(
+        "  Rides asked, those with a time, a power and a heart-rate stream whose record names both "
+        f"lengths: {report.steady_asked}; measured: {report.steady_measured}"
+    )
+    _say_against(
+        out,
+        "On the steady rides, over the lengths each record names",
+        report.steady_over_lengths,
+    )
     say("Finished: every line above was printed, and nothing was written to the database.")
 
 
