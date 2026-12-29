@@ -20,6 +20,7 @@ import {
   type RatingGroup,
 } from '../../api/checkIn'
 import { explain } from '../../api/explain'
+import { askPlanAgain } from '../../api/plan'
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
 import { wordsNow } from '../../words/catalog'
@@ -114,13 +115,16 @@ function Standing({
         () => after.current,
         () => heading.current,
       )
-      // Its card there asks for an answer, or no longer does.
-      void client.invalidateQueries({ queryKey: ['calendar'] })
     } catch (error) {
       setFailure(error)
       returnFocus(() => pressed.current)
     } finally {
       setSending(false)
+      // A request that failed may still have been carried out. The card on the
+      // Calendar asks for an answer or no longer does, and an effort can hold a
+      // level a week's brief shows. Nothing planned has changed.
+      void client.invalidateQueries({ queryKey: ['calendar'] })
+      askPlanAgain(client)
     }
   }
 
