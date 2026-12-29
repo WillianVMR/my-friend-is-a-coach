@@ -21,6 +21,8 @@ export const noRecording: Recording = {
   heart_rate: null,
   pace: null,
   altitude: null,
+  gradient_percent: null,
+  gradient_window_m: null,
   work: null,
   climbs: null,
 }

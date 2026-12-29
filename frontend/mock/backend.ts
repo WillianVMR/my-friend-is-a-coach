@@ -1,6 +1,6 @@
 import type { ServerResponse } from 'node:http'
 import type { Plugin } from 'vite'
-import { climbsOf } from './climbs.ts'
+import { climbsOf, GRADIENT_WINDOW_M, gradientsOf } from './climbs.ts'
 import { readWords, wordedJson } from './words.ts'
 import type {
   AccountLanguage,
@@ -3315,6 +3315,8 @@ function notDrawn(
     heart_rate: null,
     pace: null,
     altitude: null,
+    gradient_percent: null,
+    gradient_window_m: null,
     work: null,
     climbs: null,
   }
@@ -3886,7 +3888,7 @@ function recording(
   const mean = (samples: number[]) =>
     samples.reduce((sum, sample) => sum + sample, 0) / samples.length
   /** One number of each point, from the readings it has; null where it has none. */
-  const thinned = (
+  const pointsOf = (
     samples: Samples,
     of: (readings: number[]) => number | null,
   ): Samples => {
@@ -3895,11 +3897,12 @@ function recording(
       const readings = samples
         .slice(from, from + pointSeconds)
         .filter((sample) => sample !== null)
-      const number = readings.length === 0 ? null : of(readings)
-      points.push(number === null ? null : Math.round(number))
+      points.push(readings.length === 0 ? null : of(readings))
     }
     return points
   }
+  const thinned = (...asked: Parameters<typeof pointsOf>): Samples =>
+    pointsOf(...asked).map((number) => mapNull(number, Math.round))
   const highest = (samples: number[]) => Math.max(...samples)
   const aPace = (speed: number) => (speed <= 0 ? null : 1_000 / speed)
   const heart = clock.map((second) =>
@@ -3912,19 +3915,21 @@ function recording(
   const altitude = hilly
     ? kept((second) => altitudeAt(one, second, moved(second), total, flat))
     : null
+  const way =
+    (one.sport === 'bike' || run) && detail.distance_m
+      ? kept((second) => metres[second]!)
+      : null
+  /** Where each point got to, before it is rounded. */
+  const reached = way && pointsOf(way, (readings) => readings.at(-1) ?? null)
+  const gradients =
+    altitude && way && reached && gradientsOf(way, altitude, reached)
   return {
     state: 'drawn',
     sentence: null,
     flags: detail.flags,
     point_seconds: pointSeconds,
     seconds: clock.filter((second) => second % pointSeconds === 0),
-    distance_m:
-      (one.sport === 'bike' || run) && detail.distance_m
-        ? thinned(
-            kept((second) => metres[second]!),
-            (readings) => readings.at(-1) ?? null,
-          )
-        : null,
+    distance_m: reached && reached.map((at) => mapNull(at, Math.round)),
     power: power && {
       mean: thinned(power, mean),
       highest: thinned(power, highest),
@@ -3952,6 +3957,8 @@ function recording(
         }
       : null,
     altitude: altitude && thinned(altitude, mean),
+    gradient_percent: gradients,
+    gradient_window_m: gradients && GRADIENT_WINDOW_M,
     work:
       work &&
       recordingWork(
@@ -3971,8 +3978,9 @@ function recording(
       ),
     climbs:
       altitude &&
+      way &&
       climbsOf(
-        kept((second) => metres[second]!),
+        way,
         altitude,
         { heart, power, speed: run ? ran : null },
         detail.flags,

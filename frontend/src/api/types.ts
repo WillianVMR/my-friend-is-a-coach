@@ -1330,6 +1330,14 @@ export interface Recording {
   /** Whole metres, the mean of each point. Null on a swim and indoors. */
   altitude: (number | null)[] | null
   /**
+   * The gradient of the road at the distance each point reached, in whole percent, a
+   * descent below 0. Null as a whole without a road to read it on; when it is not null,
+   * the altitude and the distance are not either.
+   */
+  gradient_percent: (number | null)[] | null
+  /** The whole metres a gradient is read over. Given exactly when the gradients are. */
+  gradient_window_m: number | null
+  /**
    * The work of the key session the activity carried out, step by step. Null unless
    * drawn, and for an activity that carried out no key session with a work step.
    */
@@ -1360,6 +1368,9 @@ export interface ClimbRow {
   /** Whole metres: its length, and the gain from its start to its top. */
   length_m: number
   gain_m: number
+  /** Whole metres along the recording's distance, which `distance_m` counts on. */
+  start_distance_m: number
+  end_distance_m: number
   /** The gain over the length, in percent to one decimal. */
   gradient_percent: number
   /** Whole metres climbed per hour of the clock. */
