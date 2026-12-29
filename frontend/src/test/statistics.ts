@@ -74,3 +74,6 @@ export async function openCheck(
     .click(await screen.findByText(wordsNow(checksWords).fiveChecks))
   return screen.findByRole('region', { name: heading })
 }
+
+/** For a query by text: the spaces as they are, such as the one Spanish puts before a percent sign. */
+export const asWritten = { normalizer: (text: string) => text }

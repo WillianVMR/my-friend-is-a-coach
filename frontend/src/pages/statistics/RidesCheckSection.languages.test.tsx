@@ -5,7 +5,7 @@ import type { PowerCurveCheck, RidesCheck } from '../../api/stats'
 import { curveCheckExample, dataCheckExample } from '../../test/examples'
 import { speaking } from '../../test/language'
 import { cells, heads } from '../../test/read'
-import { openCheck } from '../../test/statistics'
+import { asWritten, openCheck } from '../../test/statistics'
 import { wordsNow } from '../../words/catalog'
 import { ridesCheckWords } from './ridesCheckWords'
 
@@ -16,9 +16,6 @@ const CURVE_CHECK = 'GET /api/v1/stats/data-check/power-curve'
 
 /** The space that Spanish puts before a percent sign. */
 const NB = '\u00a0'
-
-/** Looks for a text with its spaces as they are, which a query otherwise makes plain. */
-const asWritten = { normalizer: (text: string) => text }
 
 const [first, second] = curveCheckExample.rides_outside
 
