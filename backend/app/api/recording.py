@@ -45,6 +45,10 @@ It reads stored rows, writes nothing and asks Intervals.icu nothing. The rules:
    -2. A point without a distance has none. Null as a whole without a distance or where the
    profile is shorter than the window; when it is not null, the altitude and the distance
    are not either.
+13. **The route is offered** on a drawn recording of an activity that may have one, which
+   `no_route` alone decides, here and in the route's own read (`app.api.route`): one from
+   Intervals.icu, outdoors and not in a pool. Whether it has positions is not known before
+   it is asked for.
 
 `drawn` is the arithmetic of rules 4 to 8 and 12, with `gradients` for the last, and
 `recording_climbs` that of rule 11, all pure: no database and no clock. They answer the
@@ -74,7 +78,8 @@ from app.auth.accounts import session_athlete
 from app.auth.session import require_session
 from app.db.models import Activity, Athlete
 from app.db.session import get_session
-from app.ingestion.sport import Sport
+from app.ingestion.origin import INTERVALS
+from app.ingestion.sport import Sport, is_pool_swim
 from app.planner.targets import nearest_whole
 from app.words.door import Sentence
 
@@ -198,6 +203,9 @@ class Recording(BaseModel):
     # The climbs of the road. Null unless drawn, on a sport other than a bike ride or a run,
     # indoors, and without a road and its altitude to look for them on.
     climbs: RecordingClimbs | None
+    # Whether the page offers to ask for the route (`GET /activities/{id}/route`). False
+    # unless drawn, and for an activity that can have none.
+    route_offered: bool
 
 
 @router.get(
@@ -215,6 +223,8 @@ def get_recording(
         raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND)
     found = session.execute(
         select(
+            Activity.origin,
+            Activity.type,
             Activity.sport,
             Activity.local_date,
             Activity.measured_power,
@@ -262,7 +272,25 @@ def get_recording(
         indoor=found.indoor,
         flagged=flagged,
     )
+    recording.route_offered = (
+        no_route(origin=found.origin, activity_type=found.type, indoor=found.indoor) is None
+    )
     return recording
+
+
+def no_route(
+    *, origin: str, activity_type: str | None, indoor: bool | None
+) -> Literal["not_from_intervals", "indoors"] | None:
+    """Why an activity can have no route, by its stored columns; None when it may (rule 13).
+
+    One whose `indoor` is not known counts as outdoors, as for its altitude, its climbs and a
+    run's grade factor (`app.athlete.compute`). A swim in a pool is answered as indoors.
+    """
+    if origin != INTERVALS:
+        return "not_from_intervals"
+    if indoor is True or is_pool_swim(activity_type):
+        return "indoors"
+    return None
 
 
 def _not_drawn(state: Literal["not_fetched", "refused", "none"], sentence: str) -> Recording:
@@ -281,6 +309,7 @@ def _not_drawn(state: Literal["not_fetched", "refused", "none"], sentence: str) 
         gradient_window_m=None,
         work=None,
         climbs=None,
+        route_offered=False,
     )
 
 
@@ -291,8 +320,8 @@ def drawn(
     measured_power: bool | None,
     indoor: bool | None,
 ) -> Recording | None:
-    """The recording as drawn, without its flags, its planned work and its climbs; None when
-    there is nothing to draw.
+    """The recording as drawn, without its flags, its planned work, its climbs and whether its
+    route is offered; None when there is nothing to draw.
 
     `stored` are the stored channels, decoded (NaN for a missing sample), the time channel
     among them."""
@@ -359,6 +388,7 @@ def drawn(
         gradient_window_m=None if gradient is None else grade.WINDOW_M,
         work=None,
         climbs=None,
+        route_offered=False,
     )
 
 

@@ -65,6 +65,7 @@ from app.api import (
     publish,
     race_day,
     recording,
+    route,
     stats,
     stats_benchmarks,
     stats_conditions,
@@ -166,6 +167,8 @@ MODELS: dict[str, type[BaseModel]] = {
     "activity-file.json": activities.ActivityDetail,
     # The recording of a ride outdoors, as its page draws it (step 1 of the activity page).
     "activity-recording.json": recording.Recording,
+    # The line of that ride's route, on the points of its recording.
+    "activity-route.json": route.ActivityRoute,
     # The steady work of a ride on the trainer, on its page (decoupling).
     "activity-steady.json": steady.SteadyWork,
     # What the athlete said of a workout, as its page reads it and each write answers it.
@@ -345,6 +348,31 @@ def test_the_recordings_example_has_the_road_its_own_points_hold() -> None:
     assert example["climbs"] == climbs.model_dump()
 
 
+def test_the_routes_example_is_of_the_recordings_own_points() -> None:
+    """An invented shape with a hole, on the points of the recording's example, its climb that
+    example's."""
+    example = json.loads((_examples() / "activity-route.json").read_text())
+    drawn = json.loads((_examples() / "activity-recording.json").read_text())
+
+    assert drawn["route_offered"] is True
+    assert example["point_seconds"] == drawn["point_seconds"]
+    assert len(example["east_m"]) == len(example["north_m"]) == len(drawn["seconds"])
+    held = [index for index, one in enumerate(example["east_m"]) if one is not None]
+    assert held == [index for index, one in enumerate(example["north_m"]) if one is not None]
+    assert (example["first_point"], example["last_point"]) == (held[0], held[-1])
+    assert len(held) < len(drawn["seconds"])
+    for metres, extent in (("east_m", "width_m"), ("north_m", "height_m")):
+        placed = [one for one in example[metres] if one is not None]
+        assert (min(placed), max(placed)) == (0, example[extent])
+    assert example["climbs"] == [
+        {
+            "first_point": one["starts_at"] // drawn["point_seconds"],
+            "last_point": one["ends_at"] // drawn["point_seconds"],
+        }
+        for one in drawn["climbs"]["climbs"]
+    ]
+
+
 def test_the_steady_works_example_says_what_its_halves_hold() -> None:
     """As if its whole watts and beats were the means themselves."""
     example = json.loads((_examples() / "activity-steady.json").read_text())
@@ -500,6 +528,7 @@ def test_the_pace_curves_example_has_the_fit_of_its_own_efforts() -> None:
         activities,
         activity_files,
         recording,
+        route,
         steady,
         check_in,
         athlete,

@@ -38,6 +38,7 @@ from app.api import (
     publish,
     race_day,
     recording,
+    route,
     stats,
     stats_benchmarks,
     stats_conditions,
@@ -191,6 +192,7 @@ def create_app(
     app.include_router(activity_files.router)
     app.include_router(activities.router)
     app.include_router(recording.router)
+    app.include_router(route.router)
     app.include_router(steady.router)
     app.include_router(check_in.router)
     app.include_router(conditions.router)

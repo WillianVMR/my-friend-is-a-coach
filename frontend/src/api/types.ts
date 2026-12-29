@@ -1540,6 +1540,47 @@ export interface Recording {
    * indoors, and without a road and its altitude to look for them on.
    */
   climbs: RecordingClimbs | null
+  /**
+   * Whether to offer the route, which is asked for by itself and only on a press. False
+   * unless drawn, indoors, in a pool and for a recording that did not come from
+   * Intervals.icu.
+   */
+  route_offered: boolean
+}
+
+/**
+ * The shape of an activity's route, north up, with no place: metres from its own most
+ * western and most southern point. The two lists of a drawn one are as long as each other,
+ * both null at a point where the route has a hole.
+ */
+export interface ActivityRoute {
+  state: 'drawn' | 'none' | 'not_from_intervals' | 'indoors'
+  /** Why there is no route to draw, in the server's words. Null when drawn. */
+  sentence: string | null
+  /** What one point stands for. 1 unless drawn. */
+  point_seconds: number
+  /** Whole metres to the east and to the north. Empty unless drawn. */
+  east_m: (number | null)[]
+  north_m: (number | null)[]
+  /** Whole metres from side to side and from bottom to top. Null unless drawn. */
+  width_m: number | null
+  height_m: number | null
+  /** The first and the last point with a place: the start and the finish. Null unless drawn. */
+  first_point: number | null
+  last_point: number | null
+  /** Whether each point here is the point of the recording's charts with the same index. */
+  shares_the_points: boolean
+  /**
+   * The recording's climbs, in its order. Null unless the points are shared, and where no
+   * climb is looked for.
+   */
+  climbs: RouteClimb[] | null
+}
+
+/** One climb on the line: the points that hold its start and its top. */
+export interface RouteClimb {
+  first_point: number
+  last_point: number
 }
 
 /** The climbs of an outdoor ride or run, and the least a climb is. */

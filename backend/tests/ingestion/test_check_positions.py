@@ -347,13 +347,26 @@ def test_the_repr_of_the_answer_holds_no_coordinate(reply: Any) -> None:
 
 def test_only_the_probe_asks_for_positions() -> None:
     """Until a later step widens it on purpose, only the client, the model of its answer and
-    the probe name the stream of positions: the sync and every route ask for none."""
+    the probe name the stream of positions: the sync asks for none, and the one route that
+    does (`app/api/route.py`) goes through the client's own call."""
     naming = {
         path.relative_to(APP_DIR).as_posix()
         for path in APP_DIR.rglob("*.py")
         if "latlng" in path.read_text()
     }
     assert naming == {"ingestion/intervals.py", "ingestion/schemas.py", "ingestion/check.py"}
+
+
+def test_only_the_probe_and_the_route_ask_the_client_for_positions() -> None:
+    """One route, whose answer is a shape and which keeps nothing (`app/api/route.py`). A file
+    that names the call at all counts, whatever it does with it; the client's is where it is
+    written."""
+    naming = {
+        path.relative_to(APP_DIR).as_posix()
+        for path in APP_DIR.rglob("*.py")
+        if "get_activity_positions" in path.read_text()
+    }
+    assert naming - {"ingestion/intervals.py"} == {"ingestion/check.py", "api/route.py"}
 
 
 # --- the command line -------------------------------------------------------------------------

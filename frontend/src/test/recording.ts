@@ -25,6 +25,7 @@ export const noRecording: Recording = {
   gradient_window_m: null,
   work: null,
   climbs: null,
+  route_offered: false,
 }
 
 /** A route that answers it: with nothing to draw, unless a recording is given. */

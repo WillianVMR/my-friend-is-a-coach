@@ -4113,6 +4113,7 @@ function notDrawn(
     gradient_window_m: null,
     work: null,
     climbs: null,
+    route_offered: false,
   }
 }
 
@@ -4779,6 +4780,8 @@ function recording(
         { heart, power, speed: run ? ran : null },
         detail.flags,
       ),
+    // No route is answered here yet.
+    route_offered: false,
   }
 }
 
