@@ -162,7 +162,7 @@ function Periods({
         {form === 'flat' ? words.ledeHillCorrected : words.ledeAsRecorded}
       </p>
 
-      <div className={styles.readout}>
+      <div className={`${styles.readout} ${styles.tight}`}>
         <table className={styles.sides}>
           <caption>{words.durationShown(seconds[shown]!)}</caption>
           <thead>
