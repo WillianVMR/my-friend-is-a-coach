@@ -5185,8 +5185,8 @@ were built in step 14 of stage 2:
     an earlier run or the one the day's request brings (7.5). It answers `204` with no body
     whatever Garmin answered and however the fetch ended, and also with no Garmin key, no
     token, no athlete yet, or another fetch under way. Its other answers are the `401` and
-    `403` of every job, and `500` with no body for a fault of ours, whose class alone is
-    logged. How the fetch ended is on Settings, behind the login (4.4).
+    `403` of every job, and `500` with no body for a fault of ours: the log says where
+    it broke and its class, never its message. How the fetch ended is on Settings, behind the login (4.4).
 
 **Who may call.** A job endpoint takes a shared secret in a header, and no session.
 While no secret is set on the service, every job call is refused.
@@ -6671,6 +6671,9 @@ without an end (R782).
   given up only once runs on 3 different UTC dates stopped at it: as `no_file` when
   the last answer was a 404, as `not_answered` otherwise (R783). An address that changed, or a
   block, would answer the same for every file, and must not give up good workouts for good.
+- **A file on which our own storing raises** ends the run with no end and the job answers `500`.
+  The run writes down the workout it stopped at, so the file goes last from then on, and that
+  stop never counts toward giving it up: the fault is ours, not the file's.
 - **Given up at the first answer** are only a file over the size limit and one that came and
   cannot be read (below).
 - **Without `CREDENTIALS_KEY`** the token lasts for the one run that asked for it: one fetch a

@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Literal
 
-from sqlalchemy import Engine, func, select, update
+from sqlalchemy import Engine, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.athlete.thresholds import today_of
@@ -221,7 +221,16 @@ def _take_the_files(
             # A 404: an address of Garmin's that changed would answer it for every file.
             _stop_at(run, garmin_id, "no_file")
             return "unreachable", added
-        taken = take_file(run.engine, run.athlete_id, garmin_id, data, now=run.now)
+        try:
+            taken = take_file(run.engine, run.athlete_id, garmin_id, data, now=run.now)
+        except MemoryError:
+            # The server's trouble: nothing is held against the file.
+            raise
+        except Exception:
+            # A fault of ours: the file goes last next time, and is never given up for it.
+            with Session(run.engine) as session, session.begin():
+                _mark_the_stop(session, run, garmin_id)
+            raise
         if taken == "busy":
             return "busy", added
         # Any other answer is a file that cannot be read, which `take_file` remembered.
@@ -256,18 +265,26 @@ def _due(run: _Run, listed: Sequence[ListedActivity], wanted: Sequence[int]) -> 
     )
 
 
+def _mark_the_stop(session: Session, run: _Run, garmin_id: int) -> None:
+    session.execute(
+        update(GarminFetch).where(GarminFetch.id == run.id).values(stopped_at=garmin_id)
+    )
+
+
 def _stop_at(run: _Run, garmin_id: int, reason: Literal["no_file", "not_answered"]) -> None:
     """Write down the file Garmin did not give, and give it up once that was on enough days.
 
     `reason` is what this last answer makes of it, and what is remembered when it is given up.
+    Of the earlier runs only those that ended `unreachable` count: one a fault of ours stopped
+    at the file has no end.
     """
     with Session(run.engine) as session, session.begin():
-        session.execute(
-            update(GarminFetch).where(GarminFetch.id == run.id).values(stopped_at=garmin_id)
-        )
+        _mark_the_stop(session, run, garmin_id)
         began = session.scalars(
             select(GarminFetch.began_at).where(
-                GarminFetch.account_id == run.account_id, GarminFetch.stopped_at == garmin_id
+                GarminFetch.account_id == run.account_id,
+                GarminFetch.stopped_at == garmin_id,
+                or_(GarminFetch.id == run.id, GarminFetch.ended == "unreachable"),
             )
         )
         if len({at.astimezone(UTC).date() for at in began}) >= GIVEN_UP_AFTER_DAYS:

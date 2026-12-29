@@ -136,15 +136,16 @@ def _failure_of(do: Callable[[Work], object], one: Work) -> Response | None:
     except HTTPException as failure:
         return Response(status_code=failure.status_code, headers=failure.headers)
     except Exception as error:
-        # Where it broke and its class, never its message, which may hold what the
-        # athlete trained.
-        logger.error(
-            "A job failed for one account: %s\n%s",
-            type(error).__name__,
-            "".join(traceback.format_tb(error.__traceback__)),
-        )
+        # Never its message, which may hold what the athlete trained.
+        logger.error("A job failed for one account: %s", _where_it_broke(error))
         return Response(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
     return None
+
+
+def _where_it_broke(error: Exception) -> str:
+    """Its class, and the files, lines and functions it went through: no value, no message."""
+    frames = "".join(traceback.format_tb(error.__traceback__))
+    return f"{type(error).__name__}\n{frames}"
 
 
 _ANSWERS: dict[int | str, dict[str, Any]] = {
@@ -274,8 +275,8 @@ def garmin(request: Request) -> Response:
     try:
         _fetch_from_garmin(request, started)
     except Exception as error:
-        # The class alone: a message may hold the key, the token or what the athlete trained.
-        logger.error("The Garmin job failed: %s", type(error).__name__)
+        # Never its message, which may hold the key, the token or what the athlete trained.
+        logger.error("The Garmin job failed: %s", _where_it_broke(error))
         return Response(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 

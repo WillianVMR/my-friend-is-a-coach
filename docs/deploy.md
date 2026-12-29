@@ -244,7 +244,7 @@ The job answers with a status and no body:
 | 204    | The job ended, whatever Garmin answered; also with no key, no token or nothing to do      |
 | 401    | The secret sent is missing or wrong                                                       |
 | 403    | No `JOB_SECRET` is set on the service                                                     |
-| 500    | A fault of the service. Its log names the kind of fault and nothing else                  |
+| 500    | A fault of the service. Its log says what kind and where in the code, and nothing else    |
 
 Garmin allows one key at a time. If you delete it, everything that uses it stops, and a
 new one has to be pasted into Render, with its last day, and into your Mac's keychain if you

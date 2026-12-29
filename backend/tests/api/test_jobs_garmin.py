@@ -4,6 +4,7 @@ Every key, token, secret, workout and file here is made up. The seconds are the 
 """
 
 import logging
+import re
 import uuid
 from collections.abc import Callable, Iterator
 from datetime import UTC, date, datetime, timedelta
@@ -473,14 +474,17 @@ def test_the_seconds_are_counted_from_the_start_of_the_request(
 
 
 @pytest.mark.parametrize("where", ["ask", "open", "fetch"])
-def test_a_fault_of_ours_answers_500_and_logs_its_class_alone(
+def test_a_fault_of_ours_answers_500_and_logs_its_class_and_where_it_broke(
     service: Service,
     monkeypatch: pytest.MonkeyPatch,
     caplog: pytest.LogCaptureFixture,
     where: str,
 ) -> None:
+    # Built out here, since a frame in the log shows its line of code.
+    fault = ValueError(f"resting HR 47, asked with {GARMIN_KEY}")
+
     def broken(*_: object, **__: object) -> NoReturn:
-        raise ValueError(f"resting HR 47, asked with {GARMIN_KEY}")
+        raise fault
 
     if where == "ask":
         service.app.state.ask_garmin = broken
@@ -493,7 +497,10 @@ def test_a_fault_of_ours_answers_500_and_logs_its_class_alone(
         assert service.call() == 500
 
     (logged,) = [one for one in caplog.records if one.name == "app.jobs"]
-    assert logged.getMessage() == "The Garmin job failed: ValueError"
+    first, *frames = logged.getMessage().splitlines()
+    assert first == "The Garmin job failed: ValueError"
+    # The file, the line and the function, down to the one that raised.
+    assert re.search(r'test_jobs_garmin\.py", line \d+, in broken$', frames[-2])
     assert logged.exc_info is None
     assert GARMIN_KEY not in caplog.text
     assert "resting HR" not in caplog.text

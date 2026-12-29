@@ -23,11 +23,12 @@ from app.athlete.compute import MODEL_VERSION
 from app.db.base import Base
 from app.db.locks import try_lock, wait_for_lock
 from app.db.models import Account, Activity, Athlete, GarminFetch, GarminUnread, WellnessDay
-from app.ingestion import garmin_fetch, reading
+from app.ingestion import garmin_fetch, garmin_take, reading
 from app.ingestion.garmin import GarminReads
 from app.ingestion.garmin_fetch import Ended, fetch_once, last_fetch
 from app.ingestion.garmin_take import Unread, after_taking, remember_unread
 from app.ingestion.origin import GARMIN, INTERVALS
+from app.ingestion.recordings import store_recording
 from tests.chat.tools.world import every_row
 from tests.ingestion.fake_garmin import Call, FakeGarmin
 from tests.ingestion.fit_files import START, activity, after, file_id, fit_file, record, session
@@ -887,6 +888,94 @@ def test_a_fault_of_our_reader_is_remembered_logged_by_its_class_and_the_run_goe
         "The file of a Garmin workout could not be read: IndexError"
     ]
     assert "141" not in caplog.text
+
+
+@pytest.fixture
+def storing_fails(monkeypatch: pytest.MonkeyPatch) -> set[int]:
+    """The ids whose storing raises, for a test to fill and empty."""
+    ids: set[int] = set()
+    real = store_recording
+
+    def store(*args: Any, origin_id: str, **kwargs: Any) -> Any:
+        if int(origin_id.split(":")[0]) in ids:
+            raise ValueError("made up")
+        return real(*args, origin_id=origin_id, **kwargs)
+
+    monkeypatch.setattr(garmin_take, "store_recording", store)
+    return ids
+
+
+def test_a_file_our_storing_fails_on_goes_last_and_is_never_given_up(
+    engine: Engine, garmin: FakeGarmin, run: Run, storing_fails: set[int]
+) -> None:
+    rides(garmin, 2, 1)
+    storing_fails.add(2)
+
+    with pytest.raises(ValueError, match="made up"):
+        run()
+
+    assert files(garmin) == [2]
+    (row,) = runs(engine)
+    assert (row.ended, row.ended_at, row.stopped_at) == (None, None, 2)
+    assert (taken(engine), unread(engine)) == (set(), {})
+
+    # A newer file and an older one are both asked for before it.
+    rides(garmin, 3, newest=NOW - 12 * HOUR)
+    garmin.requests.clear()
+    with pytest.raises(ValueError, match="made up"):
+        run(NOW + DAY)
+    assert files(garmin) == [3, 1, 2]
+    assert taken(engine) == {3, 1}
+
+    for days in (2, 3):
+        with pytest.raises(ValueError, match="made up"):
+            run(NOW + days * DAY)
+    assert [one.stopped_at for one in runs(engine)] == [2] * 4
+    assert unread(engine) == {}
+
+    storing_fails.clear()
+    assert run(NOW + 4 * DAY) == "done"
+    assert taken(engine) == {3, 2, 1}
+
+
+@pytest.mark.parametrize("day_of_ours", [0, 1, 2])
+def test_a_fault_of_our_storing_does_not_count_toward_giving_a_file_up(
+    engine: Engine, garmin: FakeGarmin, run: Run, storing_fails: set[int], day_of_ours: int
+) -> None:
+    rides(garmin, 1)
+    for days in range(3):
+        if days == day_of_ours:
+            garmin.fail("file", 500, times=0)
+            storing_fails.add(1)
+            with pytest.raises(ValueError, match="made up"):
+                run(NOW + days * DAY)
+            storing_fails.clear()
+        else:
+            garmin.fail("file", 500)
+            assert run(NOW + days * DAY) == "unreachable"
+    assert [one.stopped_at for one in runs(engine)] == [1] * 3
+    assert unread(engine) == {}
+
+    # The third day on which Garmin itself does not give it.
+    garmin.fail("file", 500)
+    assert run(NOW + 3 * DAY) == "unreachable"
+    assert unread(engine) == {1: "not_answered"}
+
+
+def test_a_lack_of_memory_is_held_against_no_file(
+    engine: Engine, garmin: FakeGarmin, run: Run, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rides(garmin, 1)
+
+    def out_of_memory(*_: object, **__: object) -> None:
+        raise MemoryError
+
+    monkeypatch.setattr(garmin_take, "store_recording", out_of_memory)
+
+    with pytest.raises(MemoryError):
+        run()
+
+    assert [(one.ended, one.stopped_at) for one in runs(engine)] == [(None, None)]
 
 
 def test_out_of_time_with_files_still_due_says_so(
