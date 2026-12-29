@@ -50,12 +50,24 @@ CI is green, not before: CI is the only run of the whole suite.
 
 Branches built side by side all write in `docs/SPEC.md`, `docs/glossary.md` and
 `CLAUDE.md`, and every line two of them change is a conflict for whichever merges second.
-To keep those few:
+To keep those few (the athlete's decisions of 2026-12-29):
 
 - Write no running count of what a document or the code holds ("59 in all", "It holds 509
   terms"). The list or the table is the count, and a number every branch must raise is a
   conflict at every merge.
-- A branch's risks take numbers from a range set aside for it before it starts.
+- A branch's risks take numbers from a range set aside for it before it starts, and are
+  written in the file of its line of work under `docs/risks/`
+  ([how](risks/README.md)), never in the table of section 18 of the spec, which takes no
+  new row.
+- A row added to a table or a list that other branches add to goes in its alphabetical
+  place by its first column where the table is kept in that order, and otherwise beside
+  the rows it belongs with: the same module in the table of `Sentence` fields of the
+  spec's section 16, the same heading in the glossary, the same group in a test's list of
+  every tool or route. Never last for being the newest: two rows added at the same last
+  line are a conflict, and two added at different places are not.
+- The note at the top of `docs/glossary.md` takes no more lines. Who has read which rows
+  is said in the pull request, and in the risk that names the translations nobody has
+  read.
 - A branch's changes to `CLAUDE.md` go in together, as one commit at its end.
 
 ### Checking the reader of FIT files
