@@ -10,8 +10,9 @@ import { distributionWords } from '../statistics/distributionWords'
 /**
  * The words of the Methodology section: the one chosen, the form it is chosen
  * in and what it holds. What a methodology says of itself, its name, its
- * summary, its templates and its rules, is the server's and comes in the
- * language asked for; what a source is and backs comes in English.
+ * summary, its templates, its rules and what its sources back, is the server's
+ * and comes in the language asked for; a source's title and author come as
+ * published.
  *
  * "Save", "Saved." and "Cancel" are `settingsWords`', the phases and the sports
  * `planWords.ts`'s and the zones `zoneWords`'.
