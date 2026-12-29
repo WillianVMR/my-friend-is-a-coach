@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.db.models import Athlete, WellnessDay
 from tests.accounts import TwoAccounts
 from tests.api.made_up_plans import store_plan
+from tests.api.test_athlete import on_a_line, ride, run
 from tests.api.test_stats import (
     CURVE_CHECK,
     DATA_CHECK,
@@ -24,6 +25,7 @@ from tests.api.test_stats import (
 )
 from tests.api.test_stats_compliance import COMPLIANCE
 from tests.api.test_stats_distribution import DISTRIBUTION
+from tests.api.test_stats_pace_curve import PACE_CURVE
 from tests.api.test_stats_volume import VOLUME, easy
 from tests.api.test_stats_wellness import WELLNESS
 from tests.api.unbound import NO_KEY, connect, unbind
@@ -67,6 +69,41 @@ def test_the_power_curve_is_the_accounts_own(two: TwoAccounts) -> None:
     assert [(one["rides"], one["points"]) for one in theirs["curves"]] == [(0, [])] * 3
     unbind(two)
     assert two.second.get(POWER_CURVE).json() == {"today": None, "curves": []}
+
+
+def test_the_critical_power_is_the_accounts_own(two: TwoAccounts) -> None:
+    the_owner_trained(two)
+    with Session(two.engine) as session:
+        mine = session.get_one(Athlete, two.owner_id)
+        ride(two.engine, mine, "2026-11-20", {300: 300.0, 600: 270.0, 900: 260.0})
+
+    assert two.owner.get(POWER_CURVE).json()["critical_power"]["fit"] is not None
+    theirs = two.second.get(POWER_CURVE).json()["critical_power"]
+    assert theirs["fit"] is None
+    assert theirs["no_fit"] is not None
+
+
+def test_the_pace_curve_is_the_accounts_own(two: TwoAccounts) -> None:
+    the_owner_trained(two)
+    with Session(two.engine) as session:
+        mine = session.get_one(Athlete, two.owner_id)
+        theirs = session.get_one(Athlete, two.second_id)
+        run(two.engine, mine, "2026-11-20", on_a_line(4.0, 200.0))
+        run(two.engine, theirs, "2026-11-21", {180: 700.0})
+
+    def read(body: Any) -> list[tuple[int, list[str]]]:
+        return [
+            (one["runs"], sorted({point["day"] for point in one["flat"]})) for one in body["curves"]
+        ]
+
+    mine_read, theirs_read = (one.get(PACE_CURVE).json() for one in (two.owner, two.second))
+    assert read(mine_read) == [(1, ["2026-11-20"]), (0, []), (1, ["2026-11-20"])]
+    assert read(theirs_read) == [(1, ["2026-11-21"]), (0, []), (1, ["2026-11-21"])]
+    assert mine_read["critical_speed"]["fit"]["pace"] == 250
+    assert theirs_read["critical_speed"]["no_fit"] == "too_few_durations"
+    unbind(two)
+    nothing = two.second.get(PACE_CURVE).json()
+    assert (nothing["today"], nothing["curves"], nothing["critical_speed"]) == (None, [], None)
 
 
 def test_the_volume_is_the_accounts_own(two: TwoAccounts) -> None:

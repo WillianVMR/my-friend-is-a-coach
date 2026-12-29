@@ -174,14 +174,16 @@ Calendar and the pages of an activity, a planned session and a race day, step 4,
 week on Planning with Generate, the week's brief, the outline, "Made from" and Publish, step
 5, the rules a week breaks and what is "In the way" of a week, step 6, the rest of
 Planning, which is the editor of a week, the preview of a change, the history, the weekly
-report and "Adapt the rest of this week", and step 7, the first half of Settings, which is the
+report and "Adapt the rest of this week", step 7, the first half of Settings, which is the
 names of its sections, what is missing before a week, the profile, Intervals.icu, the files and
-the thresholds with what the training shows of them, are built (17). Nothing an athlete sees in
-production has changed: those screens and their sentences are translated,
+the thresholds with what the training shows of them, and step 8, its second half, which is the
+goal, availability, preferences, the coach's section and destinations, are built (17). Nothing an
+athlete sees in production has changed: those screens and their sentences are translated,
 but only English is offered and Settings offers no language. A pace is shown and typed with the
-language's decimal mark since step 7. The rules elsewhere in this
-document that say today's behavior, such as a decimal comma that the other fields do not read
-(4.4), hold until the step that changes each rewrites it.
+language's decimal mark since step 7, and an event's distance, a triathlon's legs and the weekly
+hours are typed with it since step 8 (4.4). The load of a week's brief is a number field still,
+whose mark is the browser's (R592, R593). The rules elsewhere in this document that say today's
+behavior hold until the step that changes each rewrites it.
 
 ---
 
@@ -1564,6 +1566,22 @@ panel over the month, and the Calendar stays marked in the navigation.
       the heading, then "Not measured." and the server's sentence of why (16).
     - Not built: the table for a session that is not key, and a link to it from the page
       of the planned session (17).
+- **Steady work** (since 2026-12-29; 8.10) is a section after Recording and before what a
+  stream check flagged. It says how far power over heart rate fell, or rose, in a ride on the
+  trainer. It is read by itself (`GET /activities/{id}/steady`, 16), and the page works out
+  nothing and compares nothing: which way it went is the server's.
+  - **Measured**, it says "Power to heart rate fell by 3.2% from the first half to the
+    second.", or "rose by", to one decimal. Under it: "Decoupling: how much the power you held
+    for each heartbeat changed between the two halves of the steady part. A rise in heart
+    rate at the same power shows as a fall."; "Measured from 0:10:00 to 1:10:00 of the
+    recording.", on its own clock, pauses included; and a table, "The two halves of the
+    steady part", with the average power and the average heart rate of the first and the
+    second. It is not judged: no limit, no color, no word of good or bad (8.10).
+  - **Not measured**, it is the heading and the server's one sentence of why (16).
+  - **Any other activity**, an outdoor ride, a run or a swim among them, has no such section,
+    not even its heading. Nor is there anything while the answer is waited for. A read that
+    fails says what went wrong and offers to try again, under the heading, whatever the
+    activity (R676).
 - **What a stream check flagged** (7.4) is listed under the numbers, where there
   is something: each stretch says what was wrong, from when to when, and what it
   was left out of.
@@ -2153,8 +2171,8 @@ history as built", below).
   rulings of the step). In a generated week a brick's legs are held together
   under one line naming the brick, "Brick: bike, then run" (the kinds in words are
   "Bike, then run", "Swim, then bike", "Swim, then run" and "Swim, bike, then
-  run", one list, `brickWords`, with `brickInLineWords` for inside a line; Settings
-  and the coach's panel read its English, `BRICK_NAMES`), and each leg says its
+  run", one list, `brickWords`, which Settings reads too, with `brickInLineWords` for
+  inside a line; the coach's panel reads its English, `BRICK_NAMES`), and each leg says its
   place, "Brick, leg 1 of 2", beside its start, length and load.
   The screen finds a leg by the server's `brick` alone, never by its start or its
   sport. Each brick the week left out (`left_out`, 16) is said under the week's
@@ -3000,7 +3018,8 @@ decided by the athlete with the plan of step 5 of stage 3).
     a threshold is confirmed or the profile saved, as every read under `/stats`. It is
     written in the three languages, as they are.
 - Since 2026-12-28 (pull request D of the Statistics lane, 17), a section "Recovery signals",
-  between Power curve and Data checks: overnight HRV, resting heart rate and sleep over time,
+  between Power curve and Data checks (after Pace curve since the next day, below): overnight
+  HRV, resting heart rate and sleep over time,
   with the lines readiness judges them by (8.7). Every number and every flag is the server's
   (`GET /stats/wellness`, 16), worked out when read and stored nowhere.
   - **The controls.** "Signal" offers HRV, which opens first, Resting heart rate and Sleep,
@@ -3034,6 +3053,51 @@ decided by the athlete with the plan of step 5 of stage 3).
     signal chosen says "No night in this period has this signal." and keeps the controls.
     It is asked again after a sync, as every read under `/stats`. It is written in the three
     languages, as the sections of a bar a week are.
+- Since 2026-12-29 (pull request 1 of the curves, 17), a section "Pace curve", right after Power
+  curve and before Recovery signals: the fastest pace held for each length of time from 3 to 30
+  minutes on outdoor runs, over the power curve's three periods. Every number is the server's
+  (`GET /stats/pace-curve`, 16), worked out when read and stored nowhere (8.3).
+  - **The control.** "Pace" offers "Hill-corrected", which opens first and is what the same
+    effort would have given on the flat, and "As recorded", with the hills left in. Both are of
+    the same runs, those the threshold pace's proposal reads, so a run with no altitude profile
+    is in neither.
+  - **The chart** draws one line a period, in the power curve's colors: "Last 90 days", "The 90
+    days before" and "All time". Its lengths of time are on a logarithmic axis, and its paces
+    upside down, so a faster pace stands higher.
+  - **The duration shown, as text**, opens on 20 minutes, or on the longest there is without
+    them. Each period has its best pace and the day it was set on, or "No run this long". On a
+    phone each name stands whole on a line of its own, with its pace and its day under it. A
+    table on request holds the paces of every duration.
+  - **Under the chart** one sentence says on which day the last 90 days end and how many runs
+    each period was read from.
+- The same day the Power curve and the Pace curve each show **a reading of the last 90 days**
+  under the chart, and the curve it comes from over it.
+  - **The reading** is one sentence with the server's numbers. For the rides: "The curve fitted
+    to your best efforts from 3 min to 15 min in the last 90 days gives a critical power of ... W,
+    with ... kJ of work above it." (8.2). For the runs, hill-corrected whichever form is chosen, "a
+    critical speed of" a pace, "with ... m above it" (8.3). The two lengths of time are the
+    shortest and the longest effort fitted, the kilojoules have one decimal, and the critical
+    speed is said as a pace and never as a speed.
+  - **Where no fit stands** the server's sentence of why is shown as sent, with the full stop
+    the screen adds. The runs' end "so there is no pace to propose", since they are the
+    proposal's (R639).
+  - **A second sentence always stands there**: "Critical power is a reading of your best efforts,
+    not a threshold, and it changes no plan.", and the same of critical speed. Nothing says how
+    much is left above either (decided by the athlete with the plan, 17).
+  - **The fitted curve** is drawn from the server's points, from the shortest effort fitted to
+    the longest: dots on a thin line, in the ink, faint. It is named "Fitted curve" in the text,
+    where a duration it does not reach says "Outside the fit", in the table, and in a sentence
+    under the chart. Over the runs it is drawn on the hill-corrected form alone, to whose efforts
+    it was fitted (R641).
+  - Under the runs' reading a sentence says how many outdoor runs of the last 90 days still wait
+    for a sync to read them, when any does, and that they may bring a pace or change it, in the
+    words Settings uses. The rides' says nothing of rides that wait (R638).
+  - **The states of Pace curve.** Before the first sync it says what Volume says, alone. With no
+    run read in any period it says "No outdoor run of 3 minutes or more with an altitude profile
+    yet.", and how many still wait. With runs and no fit the lines show, and the server's
+    sentence. It loads and fails by itself.
+  - Pace curve is written in the three languages, and so are the reading and the fitted curve's
+    words in both sections. The rest of the Power curve section is English inside (R642).
 
 How the screen behaves:
 
@@ -3064,10 +3128,12 @@ Intervals.icu connection status and last sync time; and the destination checklis
 worded in English, Portuguese and Spanish: the names of its ten sections, what is missing
 before a week can be generated, the profile, Intervals.icu with its key, a sync, the import, the
 missing activities and Garmin's door, the files, the thresholds, and what the rides, the runs
-and the swims show. The goal, availability with its single days, preferences, the coach and
-destinations are English in every language until step 8, and the methodology until step 9, but
-for their names and the pieces they share with worded pages (R460). In production only English
-is offered. The words this section quotes are the English ones, which that step did not change.
+and the swims show. Since step 8 (2026-12-29) so is the second half: the goal with its forms and
+the earlier goals, availability with its single days, preferences, the coach's section and
+destinations. Two parts of the page are English in every language still: the methodology until
+step 9, but for its name and the pieces it shares with worded pages (R460), and the list of what
+talking to the coach sends until step 11 (R590). In production only English is offered. The words
+this section quotes are the English ones, which those steps did not change.
 
 **Built so far** (stage 1): the Intervals.icu connection.
 
@@ -3306,8 +3372,10 @@ thresholds.
     "Your profile does not name the run and the swim. The plan trains the sports
     of your profile." with the sports the server lists (3.2). An earlier event says
     its discipline, and a triathlon its format and legs, before its day. The words
-    of disciplines, formats and legs are in one place,
-    `src/pages/settings/goalWords.ts`, which the section and its form read, and a
+    of disciplines and formats are in `src/pages/settings/eventWords.ts`, which the
+    page of a race day reads too, those the section and its forms share, legs among
+    them, in `goalWords.ts`, those of the section alone in `goalSectionWords.tsx` and
+    those of the forms in `goalFormWords.ts` (since step 8 of the languages), and a
     leg's number is never broken from its unit (`Legs.tsx`).
   - **The form** offers the four disciplines; for a triathlon a format, the
     server's named formats (`formats`, 16) each with its legs, and Custom, "Your
@@ -3335,7 +3403,7 @@ thresholds.
     free. A C event's day is kept free and the week is otherwise trained as
     usual." A B event in force says "B, 3 lighter days before" as its priority,
     and an earlier B event its lighter days before whether it is past or set
-    aside, the number the server's (`lighterDaysInWords` in `goalWords.ts`). The
+    aside, the number the server's (`lighterDaysWords` in `goalWords.ts`). The
     mock's goal scene `b-event` (`/settings?inputs=b-event`) holds a B event in
     force with 4 lighter days and a past A event under it.
   - **A marker goal** (step 16 of stage 3, part 1, 2026-12-09; the words and the
@@ -3384,15 +3452,13 @@ thresholds.
       again.
     - Since step 7 of the languages the target of a pace is filled and typed with the
       language's decimal mark, as the Thresholds section's CSS is, and sent with a point.
-      Its hint is English until step 8, so it still names the point (R569).
-    - The words are in `goalWords.ts` (`markerName`, `markerChoice`,
-      `TEST_WEEK_HINT`, `testWeekSentence`, `focusBlockSentence`,
-      `targetSentence`, `nowSentence`, `REACHED`; `MARKER_NOT_PLANNED` until part
-      2), and `SPORT_IN_A_SENTENCE` ("the bike"), which Planning read from part 2
-      until step 4 of the languages gave it whole sentences of its own; a
-      value's unit and the hint under its field (`UNITS`, `typingHint`) moved to
-      `thresholdWords.ts`, unchanged, so the Thresholds section and a marker
-      goal's target say them the same way. The mock takes a marker goal's `POST`
+      Since step 8 its hint names that mark too (R569).
+    - The words are in `goalWords.ts` (`markerName`, `markerChoiceWords`),
+      `goalSectionWords.tsx` (its test week, block, target, value now and "Reached.")
+      and `goalFormWords.ts` (its form), since step 8 of the languages. A value's unit
+      and the hint under its field are `thresholdUnitWords` and `typingHintNow` of
+      `thresholdWords.ts`, so the Thresholds section and a marker goal's target say
+      them the same way. The mock takes a marker goal's `POST`
       and `PUT` as the server would for what the form can send, in its order and
       sentences, and its goal scene `marker` (`/settings?inputs=marker#goal`)
       holds a marker goal for the FTP in force, its target not reached against a
@@ -3536,11 +3602,15 @@ thresholds.
   for it. A distance and the weekly hours are typed into text fields and sent as
   the number typed, and an empty one as none. What cannot be read as a number is
   sent as 0, so the server refuses it in its sentence about that field rather than
-  the form dropping it. A decimal comma is not read as a decimal point, since
-  "1,000" would then be one kilometre: the hint of the distance says to write
-  decimals with a point, and that of the weekly hours gives one, as in 7.5. That
-  holds in every language until step 8 of the languages. The CSS and a marker
-  goal's pace follow the language since step 7 ("A pace", below; R569). A
+  the form dropping it. In English a decimal comma is not read as a decimal point,
+  since "1,000" would then be one kilometre: the hint of the distance says to write
+  decimals with a point, and that of the weekly hours gives one, as in 7.5. Since
+  step 8 of the languages an event's distance, a triathlon's legs and the weekly
+  hours follow the language, as the CSS and a marker goal's pace do since step 7
+  ("A pace", below): in Portuguese and Spanish each starts from a comma and takes
+  one, a point is not read as a decimal mark, and the hint names the comma
+  (`decimalHintWords.ts`). No field changed its type. The load of a week's brief on
+  Planning is a number field still, whose mark is the browser's (R592, R593). A
   duration is sent as the text typed, and an empty one, or one of spaces only, as
   none.
 - **Saving.** Nothing is saved before Save, and Cancel puts back what is stored.
@@ -3885,6 +3955,8 @@ it, and the section works nothing out.
   (5.6).
 - **What talking to the coach sends**, a heading over the server's list
   (`sent_to_provider`, 15.5), one item per sentence, word for word, in its order.
+  Since step 8 of the languages the heading is worded, and the list under it is
+  English in every language until step 11 (R590).
   Since 2026-12-22 the list is closed until its heading is pressed, on arrival at
   `/settings#coach` too: on a phone it was about a third of the page. It comes with
   the section's own read, so opening it asks for nothing.
@@ -5344,6 +5416,24 @@ per kilometre or per 100 m, to the nearest whole second, a half going up. The
 order of the run's and the swim's groups, the rounding, and leaving out a pace
 outside its bounds are rulings of step 2 of stage 3.
 
+**A temperature and an altitude in an activity's record** are a **Verify**. Before a log of heat
+and altitude is built (17), a command counts which fields of Intervals.icu's stored records hold
+one: `python -m app.ingestion.conditions_check`, on a development database, run by a person. It is
+read-only and prints counts and the names of the record's own fields, never a value, a date, an id
+or a name of an activity.
+
+- It guesses at no field: it looks at every top-level key whose name holds `temp`, `weather`,
+  `feels`, `altitude` or `elevation`, whatever its capitals. For each it says on how many
+  activities that count the key is there, and on how many it holds a number, by sport and by
+  outdoors or indoors.
+- For each two keys that hold `temp` and are both numbers, it says on how many activities they lie
+  under 2, from 2 to 5 or over 5 apart. It also says how many outdoor activities have no number
+  under such a key, and how many activities have a stored altitude stream.
+- It relies on columns every revision since migration 0006 has, so it runs on a copy far behind.
+  An activity not known to be indoors or not counts as outdoors.
+- Built on 2026-12-29. **Its counts are still to come**: the athlete has not run it, nothing in the
+  code reads what it finds, and which field holds which is not known until then (R644, R646).
+
 ### 7.2 Triggers
 
 **Baseline: scheduled reconciliation.** Every run pulls activities and wellness for the
@@ -5692,6 +5782,8 @@ with Intervals.icu's. If they do not, that points to both being counted there.
       Since step 4 of stage 3 the heart-rate load reads heart rate, with rules of
       its own: a sample missing or below 30 counts nothing there, flagged or not
       (8.5). A flagged dropout still only marks (a ruling of step 4 of stage 3).
+      Since 2026-12-29 a flagged dropout or gap in the steady stretch of a ride leaves its
+      decoupling unmeasured (8.10). It still changes no number.
     - On the data of 2026-12-01 the checks mark three activities and change no
       number.
   - **Where they are kept:** `activity_flag` (6), one row for each stretch,
@@ -6500,6 +6592,27 @@ not reviewed (R9, R527).
       efforts stood above the FTP in use by the margin (more than 2%) on 0 days, and
       neither estimate was proposed on any: over that year the step would have proposed
       nothing.
+  - **Critical power as a reading of its own** (2026-12-29, pull request 1 of the curves, 17;
+    `critical_power_of` in `app/athlete/ftp.py`). Statistics shows the cross-check's own fit
+    beside the power curve (4.3): critical power in whole watts, and the work above it, the
+    fit's `W′`, in whole joules, a half going up in both.
+    - It is read from the efforts the proposal reads: the last 90 days, the rides that count, the
+      current formulas. A test holds it equal to the critical power
+      `GET /athlete/threshold-proposals` answers for the same data.
+    - **It is shown only when the fit may stand alone**, the condition of the estimate from
+      shorter efforts above (`stands_alone`), a ruling of the checker's. Otherwise there is one
+      fixed sentence, its numbers taken from that condition's constants (`NO_CRITICAL_POWER`):
+      "Your rides with power of the last 90 days do not reach 3 of the durations from 3 to 15
+      minutes, one of them 5 minutes or less and one 12 minutes or more, so there is no critical
+      power to show". Settings' cross-check asks for two durations only, so it could show a critical
+      power where Statistics shows none; a ride that reaches 20 minutes has all nine, so that is
+      not expected.
+    - **The fitted curve** (`fitted_curve`) is what the fit gives, critical power plus `W′` over
+      the seconds, in whole watts, at each duration of the power curve from the shortest effort
+      fitted to the longest. The screen draws these points and works out none.
+    - It is no threshold: nothing takes it, no plan reads it, and it proposes nothing. The estimate
+      from shorter efforts is now worked out from the same function, and no rule of either
+      estimate changed: their tests pass unedited (R636, R637).
 - Outdoor rides have no power. They contribute to load through heart rate (8.5),
   from stage 3 on. Until then they bring Intervals.icu's own load (8.9).
 
@@ -6692,6 +6805,25 @@ Step A2's second half (2026-12-21), the backend:
   not try the fit (R393), so the first real proposals come from production. The
   hole's 30 s, the fall's 1 m and the band 0.98 to 1.02 were not named and stay
   proposed.
+
+**The pace curve and critical speed as a reading** (2026-12-29, pull request 1 of the curves, 17).
+Statistics shows the runs' best efforts and the fit above (4.3, 16). The proposal is unchanged, and
+its tests pass unedited.
+
+- **One read of the stored curves**, `stored_runs` in `critical_speed.py`: the runs that count, with
+  numbers of the current formulas and a stored curve, in a period. The proposal's evidence and the
+  pace curve both read it, and both leave out an indoor run and one with no flat-equivalent curve
+  (`curves_for`). So the hill-corrected points of the last 90 days are the efforts the proposal
+  fits, which a test holds. The recorded form is of those same runs.
+- **One function turns a distance over a time into a pace**, `pace_over`, in whole seconds per
+  kilometre, a half going to the slower, as `pace_of` rounds the critical speed. No distance has no
+  pace, and such an effort is left out.
+- **The reading** is the fit's critical speed as a pace and its `D′`, the distance above it, in
+  whole metres, a half going up; or the case of no fit with its sentence (`NO_FIT_SENTENCES`). A test
+  holds the pace equal to the one `GET /athlete/threshold-proposals` answers for the same data.
+- **The fitted curve** (`fitted_curve`) is the distance the line gives, `CS × t + D′`, and its pace,
+  at each stored duration from the shortest effort fitted to the longest.
+- It is no threshold and changes no plan (R636, R637).
 
 The swim's CSS is proposed the same way, from the laps of pool swims, since step A4 of
 stage 5 (8.4): the same verdicts, the same 2% and the same rule that only a faster
@@ -7464,6 +7596,30 @@ comparison is not an automated test against a stored extract. It has two parts:
 
 Any formula variant chosen to close a gap is recorded in the code next to the formula.
 
+**The decoupling of a steady ride** (8.10) is held against Intervals.icu's by a command of its
+own, `python -m app.athlete.decoupling_check`, and by neither the data check nor a screen. It
+sets no tolerance: theirs may be made another way, and ours is never replaced by it. The
+command is read-only, a person runs it, and it works on a database as far behind as migration
+0006: it names only columns every revision since then has, and finds the gaps and the
+heart-rate dropouts itself, from the stored streams, with the stream checks' own functions,
+since the table of the flags is younger. It names the database it reads, host and name, then
+prints counts only, in this order:
+
+1. The rides on the trainer with measured power that count; how many of them have a time and a
+   power stream; and how many hold Intervals.icu's own value.
+2. What the rides with streams come to under the default limits: measured, holes, too short,
+   not steady, no heart rate.
+3. How many are measured with one limit changed and the others at their defaults: the warm-up
+   at 0, 5, 10, 15 and 20 minutes, the least time kept at 30, 40 and 60 minutes, the halves'
+   power apart at 3%, 5% and 10%, the variability at 1.03, 1.05 and 1.10.
+4. How far ours lies from theirs, in bands (within 1 point, 2, 5, and more), and how many have
+   opposite signs: once under the default limits, and once over the whole recording with no
+   limit, which is nearest to how theirs is made.
+
+**It has not been run yet.** Intervals.icu's value is read from the stored record, under
+`decoupling` and only where it is a JSON number. **Verify:** whether the stored records carry
+that name. The command says how many do, and works with none.
+
 **Measured on 2026-11-30**, on the local copy of a year of trainer rides:
 
 | Quantity | Rides within tolerance |
@@ -7664,6 +7820,62 @@ added up when the week is read, from the same activities that count and with the
 choice of load, so a week's load is the sum of the days behind its fitness. The time
 of an activity is its moving time, as in the load (8.5), and the time from start to
 finish where a device gave no moving time.
+
+### 8.10 Decoupling of a steady ride
+
+At one steady power the heart rate tends to climb as a ride goes on. Decoupling says by how
+much: how far power over heart rate fell from the first half of a steady stretch to the
+second, in percent. It is measured for a ride on the trainer with measured power, and said on
+that ride's page alone (4.1). An outdoor ride has no measured power (D3), nor has a run or a
+swim, which have no such measure yet.
+
+The rule is `assess` in `app/athlete/decoupling.py`, a pure function with no rounding. In this
+order:
+
+1. **The recording is laid on seconds** by the rule of 13.1, called and not written again: a
+   sample stands for the seconds until the next one, and a pause is no time.
+2. **The stretch** is every second after the first 600 *recorded*. A pause in the warm-up does
+   not shorten it, so on the recording's own clock the stretch may start later than 600. It
+   goes to the end of the recording. With no second left the ride is too short.
+3. **A reading.** A second is kept when its power is a number, not negative and no spike
+   (7.4), its heart rate is 30 or more, and its place on the clock is known. Zero watts is a
+   reading.
+4. **Holes:** more than 10% of the stretch's seconds are not kept, or a flagged gap or
+   heart-rate dropout (7.4) shares a moment with the stretch, however short it is. A flagged
+   power spike is only seconds with no reading.
+5. **Too short:** fewer than 2,400 seconds are kept.
+6. **The halves** are the first and the last half of the seconds kept, in order. An odd count
+   leaves the middle one out. Each half has its mean power, its mean heart rate, and the first
+   over the second, its ratio.
+7. **Not steady:** the first half has no power; or the halves' mean power is more than 5% of
+   the first half's apart; or the normalized power of the seconds kept is more than 1.05 times
+   their mean.
+8. **Decoupling** is (first ratio - second ratio) / first ratio x 100. Above zero, the heart
+   rate rose against the same work.
+
+The first of holes, too short and not steady that holds is the one said. A value on a limit is
+within it.
+
+| Limit | Name | Default |
+|---|---|---|
+| Left out of the start, in seconds recorded | `WARM_UP_SECONDS` | 600 |
+| The fewest seconds kept, so that a half is 20 minutes | `KEPT_SECONDS_MIN` | 2,400 |
+| The largest share of the stretch with no reading | `MISSING_SHARE_MAX` | 0.10 |
+| How far apart the halves' mean power may be, as a share of the first's | `HALVES_APART_MAX` | 0.05 |
+| The highest normalized power over mean power | `VARIABILITY_MAX` | 1.05 |
+
+**No source gives any of the five.** They are defaults, to be settled by the counts of the
+command of 8.8 and then accepted by the athlete. Neither is done yet (R666).
+
+- **Plain mean power**, not normalized power. It is how Intervals.icu describes its own, so
+  ours can be held against theirs; TrainingPeaks uses normalized power. On a stretch this
+  steady the two nearly agree.
+- **No line at 5%, no band and no verdict.** The well-known 5% is coaching practice, and its
+  author gives it as that: no study that derives it was found. So the number is shown with one
+  sentence of what it is, and compared with nothing.
+- **Worked out when read, stored nowhere.** `MODEL_VERSION` stays as it is and no activity is
+  due again, so a changed limit shows at the next read, on past rides too.
+- **Intervals.icu's own value** is read by the command of 8.8 alone, and shown nowhere.
 
 ---
 
@@ -18737,6 +18949,7 @@ would have to change the same number; the table is the list:
 | `RaceLegToPublish.cannot_sentence`, `PublishStatus.cannot_sentence` (step 4) | `api/publish.py` | `GET /publish/status` |
 | `EditViolation.sentence` (step 5) | `api/planned.py` | `GET /plan/weeks`, `GET /calendar`, `POST /commands/preview`, `POST /commands/apply`, `POST /adaptation/week/preview`, `POST /adaptation/week/apply`, `GET /changes`, and a conversation of the coach, in its drafts of changes |
 | `Recording.sentence` (step P1 of the page of an activity) | `api/recording.py` | `GET /activities/{id}/recording` |
+| `SteadyWork.sentence` (since 2026-12-29) | `api/steady.py` | `GET /activities/{id}/steady` |
 | `WeekFound.sentence`, `WeekProposal.sentence`, `WeekAdaptation.nothing`, `WeekAdaptation.again` (step 6) | `api/adapt_week.py` | `POST /adaptation/week/preview` |
 | `BasisChange.sentence`, `TemplateChange.sentence`, `ProposalChange.sentence`, `RunProposalChange.sentence`, `SwimProposalChange.sentence`, `AdaptationReportAnswer.what_counts` (step 6) | `api/adaptation.py` | `GET /adaptation/report`, `GET /adaptation/planning`, `POST /adaptation/run` |
 | `PlanningNothing.sentence`, `PlanningNext.sentence` (step 6) | `api/adaptation.py` | `GET /adaptation/planning` |
@@ -18747,6 +18960,9 @@ would have to change the same number; the table is the list:
 | `DeletionsRefused.detail` (step 7) | `api/sync.py` | `POST /sync/run`, `POST /sync/backfill`, when either is refused over deletions |
 | `SyncStatus.last_error` (step 7) | `api/sync.py` | `GET /sync/status` |
 | `WellnessTrend.label`, `FlagSentences.hrv`, `FlagSentences.resting_hr`, `FlagSentences.sleep`, `NotEnoughSentences.baseline`, `NotEnoughSentences.recent` (pull request D of the Statistics lane) | `api/stats_wellness.py` | `GET /stats/wellness` |
+| `Goal.not_planned_yet`, `Goal.test_week_note` (step 8) | `api/goals.py` | `GET /goals`, `POST /goals`, `PUT /goals/{id}` |
+| `CriticalPowerReading.no_fit` (pull request 1 of the curves) | `api/stats.py` | `GET /stats/power-curve` |
+| `CriticalSpeedReading.why` (pull request 1 of the curves) | `api/stats_pace_curve.py` | `GET /stats/pace-curve` |
 
 A conversation of the coach is `POST /coach/conversations` and
 `GET /coach/conversations/{id}`. Readiness, a target not shown and a session's reason are
@@ -18817,6 +19033,8 @@ and has no entry of its own. Until step 5 the whole of it left in English (R471)
   holds that they have no entry, with fourteen sentences that never leave the server (R542).
 - The sentences of a weekly report stored between 18 and 22 December 2026 in one of eight
   earlier wordings, which have no entry (R437, R540).
+- What talking to the coach sends (`sent_to_provider` of `GET /coach`), which Settings shows
+  under a worded heading, until step 11. The field is not typed `Sentence` (R590).
 - The coach's free text in the reason of a change or of a brief (above, R541).
 - The technical text of a sync's failed call, in `last_error` (above, R567).
 
@@ -18833,7 +19051,9 @@ under the three languages, and a coach's draft generated under Portuguese or Spa
 the rows an English request stores. Nor did it change with step 5: the same test holds those
 four and `get_week` with a rule broken or in the way. Nor with step 6: it holds
 `get_adaptation_report`, and a refusal of `propose_changes` and one of `propose_sessions`. Nor
-with step 7: no tool reads what the training shows, the sync's state or the files.
+with step 7: no tool reads what the training shows, the sync's state or the files. Nor with step
+8: the same test holds `get_athlete_state` with goals in force, which gives the coach neither of
+the two notes under a goal.
 `propose_changes` answers a model that
 holds a field typed `Sentence`, so what keeps its result English is the turn's own statement: a
 test holds that a turn asked for under Portuguese stores English rules, and that the draft read
@@ -18856,9 +19076,9 @@ error." A test over the application's own catalogs holds it
 | Plan | `GET /plan` (what Generate would make now, what is missing, and the newest plan), `POST /plan/generate`, `GET /plan/weeks?from=&to=` (the weeks generated). Built in step 11 of stage 2. `GET /plan/sessions/{id}` (one planned session, its steps and its workout text), built in step 12. `GET /plan/brief?week_start=` (what a brief of the week Generate makes may hold, and what the methodology fills), built in the week brief of stage 3 |
 | Sessions | `GET /sessions/{id}`. Not built: one planned session is read at `GET /plan/sessions/{id}` (Plan) |
 | Commands | `POST /commands/preview` (the week before and after a list of commands, and the token; writes nothing), `POST /commands/apply` (stores the change), `GET /commands/options?week_start=` (what an edit of a generated week may hold now; writes nothing), `GET /changes?week_start=` (the history of a generated week; writes nothing). The first two are built in step 11 of stage 3, the options in step 12, the history in step 13. A revert is the eleventh command, `revert_change`, sent through the preview and the apply: the `POST /changes/{id}/revert` once listed here is not built and will not be, since a revert is a command like the others and gets the same preview, token and stored change (a ruling approved with the plan of step 13 of stage 3). Since step 14 of stage 3 "Make again" and "Apply thresholds" are the commands `regenerate_week` and `apply_threshold`, through the same two routes, with no route of their own |
-| Activities | `GET /activities/{id}` (the detail of one activity), `POST /activities/{id}/dedup` (the athlete's word on its copies). Since 2026-12-23, `GET /activities/{id}/recording` (what was recorded of it, thinned for its charts, and since 2026-12-28 the planned work found on it; writes nothing). Since step G4 of the Garmin connection, `POST /activities/files` (store what a FIT file recorded, 7.7) and `DELETE /activities/{id}` (remove an upload; since step G5 also hide a workout from Garmin, 7.8). A list of activities is what `GET /calendar` gives |
+| Activities | `GET /activities/{id}` (the detail of one activity), `POST /activities/{id}/dedup` (the athlete's word on its copies). Since 2026-12-23, `GET /activities/{id}/recording` (what was recorded of it, thinned for its charts, and since 2026-12-28 the planned work found on it; writes nothing). Since 2026-12-29, `GET /activities/{id}/steady` (how far power over heart rate fell in a steady ride on the trainer; writes nothing). Since step G4 of the Garmin connection, `POST /activities/files` (store what a FIT file recorded, 7.7) and `DELETE /activities/{id}` (remove an upload; since step G5 also hide a workout from Garmin, 7.8). A list of activities is what `GET /calendar` gives |
 | Calendar | `GET /calendar?from=&to=` (planned, completed, matches, week summaries; since step 12 of stage 2 the planned sessions and the completed activities, and week summaries of both sides; the matches since step 2 of stage 4; readiness on today since step 4 of stage 4) |
-| Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods), `/stats/thresholds` (not built: since step 5 of stage 3 the screen's thresholds over time read `GET /athlete/thresholds`, 4.3), `/stats/volume?weeks=` (the hours and load of each week by sport, beside what was planned) and `/stats/compliance?weeks=` (the planned sessions of each week counted by the class the matching gives them), both built on 2026-12-23 (17), with `weeks` from 1 to 52, 12 when not said, `/stats/distribution?weeks=` (the time done in each zone in each week, counted in two ways, beside the planned time and the aim, built on 2026-12-28, 17, with the same `weeks`), `/stats/wellness?days=` (HRV, resting heart rate and sleep on each day, with the lines readiness judges them by, built on 2026-12-28, 17, with `days` from 1 to 366, 90 when not said), `/stats/data-check` (days and rides, from stored data, with loads worked out with Intervals.icu's FTP when read, and `rides_on_another_ftp`, 8.8; since step 3 of stage 3 also `runs_and_swims`: the tolerance, `runs` and `swims` each as compared and agreeing, `on_another_threshold`, and every run and swim compared, newest first, with its day, name, Intervals.icu id, sport, our load on Intervals.icu's threshold, `intervals_pace_load`, the difference and whether it agrees, and no `met`, 8.8; since step 4 of stage 3 also `heart_rate`: `weighting_set`, the tolerance, `rides_with_power`, `outdoor_rides`, `runs`, `swims` and `others` each as compared and agreeing, `on_other_heart_rates`, and every activity compared, newest first, with its day, name, Intervals.icu id, group, our heart-rate load on Intervals.icu's heart rates, `intervals_hr_load`, the difference and whether it agrees, and no `met`; with no weighting set the counts are none and the list is empty, and the weighting itself is never in it, 8.8; since step A1 of stage 5 also `grade_adjusted_pace`: `pace_tolerance_share`, `load_tolerance_share`, `load_tolerance_points`, `paces`, `loads_on_recorded_distance` and `loads_on_graded_distance` each as compared and agreeing, and every run compared, newest first, with its day, name, Intervals.icu id, `grade_factor`, `grade_adjusted_pace`, `intervals_grade_adjusted_pace`, `pace_difference` and `pace_agrees` (null without a `gap`), `intervals_pace_load`, and each load of ours with whether it agrees (null without a load from pace), and no `met`, 8.8), `/stats/data-check/power-curve` (asks Intervals.icu; since 2026-12-22 the screen asks this route and `/stats/data-check` only once its group of data checks is opened, 4.3; 409, 502 or 503 when it cannot; it also lists the rides set aside for flagged power, 8.8) |
+| Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods, and since 2026-12-29 the critical power of the last 90 days), `/stats/pace-curve` (the outdoor runs' best pace per duration over the same periods, hill-corrected and as recorded, and the critical speed of the last 90 days, built on 2026-12-29, 17), `/stats/thresholds` (not built: since step 5 of stage 3 the screen's thresholds over time read `GET /athlete/thresholds`, 4.3), `/stats/volume?weeks=` (the hours and load of each week by sport, beside what was planned) and `/stats/compliance?weeks=` (the planned sessions of each week counted by the class the matching gives them), both built on 2026-12-23 (17), with `weeks` from 1 to 52, 12 when not said, `/stats/distribution?weeks=` (the time done in each zone in each week, counted in two ways, beside the planned time and the aim, built on 2026-12-28, 17, with the same `weeks`), `/stats/wellness?days=` (HRV, resting heart rate and sleep on each day, with the lines readiness judges them by, built on 2026-12-28, 17, with `days` from 1 to 366, 90 when not said), `/stats/data-check` (days and rides, from stored data, with loads worked out with Intervals.icu's FTP when read, and `rides_on_another_ftp`, 8.8; since step 3 of stage 3 also `runs_and_swims`: the tolerance, `runs` and `swims` each as compared and agreeing, `on_another_threshold`, and every run and swim compared, newest first, with its day, name, Intervals.icu id, sport, our load on Intervals.icu's threshold, `intervals_pace_load`, the difference and whether it agrees, and no `met`, 8.8; since step 4 of stage 3 also `heart_rate`: `weighting_set`, the tolerance, `rides_with_power`, `outdoor_rides`, `runs`, `swims` and `others` each as compared and agreeing, `on_other_heart_rates`, and every activity compared, newest first, with its day, name, Intervals.icu id, group, our heart-rate load on Intervals.icu's heart rates, `intervals_hr_load`, the difference and whether it agrees, and no `met`; with no weighting set the counts are none and the list is empty, and the weighting itself is never in it, 8.8; since step A1 of stage 5 also `grade_adjusted_pace`: `pace_tolerance_share`, `load_tolerance_share`, `load_tolerance_points`, `paces`, `loads_on_recorded_distance` and `loads_on_graded_distance` each as compared and agreeing, and every run compared, newest first, with its day, name, Intervals.icu id, `grade_factor`, `grade_adjusted_pace`, `intervals_grade_adjusted_pace`, `pace_difference` and `pace_agrees` (null without a `gap`), `intervals_pace_load`, and each load of ours with whether it agrees (null without a load from pace), and no `met`, 8.8), `/stats/data-check/power-curve` (asks Intervals.icu; since 2026-12-22 the screen asks this route and `/stats/data-check` only once its group of data checks is opened, 4.3; 409, 502 or 503 when it cannot; it also lists the rides set aside for flagged power, 8.8) |
 | Intervals.icu key | `GET /intervals/connection`, `PUT /intervals/key`, `DELETE /intervals/key` (step D2 of stage 5; the session's account's, below) |
 | Language | `GET /language`, `PUT /language` (step 1 of the languages, D23; the session's account's, below) |
 | Sync | `GET /sync/status`, `POST /sync/run`, `POST /sync/backfill?months=&confirm_deletions=`, `POST /sync/streams`, `GET /destinations/checklist`. The last is not built: the checklist on Settings asks the server nothing (4.4, step 13 of stage 2) |
@@ -19060,6 +19280,40 @@ The channels are read once, for the charts and the work alike. One that is not a
 the time channel counts as not stored. The route runs 11 statements for a key session's
 activity, against 7 before: the matching's three and the row of the session paired.
 
+**`GET /activities/{id}/steady`** (since 2026-12-29; 4.1, 8.10) answers how far power over heart
+rate fell in a steady ride on the trainer, or why that is not measured. It reads stored rows,
+writes nothing and asks Intervals.icu nothing. It is held to the session's athlete, and
+answers 404 with the detail's sentence wherever the detail does; a copy set aside is found.
+
+- `state` is `none`, `not_measured` or `measured`, decided in that order. `none` is for
+  anything but a bike ride recorded indoors.
+- `sentence` is why it is not measured, and null in the two other states. The first of these
+  that holds:
+
+  | When | Name | Sentence |
+  |---|---|---|
+  | The power was not measured (D3) | `NO_MEASURED_POWER` | "This ride has no measured power, so its steady work is not measured." |
+  | Intervals.icu did not give the recording | `REFUSED`, the recording's | "Intervals.icu did not give this activity's recording." |
+  | The recording is still to be fetched, or due again because the ride changed, and then the old one is not read | `WORK_UNMEASURED["not_fetched"]`, 13.1's | "The activity's recording is not fetched yet." |
+  | No time or no power is stored, or the two are not as long as each other | `NO_RECORDING`, the recording's | "This activity has no recording." |
+  | No heart rate is stored as long as the time, or none of it is 30 or more | `NO_HEART_RATE` | "This ride has no heart rate, so its steady work is not measured." |
+  | Holes (8.10) | `HOLES` | "Too much of this ride's recording is missing or flagged to measure its steady work." |
+  | Too short | `TOO_SHORT` | "The steady part of this ride is too short to measure." |
+  | Not steady | `NOT_STEADY` | "The power of this ride was not steady enough to measure." |
+
+Every other field is null unless `state` is `measured`:
+
+- `decoupling_percent`: to one decimal, below zero when the ratio rose.
+- `direction`, `fell` or `rose`, and `change_percent`, the same number without its sign. Both
+  follow the rounded number, so one that rounds to 0 is a fall of 0. The page says these two.
+- `starts_seconds` and `ends_seconds`: where the stretch starts and ends on the recording's
+  clock, pauses included, in whole seconds.
+- `first` and `second`: `power_watts` and `heart_rate_bpm`, the means of each half in whole
+  numbers.
+
+The rounding is the route's, and comes last. The flagged stretches it reads are the detail's.
+No tool of the coach reads this route or names a field of it (15.3), which a test holds.
+
 **`POST /activities/{id}/dedup`** takes `{"choice": "counts" | "alone" | "rules"}`
 (7.3): this recording counts, it is no copy of anything, or what was said is taken
 back. It answers with the activity's detail as it is after the choice, which also
@@ -19197,6 +19451,35 @@ Before the first sync `days` is empty, and the label, the sentences and the rule
 works for the session's athlete, writes nothing, and reads the wellness days in one query whatever
 the period, from 60 days before the first day answered. The day readiness judges on the Calendar
 has the same states here, which a test holds. The readiness itself is not in the answer.
+
+**`GET /stats/power-curve`** answers one field more since 2026-12-29 (pull request 1 of the curves,
+17; 8.2): `critical_power`, left out before the first sync. It has `first_day` and `last_day`, the
+last 90 days; and `fit`, or null with `no_fit`, the sentence of why. A `fit` has `watts`, whole;
+`w_prime_joules`, the work above it, whole; `efforts`, those fitted, each with its `seconds`, `watts`
+and `day`; and `fitted`, the `seconds` and whole `watts` of the fitted curve. The rest of the answer
+is as it was. The lines read every stored curve and the fit only those of the current formulas, so
+one may be there without the other (R638).
+
+**`GET /stats/pace-curve`** (the same day; 4.3, 8.3) takes nothing and answers:
+
+- `today`, on the athlete's calendar, null before the first sync;
+- `curves`, three periods as on the power curve, `last_90_days`, `previous_90_days` and `all_time`, in
+  that order, each with its `window`, its `first_day` and `last_day` (null for all of the history),
+  `runs`, how many it was read from, and two lists: `flat`, hill-corrected, and `recorded`. A point
+  has `seconds`, `metres` to one decimal, `pace` in whole seconds per kilometre, worked out before
+  that rounding, and the `day` of the run;
+- `critical_speed`, null before the first sync, with `first_day` and `last_day`, the last 90 days;
+  `fit`, with `pace`, `d_prime_metres`, `efforts` as points and `fitted`, each `seconds`, `metres` and
+  `pace`; or `fit` null with `no_fit`, the case (8.3), and `why`, its sentence. The critical speed is
+  answered as a pace and never as a speed;
+- `waiting`, how many outdoor runs of the last 90 days still wait for their recording or their
+  numbers.
+
+Before the first sync `curves` is empty and `waiting` is 0. Mind the two names: `no_fit` is the
+sentence on the power curve and the case on the pace curve, where the proposals' names are kept.
+
+Both work for the session's athlete and write nothing. No tool of the coach returns a model or a
+field of either, which a test holds.
 
 **`GET /athlete`** (step 1 of stage 3) answers with the profile of 3.1:
 `timezone`, the time zone the last sync copied from Intervals.icu's profile, and
@@ -27991,6 +28274,179 @@ What it leaves:
   and read after, and what the athlete changes goes into the next step (R578).
 - Spanish still has no reader (R443, R578).
 
+**Step 8, Settings: the second half.** Built on 2026-12-28 and 2026-12-29 on
+`languages/settings-two`, cut from `main` with step 7 merged (PR 126, `84922484`), the server's side
+first, then the frontend's in four pieces and the fixes, on the one branch. `main` as of pull
+request 128 (`8fcccf3d`), with pull request D of the Statistics lane in it, was merged in during the
+step (`2e582e13`). No migration and no dependency. Risks R590 to R601. In production only English is
+offered, so nothing an athlete sees has changed, and English reads as before.
+
+It words the second half of the Settings screen:
+
+- The goal: an event with its discipline, format, legs, distance, duration and priority, a marker
+  goal, their forms, the goals of a season and the earlier goals.
+- Availability: the usual week and its form, the windows of a day, the limits, the days that differ
+  and the form of one.
+- Preferences and their form: the long ride, the rest day, the long run, the easy rides, the bricks,
+  the athlete's own split and the double threshold days.
+- The coach's section, and destinations.
+- On the server, the 77 sentences those parts show.
+
+It also makes the other typed decimals follow the language, the second part of the typed decimals of
+D23: an event's distance, a triathlon's legs and the weekly hours (4.4).
+
+It leaves, and each has a step of its own:
+
+- The methodology section (step 9).
+- Statistics, with the English exports it reads (step 10, R595).
+- The coach's panel, and with it the 18 sentences of what talking to the coach sends, which Settings
+  shows in English under a worded heading (step 11, R590).
+- The choice of a language (step 14).
+
+Left as they are in the three languages: an event's own name, the time zone, a duration, the
+priorities A, B and C, the coach's provider and model, README, and the names on Intervals.icu's own
+pages, "Upload planned workouts", "Calendar", "Options" and "Export Calendar".
+
+On the server:
+
+- **Seventy-seven sentences** in three new catalogs, all fixed entries, none a template. `goals.yaml`
+  has 26: why an event, a leg, a duration or a marker goal is refused, and the notes under a goal in
+  force. `availability.yaml` has 43: the weekly hours, which single day may be set, and the five
+  faults of a day's windows, said of a single day and of each of the seven weekdays.
+  `preferences.yaml` has 8. They are listed in `backend/tests/words/settings_two.py`.
+- **"On Monday, two windows overlap" is a whole entry for each weekday**, since Portuguese joins the
+  preposition to the day ("Na segunda-feira", "No sábado"), which a template could not do. The list
+  produces the 35, and the 5 of a single day, by calling the code that says them over a new tuple of
+  the faults, `DAY_FAULTS`. A test holds that `day_fault` answers nothing outside it, so a fault that
+  is added or reworded fails the list until its entries follow (R591).
+- **A sentence worded before is not written again**: six refusals of a preference are the brief's
+  (step 4), and eight of a marker goal's target the thresholds' (step 7).
+- **Two fields are typed `Sentence`**, the two notes under a goal, on the routes 16 names. Those types
+  and `DAY_FAULTS` are all that changed in the application but the catalogs, and the English is not
+  touched by a byte. `sent_to_provider` is not typed (16).
+- **Digits are the same in the three languages**, but for their marks: "1,000 km" is "1.000 km" in
+  Portuguese and in Spanish (R594), and "0.1" is "0,1".
+- **Nothing the coach reads changed.** The writer built, outside the repository, the request to the
+  model provider before the first commit and after the writer's last, in the three languages: the same
+  1,383,716 bytes. The checker did not repeat it, and no model was called. One test more holds
+  `get_athlete_state` with goals in force to the same bytes under the three languages (16).
+- **The routes are asked in the three languages** in `tests/api/test_goals_in_words.py`,
+  `test_availability_in_words.py` and `test_preferences_in_words.py`.
+- **`frontend/mock/words.json`** was exported again: 429 entries with `main` merged in.
+
+On the frontend, 162 entries in nine new files of words in `src/pages/settings` and in `goalWords.ts`
+there, and the three of a window, which moved.
+
+- **Typed decimals.** The three text fields are filled by `asTyped` and read through `asSent`, as the
+  CSS is since step 7, and their hints are entries of `decimalHintWords.ts`, which landed with them. A
+  duration, "5:30", has no decimal and did not change. No field changed its type, so the load of a
+  week's brief on Planning stays a number field, and that is put to the athlete with the step (R592,
+  R593).
+- **A window is said in one place**, `windowInWords` in `windows.ts` of Settings, which the editor on
+  Planning reads (R545 closed).
+- **A weekday is `weekdayNow`** inside a line, and `standingAlone` over it at the start of one or as a
+  label. The order of the weekdays, the disciplines and the legs comes from a list of ids. A day that
+  heads a row, a list or a form has a capital.
+- **Disciplines and formats are `eventWords.ts`**, and the marker goal's form reads the thresholds'
+  own unit and hint. The English exports nobody reads any more are gone: `DISCIPLINE_NAMES`,
+  `FORMAT_NAMES`, `NAMES`, `UNITS` and `typingHint`. What stays is in R595.
+- **A line that code joined from pieces is whole entries, or whole clauses that an entry orders.** The
+  line of an earlier goal is clauses, none of whose forms depends on another's gender. The opening of
+  the preferences is eight whole sentences (`preferencesLedeWords`), where it was seven pieces. An
+  English test was written first for each, holds every form it has, 108 and eight, and passed on the
+  old code (R596).
+- **The hidden end of a name is inside the entry that holds the name** (`unseen` in `unseen.tsx`). In
+  Portuguese and Spanish it follows a comma or a colon, "Alterar: sábado, 5 de dezembro de 2026", so
+  that no preposition has to agree with a day (R598).
+- **What happened after a button**, saved, set aside or taken back, is a code in the state and is
+  worded when it is drawn.
+- **What is said of an event and of a marker goal alike names the goal**, "Objetivo retomado.", since
+  the two differ in gender in both languages.
+- **A list keeps its English form**: the double threshold days have commas and no "and" in English,
+  and `listOf` in Portuguese and Spanish.
+- **The coach's connection is "Ativa" or "Inativa"**, "Activa" or "Inactiva", as Intervals.icu's is
+  since step 7, and "Turns today" is "Mensagens hoje" / "Mensajes hoy": the limit counts the athlete's
+  messages to the coach.
+- **Two rules of the stylesheet on `:lang(pt)` and `:lang(es)`**, and English is laid out as before: a
+  window's row wraps on a wide screen, and the choices of a brick stand in columns wide enough for the
+  longest kind (R597).
+
+**Read twice by models.** Every text of the step was written out in Portuguese and Spanish without the
+English: 252 lines, 59 of the server and 193 of the frontend, an entry with a form by count once for
+each form. A second model read only that list, wrote back in English what each line says and made 25
+remarks in each language. A third compared that with the English.
+
+- The meaning was another in five lines in Portuguese and in seven in Spanish. 17 and 16 lines said a
+  little more or less than the English.
+- No line fixed the reader's gender, and none was European Portuguese.
+- Changed after it, in both languages unless said: the note under a goal that waits for an A event
+  says before what, "a prova A que vem antes deste objetivo", and "this goal" because the server says
+  it under an event and under a marker goal; a weekday with too many windows no longer says the day
+  twice, "Na segunda-feira, pode haver no máximo 4 janelas"; "Import the history first" names the
+  section, "na seção Intervals.icu, acima", in five sections, two of them step 7's; a hidden end in
+  the goal section follows a colon, "Retomar: Aumentar seu FTP"; "Days that differ" is "Dias
+  diferentes da semana habitual" / "Días distintos de la semana habitual"; the week of a C event, the
+  label of the threshold a marker goal raises, the line on the clock, the athlete's own split and the
+  heading over what the coach is sent are said more plainly; and in Portuguese the paragraph on a
+  single day, and "treinos de corrida" where "semanas com corridas" reads as weeks with races, a
+  sentence of step 4 on Generate with it.
+- What a brief does to the bricks stays "podem definir outra coisa" / "pueden definir otra cosa". A
+  brief may leave the bricks as they are, and then they go in every second week as with no brief
+  (`week_brief` in `app/planner/plan.py`). The English, "decides otherwise", is the looser of the
+  three.
+- Left as they are, on purpose: "triathlon" in Portuguese, "rodaje largo" and "bloque de enfoque", which
+  are earlier steps' words; "deixado de lado" / "dejado de lado" in the list of earlier goals, which
+  agrees with "objetivo"; "Carrera" alone as the sport's name in Spanish (R599); and "Pedais leves"
+  and the others of R600.
+- What was left as it is and is still open is in `docs/glossary.md`, section 4.
+
+**The checker's look in the mock**, on invented data, in one browser, at 375 px and at 800 or 1280 px,
+in Portuguese and Spanish, with English beside them as before. After the two mends below nothing was
+wider than its screen.
+
+- The goal: an event with legs, a season of four goals with the server's notes, a marker goal, and the
+  base with earlier goals; in Spanish the form of a marker goal on a phone, and the form of an event
+  with a custom triathlon and the hint of its decimals on a wide screen.
+- Availability: the usual week, the limits, the days that differ; in Spanish the form of a day on a
+  phone; and the form of the week on a wide screen, where the button that removes a window left the
+  form, by 25 px in Portuguese and 4 px in Spanish. Mended and seen again: the sports and the button go
+  under the times.
+- Preferences and their form on a phone in both languages. At desktop width the seven choices of a
+  brick, in columns of 147 px, cut every kind in Portuguese and Spanish. Mended and seen again: two
+  columns of 306 px there with every kind whole, one choice a row on a phone, and the fields of the
+  split as before. English cuts its three longest there too, which is from before the languages and
+  was left (R597).
+- The coach's section, connected and not, and destinations.
+- Not looked at on a screen: the hint of the distance of an event of one sport; a refusal of the server
+  under a form, of which the mock builds few; the goal and availability after a save; and six of the
+  eight openings of the preferences.
+
+**How it was checked**
+
+All run by the checker on the step's final code, `0a765361`, with `main` as of pull request 128
+(`8fcccf3d`) merged in. The backend's lint, format check and type check (774 files); the words
+exported again, with `frontend/mock/words.json` unchanged (429 entries); the whole backend suite,
+13,866 tests passed; the run with no database to reach, 9,636 passed and 4,230 deselected; and the
+frontend's lint, format check, type check, tests (2,978 in 137 files) and build. After it only
+documents were committed, and `main` as of pull request 129 (`70d24ef1`), documents only, was merged
+in. The first merge of `main` had no conflict. The second conflicted in `docs/SPEC.md` and
+`docs/glossary.md`, over the lines that held running counts, and took `main`'s form, which has none.
+The request to the model provider was shown to be the same 1,383,716 bytes before and after by the
+server's writer, and the checker did not repeat it; no model was called.
+
+That run of the whole backend suite had started before the athlete's decision of 2026-12-29 that CI
+runs it. Later steps run what `docs/development.md` lists under "Before a push".
+
+What it leaves:
+
+- The methodology, and the list of what talking to the coach sends, named above, English under worded
+  names (R460, R590).
+- The load of a week's brief, a number field (R592).
+- The athlete had not read this step's Portuguese, nor step 5's, step 6's or step 7's, when the step
+  was pushed: by the athlete's rule of 2026-12-28 the wording is pushed after the blind reading back
+  and read after, and what the athlete changes goes into the next step (R601).
+- Spanish still has no reader (R443, R601).
+
 ### Garmin as a second source
 
 Begun after stage 5 and outside its list, because Intervals.icu may stop passing on
@@ -28280,6 +28736,84 @@ frontend's 2,844 tests, lint, format, type check and build; the whole backend su
 again on it. Not run: any command against real training, and the real-call check of the coach,
 since no tool, schema or prompt changed.
 
+### Statistics: curves, strength and conditions
+
+Begun after stage 5 and outside its list, from gaps 12 and 14 of the comparison with other
+products: a pace curve and critical power, strength, and a log of heat and altitude. The plan was
+approved by the athlete on 2026-12-29 ("Approve all four", said of this plan and three others, and
+passed on by the session that started them), every pick as recommended:
+
+1. The pace curve shows both forms, hill-corrected opening first.
+2. Critical power and critical speed are shown on Statistics as readings, with one plain sentence
+   and the fitted curve drawn. Nothing says how much is left above either.
+3. Strength comes in as a log of what was done, with no plan and no exercise builder.
+4. A temperature is what the athlete typed, else the weather's, else the device's, always said to
+   be the device's. The order is fixed after the count of what the records hold.
+5. A session is marked hot, or at altitude, by two numbers of the athlete's own, empty to start,
+   and by the athlete's hand, which wins.
+6. A mark changes no sum: the sections built say that a week holds a marked session.
+7. An indoor session is never marked by itself.
+8. The count before a hot race is a plain count, with no target.
+9. The curves come first, then the count, then the rest; strength whenever it is picked up.
+
+It has four pull requests:
+
+- **1.** The pace curve and critical power, with the command that counts temperatures and altitudes.
+- **2.** What is stored of a session's conditions, and the activity's page.
+- **3.** The log of heat and altitude on Statistics.
+- **S.** Strength told apart in Volume, which changes a non-goal of 1.5 and enters the decision log
+  when it is built.
+
+Only the first is built. 2 and 3 wait for the athlete's run of the count (7.1).
+
+**Pull request 1** was built on 2026-12-29 on `statistics/pace-curve` (4.3, 7.1, 8.2, 8.3, 16):
+
+- **Critical power as a reading:** `critical_power_of` and `fitted_curve` in `app/athlete/ftp.py`,
+  pure, which the estimate from shorter efforts now reads too.
+- **Critical speed as a reading:** `stored_runs`, `pace_over` and `fitted_curve` in
+  `app/athlete/critical_speed.py`.
+- **The routes:** `GET /stats/pace-curve` in `app/api/stats_pace_curve.py`, and `critical_power` on
+  `GET /stats/power-curve` in `app/api/stats.py`. One new sentence, in `statistics.yaml`; those of the
+  runs were in `proposals.yaml`.
+- **The count:** `app/ingestion/conditions_check.py`, `python -m app.ingestion.conditions_check`,
+  read-only, counts only, run by a person.
+- **The screen:** `PaceCurveSection.tsx` and `paceCurveWords.ts` in `src/pages/statistics`; the reading
+  in `PowerCurveSection.tsx` with `powerCurveWords.ts`; and what the two share, `fittedCurve.ts`,
+  `FittedRow.tsx` and `fittedCurveWords.ts`. The words are in the three languages. Both readouts
+  stand one name a line on a phone.
+- **The mock** answers both routes with invented efforts, the same Settings shows in the same scene:
+  `/statistics` has both fits, `?runs=none` too few efforts and one run waiting, `?runs=unread` no run
+  read and two waiting, and `?rides=below` too few efforts for a critical power.
+
+**Decided by the checker** while it was built:
+
+- **Critical power is shown only when its fit may stand alone**, the condition the athlete accepted
+  for the estimate from shorter efforts (8.2).
+- **The server gives the fitted curve's points**, so no screen works one out.
+- **The fitted curve is told apart by its shape and its name.** `LineChart.tsx` was not changed: it is
+  drawn with the options the chart had. The builder's check of the ink against the colors of the
+  three periods passed at full ink; as drawn, fainter, it lies close to the gray of "All time" (R641).
+
+No migration, no pass, no change of the formula version, no new dependency. No rule of the FTP's
+estimates or of the pace's proposal changed. The coach is given none of it, which a test holds, and
+no tool changed. Risks R636 to R647.
+
+Checked on 2026-12-29, by the checker's own runs, under the rule of that day
+(`docs/development.md`, "Before a push"): no whole backend suite before the push, which is CI's
+on the pull request. On `776e0a8d`, the last commit that changed the backend: the tests of the files
+touched and of what reads them, the two proposals' own tests among them, unedited, and
+`tests/words`, with a database and, for the test files added or changed, with none reachable;
+ruff, format and mypy. On `f02df8fa`, the last commit that changed the frontend: its whole
+suite, lint, format, type check and build. The checker looked at both sections in the mock at
+desktop width in English and at phone width in Portuguese, the pace curve with a fit and with
+too few efforts; "As recorded", Spanish and the states of loading and failing were looked at by
+the builder or are held by tests alone. Step 8 of the languages (pull request 130) merged after
+this one was opened, and `main` was merged in: on that head (`38559ea1`) the checker ran again
+the same backend tests, with a database and with none reachable, ruff, format and mypy, and the
+frontend's whole suite, lint, format, type check and build. Not run: `conditions_check` against
+anything but a test database, any command against real training, and the real-call check of
+the coach, since no tool, schema or prompt changed.
+
 ### The page of an activity
 
 Begun after stage 5 and outside its list. The athlete approved the plan on 2026-12-23, two
@@ -28376,6 +28910,31 @@ wait for the athlete's word.
 the route, which needs a decision of the athlete's first, because positions are not stored;
 the table for a session that is not key; and a link to the repeats from the page of the
 planned session.
+
+**Steady work, the decoupling of a steady ride.** Built on 2026-12-29 on
+`benchmarks/decoupling`, the first pull request of the lane of the benchmark sessions, whose
+plan the athlete approved that day. It adds the rule (`app/athlete/decoupling.py`, 8.10), the
+read (`app/api/steady.py`, 16), the section Steady work of the page
+(`src/pages/calendar/SteadyWork.tsx`, 4.1) with its words in the three languages, five new
+sentences of the server's (`steady.yaml`), and the command `app.athlete.decoupling_check`
+(8.8). No migration, no dependency, nothing stored, `MODEL_VERSION` as it was, nothing
+published changed, and no tool of the coach gains a field. Risks R666 to R678.
+
+- **Not done:** the command was not run, on any database with real training. The five limits
+  are not accepted: the athlete does that after its counts (R666). The athlete has not read
+  the Portuguese or the Spanish (R678).
+- **Not built here:** the benchmark session, its series and its chart on Statistics, which are
+  later pull requests of the same lane; the same measure for a run; a trend of every steady
+  ride.
+
+**Checks**, by the checker on 2026-12-29, before the push. The backend's lint, format check and
+strict type check; the tests of the files touched and of what reads them: the rule and its
+properties, the command, the route, the examples, the walk of every route's athlete, the
+coach's tools and the words; the new backend test files once more with no database to reach;
+and the frontend's lint, format check, type check and whole suite. All passed. The whole
+backend suite was left to CI on the pull request. The checker looked at the section in the
+mock, on invented data, at a wide screen and at phone width, in the three languages: measured,
+fallen and risen, and two of the states not measured.
 
 ### Fuelling
 
@@ -28789,7 +29348,7 @@ and a swim.
 | R437 | Reports and plans stored before the plain-words pass of 2026-12-22 keep their old sentences. A report is stored with its sentences (`report_to_json`, 13.3) and a plan's copy with those of the weekly rules that acted (`rules_changed` in `app/planner/stored.py`); the pass reworded `BASIS_SENTENCES` and `LEVEL_SENTENCES` and added `what_counts`, and no migration rewrites what is stored. `same_report` compares the sentences too, so every report stored before differs from the one built now for the same facts | An older report shows the screen's new words beside the server's old sentence, and does not say what makes a session count; "Made from" on an older plan keeps its old sentences. The first time the week judged now is judged again (the job, "Write it again now" or "Generate from the report"), a new report is stored though nothing happened in training. With the older one on the screen, the first press of "Generate from the report" generates nothing and Planning says the report changed and to press again; the second press works. A week already generated from the older report no longer points at the newest one, so the report stops saying that the week after it was generated from it: it says that week has begun or, on the Sunday before it, offers Generate again. The plan does not change | Open, left as it is: told to the athlete on 2026-12-22, who has not ruled on it. It passes for the week judged now with its first rewrite; reports of earlier weeks are not judged again and keep their words, as older plans do. The same comes back whenever one of these sentences is reworded; to avoid it, `same_report` would have to compare the facts and not the words. In Portuguese and Spanish such an old sentence of a report stays English (R540) |
 | R438 | Planning draws its sections only once it knows whether a week is generated for this week or the next, since their order depends on it (4.2): with a plan stored, `frontend/src/pages/PlanningPage.tsx` waits for `GET /plan/weeks` after `GET /plan`. With no plan stored it asks no weeks and waits for nothing more | The weekly report, the publish status and the coach's status are asked one round trip later than before, and a slow answer about the weeks holds back the whole page and not its own section alone. On a sleeping server the wait is the wake-up's anyway, which `GET /plan` already waits out. Weeks that cannot be read do not hide the rest: the order with the week first is used, with the error at the top | Open, left as it is: told to the athlete on 2026-12-22, who has not ruled on it. No time was measured against the deployed service |
 | R439 | A sentence no catalog knows leaves in English, and nothing says so while the application runs. So does a text that fits two templates, and a stored sentence whose wording has changed since, unless a catalog keeps the old one (R437); and a value that holds its template's own separator is split at the first match (`app/words/catalog.py`, step 1 of the languages) | An athlete reads English in the middle of another language, or a sentence with its values cut in the wrong place | Open until every area is worded: each step that words one lists its sentences in a test that every one of them is known, as step 2 did with its eighteen, step 3 with its fifty-six, step 4 with its seventy-six, step 5 with its seventy-nine, step 6 with its sixty-eight and step 7 with its forty-eight (17). A sentence no list holds is still not seen |
-| R440 | A field typed `Sentence` must have no default text: the API's schema writes a default as an answer would, and is written once (`app/words/door.py`, step 1 of the languages) | The schema would keep that text in the language of whoever asked for it first | Open: said beside the type, and nothing checks it. Fifty-nine fields have the type since step 7 of the languages and pull request D of the Statistics lane, none with a default text (16) |
+| R440 | A field typed `Sentence` must have no default text: the API's schema writes a default as an answer would, and is written once (`app/words/door.py`, step 1 of the languages) | The schema would keep that text in the language of whoever asked for it first | Open: said beside the type, and nothing checks it. No field that has the type has a default text (the table of 16) |
 | R441 | A pace keeps its decimal point in Portuguese and Spanish (`formatPace`), because Settings puts that text into fields and into a request and the server does not read a comma. The ticks of a chart's values are in English form too (step 1 of the languages) | "1:40.5" beside "43,2" on one screen | Closed for the pace by step 7 of the languages on 2026-12-28: `formatPace` shows the language's mark, and a field and a request go through `src/words/typed.ts` (4.4). Open for the ticks of a chart. Until the other languages are switched on only the mock shows them |
 | R442 | Portuguese and Spanish dates and the grouping of their numbers are the browser's own (`Intl`), and can differ between browsers and versions (step 1 of the languages) | A date or a number written another way than the tests hold, or too long for its place | The tests hold what their own runtime writes. **Verify** on a real phone's browser before the other languages are switched on |
 | R443 | Every word of Portuguese and Spanish comes from a model's knowledge of the languages. The athlete reads the Portuguese; Spanish has no reader named (step 1 of the languages) | Wrong or odd training words, and Spanish shipped with nobody having read it | Open. The glossary comes before any sentence (D23). **Verify**: the athlete names a reader of Spanish, or accepts that there is none |
@@ -28809,7 +29368,7 @@ and a swim.
 | R457 | A pool swim's lap times from the file are more than a second shorter than Intervals.icu's on 102 of 166 work laps, 6 of them by more than 5%, whichever of five ways a lap is timed (7.6, step G3 of the Garmin connection) | The CSS from laps (8.4) reads Intervals.icu's times. If a file ever becomes the source of the laps, the same swims would give other times and may give another CSS | Open: the cause is not known, nor which of the two is right. Nothing reads a file's laps today. Settle it before anything does |
 | R458 | A kind of activity that `src/activityTypeWords.ts` does not hold shows its English name among Portuguese or Spanish words (step 3 of the languages) | An athlete reads an English word on a card and on the page of an activity | The English name is readable, split into words, and the map holds every type the server knows. Open: Intervals.icu may send others |
 | R459 | The title of a session stays English inside a translated line until step 9 of the languages, the methodologies, and what the coach names stays English until step 12 (step 3 of the languages) | A line on the Calendar is half in one language and half in another | Accepted until those steps: only English is offered in production until the last step |
-| R460 | Planning and the coach's panel show translated pieces, a reason, a readiness line, the steps of a draft, an edit made outside, among English ones, because they share models and components with the Calendar's pages (16, step 3 of the languages). Since step 4 Planning's week is worded itself, and since step 6 the whole of Planning (R473), and Settings and the coach's panel share pieces with it too: the note on the goal, what is missing before Generate, some refusals, and the question before a week is replaced. Since step 7 the first half of Settings is worded, and the rest of the page is English under worded names until steps 8 and 9 | A screen in two languages at once, in the mock and in a test | Accepted until the steps of those screens. Nothing an athlete sees: only English is offered until the last step |
+| R460 | Planning and the coach's panel show translated pieces, a reason, a readiness line, the steps of a draft, an edit made outside, among English ones, because they share models and components with the Calendar's pages (16, step 3 of the languages). Since step 4 Planning's week is worded itself, and since step 6 the whole of Planning (R473), and Settings and the coach's panel share pieces with it too: the note on the goal, what is missing before Generate, some refusals, and the question before a week is replaced. Since step 8 the whole of Settings is worded but the methodology, English under a worded name until step 9, and the list of what talking to the coach sends, English until step 11 (R590) | A screen in two languages at once, in the mock and in a test | Accepted until the steps of those screens. Nothing an athlete sees: only English is offered until the last step |
 | R461 | The coach's turn is in English by a statement in `app/api/coach_stream.py`, and stored drafts are read in English through one helper of `app/api/coach.py` (16, step 3 of the languages) | A new way to run a turn, or a new reader of stored tool results, that does not do the same stores another language or loses a draft | Tests hold both as they are. Open for what is new: the test over the syntax knows the three readers by name and looks only at `app/api` |
 | R462 | A sentence that holds a number of a constant (90 minutes, 21 days, 92 days, since step 4 the 115% of a weekly rule, and since pull request D of the Statistics lane the 4 of 7 nights of an average) is a fixed entry of a catalog, not a template (step 3 of the languages) | When the constant changes the English changes, the entry no longer matches, and the sentence is English in every language until the catalog follows | The test over the step's list builds its sentences from the constants, so it fails first |
 | R463 | Two refusals the mock words itself, "No such choice" and "The period is not one", are not the server's and are in no catalog (step 3 of the languages) | They stay English in the mock, and may be taken for missing translations | Accepted: the server never says them |
@@ -28854,7 +29413,7 @@ and a swim.
 | R509 | Rules the English states as facts are said as what may be in Portuguese and Spanish ("não podem ter", "só pode ter", "precisa ser"), as in step 4 (step 5 of the languages) | Whoever reads both languages meets a different mood | Accepted: said word for word, a rule reads as a contradiction beside a week that breaks it |
 | R510 | A session's snapshot and a step's anchor have no word of their own in Portuguese and Spanish: they are said by what they are, the thresholds kept with the session and the threshold of reference (`docs/glossary.md`, step 5 of the languages) | If a screen ever shows "snapshot" as a name, these sentences will not match it | Open: whoever words such a screen looks at these rows first |
 | R511 | Step 5 of the languages adds words of Spanish that only a reader can settle, listed in `docs/glossary.md`, section 4, and Spanish has no reader (R443) | "Sesiones clave de carrera" may be read as race sessions, and "rodaje largo" stands beside "carrera" | Shipped unread, by the plan. Open until a Spanish-speaking athlete reads them |
-| R512 | The Portuguese of step 5 of the languages was pushed read twice by models, in the blind reading back, and not yet by the athlete (17) | A wrong or odd wording reaches the catalogs before the athlete has read it | Open. The athlete reads it on the pull request or after, and what the athlete changes goes into the next step. It was not read yet when step 6 was pushed (R551), nor when step 7 was (R578). Nothing an athlete sees: only English is offered until the last step |
+| R512 | The Portuguese of step 5 of the languages was pushed read twice by models, in the blind reading back, and not yet by the athlete (17) | A wrong or odd wording reaches the catalogs before the athlete has read it | Open. The athlete reads it on the pull request or after, and what the athlete changes goes into the next step. It was not read yet when step 6 was pushed (R551), nor when step 7 was (R578), nor when step 8 was (R601). Nothing an athlete sees: only English is offered until the last step |
 | R513 | An activity with something recorded can still answer "This activity has no recording.": one that holds only a distance, a swim with no heart rate, or a ride indoors with no heart rate whose power was not measured (4.1, 16, step P1 of the page of an activity) | The sentence reads as if nothing had been recorded, though the page shows a distance or a time | Accepted: there is nothing to draw. Open: a sentence of its own if an athlete is puzzled by it |
 | R514 | At most 600 points: on a ride of five hours a point stands for 30 seconds (4.1, 16, step P1 of the page of an activity) | A short sprint is seen only as the fainter line's highest, and neither the text nor the table says at which second it was | Accepted: the highest is never thinned away, which a property holds. A read of a part of the recording would be a later step |
 | R515 | The size of the answer and the time of the thinning were measured with invented recordings on a Mac, never on the server (17, step P1 of the page of an activity). The channels are read and decoded at each read, and the server keeps no result | A long recording may be slow to open on Render's free server, and each opening costs the same again | **Verify** on the server. The section waits by itself, so the page's numbers do not. Fewer points is one constant, `POINTS` in `app/adaptation/thinned.py` |
@@ -28887,13 +29446,13 @@ and a swim.
 | R542 | Thirteen refusals leave in English on the coach's routes until step 11 of the languages: `WEEK_CHANGED`, `TRAINED`, the ten of `app/planner/written.py` and `NEWER_DRAFT` (16, step 6 of the languages) | Two of the coach's cards test that a refusal starts with their own English. An entry for one of these sentences before the cards are worded would break that, and no test of a route would fail for it | Accepted until step 11, which words the refusals and the cards together. What stops an entry before that is the test that names the thirteen as having no words (`tests/words/test_real_catalogs.py`) |
 | R543 | The parts of the preview of a change are worded inside the coach's card of changes, whose own heading, "Why:" and buttons stay English until step 11 (4.6, step 6 of the languages) | A card in two languages at once, in the mock and in a test | Accepted until step 11. `ChangesDraftCard.languages.test.tsx` holds the card in Portuguese as it is, so that it is a decision and not a surprise. Nothing an athlete sees: only English is offered until the last step |
 | R544 | The history leaves out a kind of change said twice by the words shown, not by the codes (4.2, step 6 of the languages) | Where two kinds share a word in one language only, one change reads as one kind there and as two in another | Accepted: it was so in English, and a word said twice in one line says nothing more |
-| R545 | The editor's words for a window of time and the preview's five names of a threshold are its own, beside the English ones Settings has (`windowWords` in `editorWords.ts`, `snapshotThresholdWords` in `previewWords.ts`, step 6 of the languages) | The two screens could come to say one window or one threshold in different words | Closed for the thresholds by step 7 of the languages on 2026-12-28: `snapshotThresholdWords` is gone, and the preview reads the one catalog of the nine thresholds, in the words it had (`src/pages/settings/thresholdWords.ts`, R572). Open for a window until step 8, which brings the two together or keeps them in step |
+| R545 | The editor's words for a window of time and the preview's five names of a threshold are its own, beside the English ones Settings has (`windowWords` in `editorWords.ts`, `snapshotThresholdWords` in `previewWords.ts`, step 6 of the languages) | The two screens could come to say one window or one threshold in different words | Closed for the thresholds by step 7 of the languages on 2026-12-28: `snapshotThresholdWords` is gone, and the preview reads the one catalog of the nine thresholds, in the words it had (`src/pages/settings/thresholdWords.ts`, R572). Closed for a window by step 8 on 2026-12-29: `windowWords` and `windowInWords` are in `src/pages/settings/windows.ts` alone, and the editor reads them there |
 | R546 | Eight English names that the screens read before step 6 of the languages are kept as exports: `CHANGE_KINDS`, `DRAFTED_BY`, `PLAN_BRIEF_BY` and `ACTION_NAMES` (`words.ts`), `LOAD_VERDICT_WORDS`, `LOAD_UNJUDGED_WORDS` and `NOT_CLASSED` (`reportWords.ts`), and `ASK_THE_COACH` (`SessionActions.tsx`). Each takes its value from the English of a catalog, and nothing reads them now, neither a page nor a test | They may be taken for what the screen shows, and code that read one would be English in every language | Open: whoever needs one of these words reads its catalog |
 | R547 | Five of the server's sentences of step 6 of the languages are held by the tests of the catalogs only and are not asked through a route in the three languages (`made`, `begun`, `builds_as_planned`, `load_not_judged` and `shorter_proposal_stands`), and of the step's 215 lines the mock was seen to show a part (17) | A line that reads or fits badly on a screen would not be known | Open. Every line was read twice by models, the first time without the English |
 | R548 | The hyphen in the preview's table is the browser's: a long name breaks by the language's rules in Portuguese and Spanish only where the browser has them (`planning.module.css`, step 6 of the languages) | Without those rules the word breaks inside with no hyphen, as before | Open. Seen in one browser, at 375 px, in Portuguese, and no test can see it |
 | R549 | A date inside a sentence is written by the formatter: "1 de dez." in Portuguese, where Brazil expects "1º de dez."; "martes, 1 dic" in Spanish, with a comma inside the sentence; and a range of days that puts a dash after "de" or "del" (step 6 of the languages) | It reads as a small fault, on every screen and not only on Planning | Open: a question of `docs/glossary.md`, section 4. A mend belongs to the formatter and would reach every screen |
 | R550 | The weekly report's load line shows no percentage when the load is unknown or the week has no target, in any language, where the old code could have put one (4.2, step 6 of the languages) | If the server one day sends a ratio in one of those cases, the screen leaves it out | Accepted: the server's ratio is null in each of them today (`app/adaptation/weekly.py`), so English reads as before |
-| R551 | Spanish has no reader still (R443), and the athlete had read neither the Portuguese of step 6 of the languages nor that of step 5 when step 6 was pushed (R512, 17) | A wrong or odd wording reaches the catalogs before the athlete has read it | Open. By the athlete's rule of 2026-12-28 the wording is pushed after the blind reading back and read after, and what the athlete changes goes into the next step. Neither had been read when step 7 was pushed (R578) |
+| R551 | Spanish has no reader still (R443), and the athlete had read neither the Portuguese of step 6 of the languages nor that of step 5 when step 6 was pushed (R512, 17) | A wrong or odd wording reaches the catalogs before the athlete has read it | Open. By the athlete's rule of 2026-12-28 the wording is pushed after the blind reading back and read after, and what the athlete changes goes into the next step. Neither had been read when step 7 was pushed (R578), nor when step 8 was (R601) |
 | R552 | On Intensity what was done and what was planned are counted by different rules (4.3, 8.1, pull request C of the Statistics lane). Done is counted second by second, a pool swim lap by lap; a plan counts a whole step in the zone of its target's middle | A week done as planned can show other shares than its plan, and stand outside the aim's range though the plan stood inside it | Accepted: the screen says so under the chart, and nothing is judged (the athlete's second pick, 17) |
 | R553 | A week is thin under 0.8 of its time counted (`THIN_UNDER`, 8.1, pull request C of the Statistics lane), a number from no source that the athlete has not reviewed. The two times are measured by different rules: the time counted from the recording, or from a pool swim's work laps alone, against the moving time, which may hold a swim's rests | A week can be marked as one to rely on, or not, on the wrong side of the line; a pool swim with long rests in its moving time can be thin with every lap read | Open: a default, for the athlete to review after real weeks |
 | R554 | The laps of an uploaded pool swim are not read for the zones, since how a file's laps are timed is not settled (R457, 8.1, pull request C of the Statistics lane) | An upload's swim is left out by power and pace, as one with no laps, though they are stored | Open with R457: the read takes only Intervals.icu's laps, and whoever settles R457 looks at it again |
@@ -28911,16 +29470,16 @@ and a swim.
 | R566 | An aim is shown only while the plan's methodology file is installed with the same hash (8.1, pull request C of the Statistics lane) | Any change to a shipped file takes the aim off every past week planned with it, for good | By design, the Calendar's rule (4.1): the week says why. The planned time stays, since it is stored with the sessions |
 | R567 | The reason of the last failed sync can be the technical text of a call that failed, such as "/athlete/0/activities: HTTP 503", and leaves as it is stored in every language (`SyncStatus.last_error`, 16, step 7 of the languages) | An athlete reads technical English after "Motivo:" | Open, the athlete's to decide: a fixed sentence in its place would change the English too, and the five assertions that hold it |
 | R568 | The mock cannot word a sentence of the server with two values (R450), so the refusal over deletions shows in English there, and so does any refusal the mock builds from numbers (step 7 of the languages) | A look at the mock does not show those translations | Accepted: only the tests of the routes see them worded |
-| R569 | A typed decimal follows the language for the CSS and a marker goal's pace only (4.4, step 7 of the languages). The other fields that take a decimal read a point in every language | In Portuguese and Spanish the marker goal's form says "1:40.5" in its English hint while its field takes a comma, and the fields of one page take different marks | Open until step 8 of the languages, which words the form and brings the other fields. Nothing an athlete sees: only English is offered until the last step |
-| R570 | The point and the comma change places in the whole text of a field, and the frontend judges nothing (`src/words/typed.ts`, step 7 of the languages) | A point typed in Portuguese or Spanish is refused by the server, whose sentence names the form with a comma only for the CSS (`CSS_FORM`) | Accepted: the server alone says what can be, and the hint under the field says how a value is written |
-| R571 | Spanish takes the decimal comma everywhere, since the language is `es`, while a reader in Mexico or Central America types a point (step 7 of the languages) | A half second typed with a point is refused there | Open. Spanish has no reader (R443), and nobody has asked for the other form |
-| R572 | The words of a threshold stand in three places: the catalog of Settings (`thresholdWords.ts`), the Calendar's `missingThresholdWords`, which names the FTP and the CSS without their sport, and the English exports kept for Statistics, the goal and the marker goal's form (step 7 of the languages) | A change to one that forgets another is caught only where a test reads both | Open. The exports go with steps 8 and 10 of the languages |
+| R569 | A typed decimal follows the language for the CSS and a marker goal's pace only (4.4, step 7 of the languages). The other fields that take a decimal read a point in every language | In Portuguese and Spanish the marker goal's form says "1:40.5" in its English hint while its field takes a comma, and the fields of one page take different marks | Closed on Settings by step 8 of the languages on 2026-12-29: the marker goal's hint names the mark its field takes, and an event's distance, a triathlon's legs and the weekly hours follow the language with their hints. Open for Statistics, which reads the English names of the thresholds until step 10 (R572), and for the load of a week's brief, a number field (R592) |
+| R570 | The point and the comma change places in the whole text of a field, and the frontend judges nothing (`src/words/typed.ts`, step 7 of the languages) | A point typed in Portuguese or Spanish is refused by the server, whose sentence names the form with a comma only for the CSS (`CSS_FORM`). Since step 8 that holds for an event's distance, a triathlon's legs and the weekly hours too: what cannot be read as a number is sent as 0, and the sentence says the bounds | Accepted: the server alone says what can be, and the hint under the field says how a value is written |
+| R571 | Spanish takes the decimal comma everywhere, since the language is `es`, while a reader in Mexico or Central America types a point (step 7 of the languages) | A half second typed with a point is refused there, and since step 8 so is a decimal of a distance, of a leg or of the weekly hours | Open. Spanish has no reader (R443), and nobody has asked for the other form |
+| R572 | The words of a threshold stand in three places: the catalog of Settings (`thresholdWords.ts`), the Calendar's `missingThresholdWords`, which names the FTP and the CSS without their sport, and the English exports kept for Statistics, the goal and the marker goal's form (step 7 of the languages) | A change to one that forgets another is caught only where a test reads both | Open. Step 8 removed the three only the goal still read, `NAMES`, `UNITS` and `typingHint`. `SPORT_NAMES`, `SPOKEN` and `SOURCES` stay for Statistics until step 10 (R595) |
 | R573 | Zero takes the singular in Portuguese by the plural rule of all the steps, "0 dia", "0 atividade nova" (R477), and is seen often in Settings, as in an import that finds nothing new (step 7 of the languages) | Most Brazilian readers find it odd | Accepted by the athlete on 2026-12-23 (R477). Asked again with step 7 only because Settings shows it often; no answer means it stays. Changing it changes every step's Portuguese |
 | R574 | Counts in the Intervals.icu section of Settings are bare numbers in every language, "1200" (step 7 of the languages) | A large count has no thousands mark, unlike the other numbers of the application | Accepted: the formatter would put a mark into the English, which does not change |
 | R575 | Long names wrap, and were seen in one browser only: "Frequência cardíaca máxima" in the column of names, and the accepting button over missing activities on two lines on a phone. Of the scenes the mock has a part was looked at (17, step 7 of the languages) | A line that reads or fits badly on a screen would not be known | Open. Of the step's 368 lines the rest were read twice by models, the first time without the English, and never seen on a screen |
 | R576 | Garmin's door is worded before Part B of step G5 of the Garmin connection, and "Settings" and "Developer Settings" are left in English as names on Intervals.icu's own page, whose Portuguese or Spanish nobody looked up (step 7 of the languages) | Part B could say the same things in other words, and an athlete whose Intervals.icu is in another language may not find the page by those names | Open. Part B must build on `garminDoorWords.ts` |
 | R577 | Ten refusals of a threshold are fixed entries of sentences the code builds from its tables (16, step 7 of the languages) | A bound or a word that changes makes a sentence with no entry, and a new kind of threshold needs its entries in both languages before it can ship | Accepted: the test over the step's list calls the code and fails until the entry follows |
-| R578 | Spanish has no reader still (R443), and the athlete had not read the Portuguese of step 7 of the languages, nor that of step 5 or step 6, when step 7 was pushed (R512, R551, 17) | A wrong or odd wording reaches the catalogs before the athlete has read it | Open. By the athlete's rule of 2026-12-28 the wording is pushed after the blind reading back and read after, and what the athlete changes goes into the next step |
+| R578 | Spanish has no reader still (R443), and the athlete had not read the Portuguese of step 7 of the languages, nor that of step 5 or step 6, when step 7 was pushed (R512, R551, 17) | A wrong or odd wording reaches the catalogs before the athlete has read it | Open. By the athlete's rule of 2026-12-28 the wording is pushed after the blind reading back and read after, and what the athlete changes goes into the next step. None of the three had been read when step 8 was pushed (R601) |
 | R579 | The values of the recovery signals over time are on Statistics, which reopens the decision of 2026-12-15 that it has no chart of readiness (4.3, 8.7, pull request D of the Statistics lane). The verdict, green, amber or red, is still not charted, and each signal is shown alone | A day red on the Calendar shows on the chart only as a flag of HRV and one of resting heart rate, seen one signal at a time; and a year of values may be read as more than decision support (R16) | Decided by the athlete with the lane's plan on 2026-12-23 (17). A chart of the verdict would be a decision of its own |
 | R580 | A day with no record can be flagged on the chart for HRV or resting heart rate, since their average needs 4 of its 7 days (8.7, pull request D of the Statistics lane); readiness never judges such a day | The section says a day is below the usual range beside "Not recorded", and the Calendar never said it | By design: the sentence is about the average, which is shown beside it |
 | R581 | Where a usual range is missing because its deviation is 0, or cannot be worked out, the section says "Not enough data yet: a signal needs 21 days.", as when there are too few values (8.7, pull request D of the Statistics lane) | The athlete reads that days are missing when there are 21 or more, all alike | Left as it is: it is readiness's own sentence, and 60 days of one same value are unlikely |
@@ -28932,6 +29491,30 @@ and a swim.
 | R587 | Over a year on a phone the bottom axis of the chart shows one label (4.3, pull request D of the Statistics lane) | The athlete cannot tell the months from the axis | Open, small: the day shown stands as text above the chart, and the table names every day |
 | R588 | The mock has no scene of a period with no value of a signal (17, pull request D of the Statistics lane) | "No night in this period has this signal." was not looked at | Left as it is: a test holds it |
 | R589 | The lines and the flag of a past day are worked out when read, from the values stored now (8.7, pull request D of the Statistics lane) | A night that arrived late, or was corrected, makes the section flag a day the Calendar did not when it was today, or the reverse | By design, as every number worked out when read. What readiness said on a day is kept nowhere |
+| R590 | The sentences of what talking to the coach sends stay English under a worded heading until step 11 of the languages, and their field is not typed `Sentence` (`sent_to_provider`, 4.4, 16, step 8 of the languages) | A Portuguese or Spanish reader of Settings meets a block of English there | Accepted until step 11, which words the coach's panel and these with it. Nothing an athlete sees: only English is offered until the last step |
+| R591 | The refusals of a weekday and of a single day are fixed entries of sentences the code builds, and the sentences of the goal and of availability hold their bounds as digits: 80 characters, 0.1 to 100 km, 4 windows (16, step 8 of the languages) | A fault, a word or a bound that changes makes a sentence with no entry, and a new fault needs its sixteen wordings, eight in each language, before it can ship | Accepted: the test over the step's list fails until the entries follow |
+| R592 | The load of a week's brief on Planning stays a number field, so it does not take the language's decimal mark by the application's rule (4.4, step 8 of the languages). The cost the plan of the languages gave for typed decimals said that such fields become text fields, and the step changed no field's type | One field that can hold a decimal does not follow the rule of D23 | Open, the athlete's to decide: it is put to the athlete with the step |
+| R593 | A number field, such as the load of a brief or a share of a split, shows and reads what the browser's own language decides, not the application's (step 8 of the languages) | A browser set to English shows a point inside a Portuguese screen | Open. Of these fields the load alone can hold a decimal (R592) |
+| R594 | "1.000 km" in a refusal is written by hand in Portuguese and in Spanish, while the formatter writes "1000" for a number of four digits in Spanish (step 8 of the languages) | The two forms differ, and a reader in Mexico or Central America reads the point as a decimal mark | Open. Spanish has no reader (R443), and nobody has asked for the other form |
+| R595 | English exports still stand beside the catalogs: `SPORT_NAMES`, `SPOKEN` and `SOURCES` of the thresholds for Statistics, and `WEEKDAY_NAMES`, `BRICK_NAMES` and Planning's `SPORT_NAMES` for the coach's cards alone (step 8 of the languages) | A change to one that forgets the catalog is caught only where a test reads both | Open. They go with steps 10 and 11 of the languages |
+| R596 | A line of whole sentences grows by doubling: the opening of the preferences has eight forms in each language, and the line of an earlier goal 108 (step 8 of the languages) | One more preference or clause doubles the entries | Accepted. Past that, the line must be rebuilt from clauses that each stand alone |
+| R597 | Two rules of the stylesheet on `:lang()` change the layout in Portuguese and Spanish only: a window's row takes two lines on a wide screen, and the choices of a brick stand in fewer columns (`settings.module.css`, step 8 of the languages) | They were seen in one browser, and no test has a layout. English cuts its three longest kinds of brick at desktop width, which is from before the languages and was left | Open: the English choices are a follow-up |
+| R598 | The hidden end of a name follows a colon or a comma in Portuguese and Spanish, "Alterar: sábado, 5 de dezembro de 2026" (step 8 of the languages) | It was read as text and by the tests' names, and nobody listened to it with a screen reader | Open |
+| R599 | In Spanish the sport's name alone is "Carrera", which the blind reader took for a race for a moment, and the event's form says "Carrera" for the discipline and "Carrera a pie" for the leg (step 8 of the languages) | A line of the earlier goals may be read as a race | Open: a question of `docs/glossary.md`, section 4 |
+| R600 | Words left with a doubt after the reading back: "Pedais leves" as a label can be read as the bike's pedals; "Mensagens hoje" counts turns as messages; "Ativa" / "Inativa" is said of a connection that is not there; "bloque de enfoque" and "rodaje largo" outside Spain; "Sem disponibilidade" for a day with no window (step 8 of the languages) | A label may be read as another thing | Open. "Pedais leves" is put to the athlete with the step, and most of the others are questions of `docs/glossary.md`, section 4 |
+| R601 | Spanish has no reader still (R443), and the athlete had not read the Portuguese of step 8 of the languages, nor that of step 5, step 6 or step 7, when step 8 was pushed (R512, R551, R578, 17) | A wrong or odd wording reaches the catalogs before the athlete has read it | Open. By the athlete's rule of 2026-12-28 the wording is pushed after the blind reading back and read after, and what the athlete changes goes into the next step |
+| R636 | Critical power and critical speed on Statistics are fits of best efforts, not of all-out trials (4.3, 8.2, 8.3, pull request 1 of the curves), as the estimates that read the same fits are (R380, R394) | An effort held below its limit moves the fit, and the reading may be too high or too low | Accepted with the plan: the screen calls each a reading of best efforts and not a threshold, and no plan reads it |
+| R637 | The condition for a critical power to be shown asks how many efforts there are and how long, not what the fit gives; and a fit of the runs is refused for a critical speed of zero or below, not for the distance above it (`stands_alone`, `fit_or_why`, 8.2, 8.3, pull request 1 of the curves) | Best efforts that hang together badly could give a critical power, a work above it or a distance above critical speed of zero or below, and the screen would show it as given | Open. A guard would be a rule of the fit, and none was changed here |
+| R638 | The power curve's lines read the curves of every formula version, and its critical power only those of the current one (8.2, 16, pull request 1 of the curves). The section does not say how many rides wait | After a change of the formulas the lines show while the reading says there are too few efforts, until the syncs have worked through the rides | Open, small: the pace curve reads the current formulas in both and says how many runs wait |
+| R639 | Why there is no critical speed is said in the proposal's sentences, which end "so there is no pace to propose" (`NO_FIT_SENTENCES`, 8.3, pull request 1 of the curves) | On Statistics, where nothing is proposed, the end reads out of place | Accepted: one sentence for one case, shown as sent. Words of their own would be a second entry for each case |
+| R640 | The pace curve rests on outdoor runs with a recording, and the local copy held 4 of them and no day of its year with a fit (R393; 4.3, pull request 1 of the curves) | The section may show few durations, or none, and no critical speed for a long time | Open: it says why. It fills as outdoor runs come in |
+| R641 | The dots of the fitted curve are what a formula gives, not efforts that were held, and as drawn, faint, its ink lies close to the gray of "All time" (`fittedSeries`, 4.3, pull request 1 of the curves) | A dot may be read as a best effort, or the line as the period's | The shape, the name and a sentence under the chart tell it apart, never the color alone. The chart's own file was left to the lane that owns it |
+| R642 | The Power curve section is English inside but for the reading and the fitted curve's words (4.3, pull request 1 of the curves) | A section in two languages at once, once the languages are offered | Accepted until the languages' step for Statistics. Nothing an athlete sees: only English is offered until the last step |
+| R643 | The Portuguese and Spanish of the pace curve, the two readings and the new sentence of the server were not read by the athlete, and Spanish has no reader (R443, pull request 1 of the curves) | Wrong or odd words on the two sections once the languages are offered | Open. The terms are in `docs/glossary.md`, under Statistics |
+| R644 | `conditions_check` matches a field by the letters of its name (7.1, pull request 1 of the curves): `tempo` holds `temp`, and a field the athlete defined at Intervals.icu is listed by the name the athlete gave it. A copy far behind does not say which activities came from a file, whose records hold no such field | A field that is no temperature counts in the lines on temperatures, a name of the athlete's own may be printed, and uploads count among the activities without one | Left as it is: the names are printed for a person to tell them apart, and the output is read by the athlete before it is shared |
+| R645 | In Portuguese "no plano" is said of the flat in the pace curve's first sentence, and "nenhum plano" of a training plan in its last (`paceCurveWords.ts`, pull request 1 of the curves) | The first may be read as a pace of the training plan | Open, for the athlete's read of the Portuguese (R643) |
+| R646 | Which fields of Intervals.icu's record hold a temperature or a mean altitude is not known (7.1, 17, pull request 1 of the curves) | The order of the sources, and what pull requests 2 and 3 store, rest on names nobody has seen in a record | **Verify**, by the athlete's run of `conditions_check`. Neither pull request starts before it |
+| R647 | A run with no altitude profile is in neither form of the pace curve, as recorded included, since both are of the runs the proposal reads (8.3, pull request 1 of the curves) | A fast run on a flat road with a watch that records no altitude is missing, and the athlete's best may not be there | By design: the two forms compare the same runs. The section says that it counts outdoor runs with an altitude profile |
 | R656 | The fuelling numbers are a proposal the athlete has not accepted (9.9, 10.7, step F1) | The page of a planned session would advise amounts nobody has agreed to | Open. Step F1 is not merged before the athlete accepts the file; the file's header says so until then, and the file is pinned |
 | R657 | Some of the table is our reading and no source's: the cut points at 1 h 15 and 2 h 30, an easy session of 45 min to 1 h 15 taking none, 60 g an hour as the low end from 2 h 30, the mix said from above 60, and one table for a ride and a run (R9; 9.9, step F1) | Between 2 h 30 and 3 h the page advises 60 to 90 g an hour where the review takes about 60 as the most; a run may be advised more than the gut takes while running | Open: the athlete's acceptance. Each is marked in the file with what it reads |
 | R658 | One of the two sources is a review by an employee of a sports drink maker's institute, in a supplement that institute supported; the other, the position paper, was not read again for this step, and an erratum to it was not read (9.9, step F1) | The amounts may lean towards what the maker sells, or a number may be misread or have been corrected since | Open. The file and 9.9 say both. The ceiling and the ranges rest on the position paper; read it and its erratum before a number is changed |
@@ -28942,3 +29525,16 @@ and a swim.
 | R663 | The athlete has not read the Portuguese of the part Fuel, and Spanish has no reader (R443; step F1) | Wrong or odd words on the page once the languages are offered | Open. The terms are in `docs/glossary.md`, under Sessions and their steps. Nothing an athlete sees: only English is offered until the last step of the languages |
 | R664 | The mock answers `fuel` from a small table of its own (step F1) | The table can drift from the file, and a look at the mock would show amounts the server does not give | Left as it is: everything of the mock is invented. A test holds the examples the two sides share to the rule |
 | R665 | The length is the planned one, and a brick's includes its swim and a leg the athlete skipped (10.7, step F1) | With the ride of a brick skipped, its run alone is still advised as after the ride; a session that runs longer than planned has no other target | Left as it is: the page speaks of the plan. A deleted leg does not count |
+| R666 | Every limit of a steady ride's decoupling is a default no source gives, and none was measured: the 10 minutes left out, the 40 minutes kept, the tenth with no reading, the 5% between the halves and the 1.05 of variability (8.10) | A ride a person would call steady is not measured, or an uneven one is | Open. The athlete runs `python -m app.athlete.decoupling_check` (8.8), which counts what each limit alone changes, and then accepts the limits or changes them |
+| R667 | The stretch goes to the end of the recording (8.10): nothing finds a cool-down or a hard finish, and only the two limits of steadiness keep them out | A short cool-down or a last effort inside those limits lies in the second half and moves the number | Accepted for this pull request. A benchmark session, when it is built, has a planned steady stretch to measure instead |
+| R668 | Halves up to 5% apart in power count as steady, and heart rate is not in proportion to power: a rider's ratio changes with the power alone (8.10) | A second half ridden a little easier shows a fall, and one ridden a little harder a rise, with no drift of the heart rate. By the writer's arithmetic on a made-up rider, whose heart rate is 60 beats and 0.4 for each watt, going from 200 W to 190 W gives 2.2% | Open. The page shows the power of both halves beside the number. The command counts what 3% in place of 5% would leave out |
+| R669 | Pauses are taken out before the ride is cut into halves (8.10) | The heart rate recovers in a long pause, and the seconds after it count as if the ride had gone on, so the number says less than the ride cost | Accepted. No limit on pauses is written, and the command does not count them |
+| R670 | The heart rate follows power late, and no lag is allowed for (8.10) | A change of power near the middle, or a pause, puts some of one half's heart rate in the other's. Over halves of 20 minutes or more the effect is small, which was not measured | Accepted: a lag would be one more number with no source |
+| R671 | One flagged gap or heart-rate dropout anywhere in the stretch is enough for "Too much of this ride's recording is missing or flagged to measure its steady work.", though up to a tenth of the seconds may have no reading (8.10) | A ride of three hours with one dropout of ten seconds is not measured, and the sentence sounds like more | Open. The command counts the rides with holes, but not how many are so for a flag alone |
+| R672 | Heat, a fan, drinking, caffeine, sleep and a rising body temperature move the heart rate as much as fitness does (4.1, 8.10) | The number is read as fitness, or as its loss, when it was a warm room | By design it is not judged, and it is compared with nothing. The page does not name these causes |
+| R673 | Our number may differ from the one Intervals.icu shows for the same ride: the warm-up we leave out, the limits, and what theirs leaves out by a setting of the athlete's (8.8, 8.10) | Two numbers of one name for one ride, on two sites | By design. The command says how far apart they are, as counts; theirs is shown nowhere here |
+| R674 | **Verify:** the name `decoupling` in Intervals.icu's stored record. It is from their public description, and nobody has seen it on a record of this account (8.8) | The command has nothing to compare, and the lane rests on our formula alone | Settled by the first run of the command, which says how many records hold it as a number. It works with none |
+| R675 | **Verify:** the cost on the free host. Three channels of the whole recording are decoded and laid on seconds at each opening of a trainer ride's page, beside the recording's own read, which decodes them too (8.10, 16) | The page of a long ride is slower, and a sleepy service slower still | Open: nothing was timed. The section is read by itself, so the rest of the page does not wait for it. Anything that is no ride on the trainer is answered before a channel is read |
+| R676 | The page of every activity asks this read, a run's and a swim's too, to be told that there is nothing to say (4.1, 16) | One more request at each opening; and a read that fails says so on a page that would have had no such section | Accepted. The other way is for the page to decide which activities have it, and that is the server's |
+| R677 | A limit changed later changes what past rides say, since nothing is stored (8.10) | A ride whose number the athlete remembers says another, or none | By design, as every number worked out when read |
+| R678 | The athlete has not read the Portuguese or the Spanish of Steady work and of its five sentences, and Spanish has no reader (R443, 17) | Wrong or odd words on the page once the languages are offered | Open. The terms are in `docs/glossary.md`. Nothing an athlete sees: only English is offered until the last step |

@@ -5,6 +5,7 @@ import type {
   GoalPriority,
   TriathlonFormat,
 } from '../../api/goals'
+import { asSent, asTyped } from '../../words/typed'
 
 /** What stands in the form of an event: the fields as typed, nothing read into them. */
 export interface EventDraft {
@@ -54,8 +55,9 @@ export function newEvent(opened: number, lightDays: number): EventDraft {
   }
 }
 
+/** A stored distance as it fills a field, with the language's decimal mark. */
 const typed = (km: number | null | undefined) =>
-  km === null || km === undefined ? '' : String(km)
+  km === null || km === undefined ? '' : asTyped(String(km))
 
 /**
  * The form for an event as stored, to change it: a triathlon with its format
@@ -91,14 +93,16 @@ export function storedEvent(
 /**
  * A distance as typed, as it is sent: null when empty, and 0 when it cannot be
  * read as a number, which the server refuses in its sentence rather than taking
- * it as if nothing were typed. A comma is not read as a decimal point, since
- * "1,000" would then be one kilometre; the form's hint says to write a point
- * instead. Nothing is multiplied or rounded: the server keeps it to the metre.
+ * it as if nothing were typed. The decimal mark is the language's alone
+ * (`words/typed.ts`): in English a comma is not read as one, since "1,000"
+ * would then be one kilometre, and in Portuguese and Spanish a point is not.
+ * The form's hint names the mark. Nothing is multiplied or rounded: the server
+ * keeps it to the metre.
  */
 function kilometres(text: string): number | null {
   const trimmed = text.trim()
   if (trimmed === '') return null
-  const read = Number(trimmed)
+  const read = Number(asSent(trimmed))
   return Number.isFinite(read) ? read : 0
 }
 

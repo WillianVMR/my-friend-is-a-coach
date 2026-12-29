@@ -1,21 +1,19 @@
 import { useId, useRef } from 'react'
 import type { WindowSport } from '../../api/types'
+import { useWords } from '../../words/useLanguage'
+import { planSportWords } from '../planning/planWords'
 import styles from './settings.module.css'
+import { windowRowsWords } from './windowRowsWords'
 import { newWindow, WINDOW_SPORTS, type WindowDraft } from './windows'
-
-const SPORT_NAMES: Record<WindowSport, string> = {
-  bike: 'Bike',
-  run: 'Run',
-  swim: 'Swim',
-}
 
 /**
  * The windows of one day, being edited: a row for each, with its start, its
  * end and its sports, a way to remove it, and a way to add one.
  *
  * It knows nothing of the week: `name` says whose windows they are ("Monday",
- * or a day of the calendar), so that each field can be told from the same
- * field of another row by its name. It checks nothing either: the server does.
+ * or a day of the calendar), as it stands inside a line, so that each field
+ * can be told from the same field of another row by its name. It checks
+ * nothing either: the server does.
  */
 export function WindowRows({
   name,
@@ -29,6 +27,7 @@ export function WindowRows({
   disabled: boolean
   onChange: (windows: WindowDraft[]) => void
 }) {
+  const words = useWords(windowRowsWords)
   const add = useRef<HTMLButtonElement>(null)
 
   const change = (key: number, changes: Partial<WindowDraft>) =>
@@ -48,8 +47,8 @@ export function WindowRows({
         <WindowRow
           key={one.key}
           window={one}
-          // Which window of whose: "window 2, Monday".
-          which={`window ${index + 1}, ${name}`}
+          number={index + 1}
+          name={name}
           disabled={disabled}
           onChange={(changes) => change(one.key, changes)}
           onRemove={() => remove(one.key)}
@@ -62,9 +61,7 @@ export function WindowRows({
         disabled={disabled}
         onClick={() => onChange([...windows, newWindow()])}
       >
-        {/* The space stands outside the hidden part, or the name runs together. */}
-        {'Add a window '}
-        <span className={styles.unseen}>on {name}</span>
+        {words.add(name)}
       </button>
     </>
   )
@@ -72,17 +69,22 @@ export function WindowRows({
 
 function WindowRow({
   window,
-  which,
+  number,
+  name,
   disabled,
   onChange,
   onRemove,
 }: {
   window: WindowDraft
-  which: string
+  /** Which window of the day it is, counted from 1. */
+  number: number
+  name: string
   disabled: boolean
   onChange: (changes: Partial<WindowDraft>) => void
   onRemove: () => void
 }) {
+  const words = useWords(windowRowsWords)
+  const sports = useWords(planSportWords)
   const startId = useId()
   const endId = useId()
 
@@ -96,10 +98,7 @@ function WindowRow({
   return (
     <div className={styles.windowRow}>
       <div className={`${styles.field} ${styles.windowTime}`}>
-        <label htmlFor={startId}>
-          {'Start '}
-          <span className={styles.unseen}>of {which}</span>
-        </label>
+        <label htmlFor={startId}>{words.start(number, name)}</label>
         <input
           id={startId}
           className={`${styles.input} ${styles.timeInput}`}
@@ -111,10 +110,7 @@ function WindowRow({
         />
       </div>
       <div className={`${styles.field} ${styles.windowTime}`}>
-        <label htmlFor={endId}>
-          {'End '}
-          <span className={styles.unseen}>of {which}</span>
-        </label>
+        <label htmlFor={endId}>{words.end(number, name)}</label>
         <input
           id={endId}
           className={`${styles.input} ${styles.timeInput}`}
@@ -131,8 +127,7 @@ function WindowRow({
               checked={window.sports.includes(sport)}
               onChange={(event) => tick(sport, event.target.checked)}
             />
-            {SPORT_NAMES[sport]}
-            <span className={styles.unseen}>, {which}</span>
+            {words.sport(sports[sport], number, name)}
           </label>
         ))}
         <button
@@ -141,8 +136,7 @@ function WindowRow({
           disabled={disabled}
           onClick={onRemove}
         >
-          {'Remove '}
-          <span className={styles.unseen}>{which}</span>
+          {words.remove(number, name)}
         </button>
       </div>
     </div>

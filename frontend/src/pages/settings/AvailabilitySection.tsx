@@ -9,13 +9,15 @@ import {
 import { askPlanAgain } from '../../api/plan'
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
-import { countOf, formatHours, formatHoursAsSent } from '../../format'
+import { useWords } from '../../words/useLanguage'
+import { standingAlone, weekdayNow } from '../planning/words'
+import { availabilityWords } from './availabilityWords'
 import { useReturnFocus } from './returnFocus'
 import { sectionName, type SectionId } from './sections'
 import { SingleDays } from './SingleDays'
 import styles from './settings.module.css'
+import { settingsWords } from './settingsWords'
 import { sentWeek, storedWeek, type WeekDraft } from './weekDraft'
-import { WEEKDAY_NAMES } from './weekdays'
 import { WeekForm } from './WeekForm'
 import { windowInWords } from './windows'
 
@@ -27,6 +29,7 @@ import { windowInWords } from './windows'
  * the order of the windows, and what they add up to.
  */
 export function AvailabilitySection() {
+  const words = useWords(availabilityWords)
   const headingId = useId()
   const heading = useRef<HTMLHeadingElement>(null)
   const asked = useAvailability()
@@ -40,14 +43,8 @@ export function AvailabilitySection() {
       <h2 ref={heading} id={headingId} className={styles.heading} tabIndex={-1}>
         {sectionName('availability')}
       </h2>
-      <p className={styles.lede}>
-        When you can train: windows of time on each day of the week, and limits
-        on the week.
-      </p>
-      <p className={styles.ledeNote}>
-        The plan generated on Planning reads the windows, the days that differ
-        and the limits.
-      </p>
+      <p className={styles.lede}>{words.lede}</p>
+      <p className={styles.ledeNote}>{words.whatReadsThem}</p>
       {asked.isPending ? (
         <Pending />
       ) : asked.isError ? (
@@ -57,10 +54,7 @@ export function AvailabilitySection() {
           onRetry={() => void asked.refetch()}
         />
       ) : asked.data.timezone === null ? (
-        <p className={styles.note}>
-          Import the history first, under Intervals.icu above: the week belongs
-          to an athlete, and there is none before anything has come in.
-        </p>
+        <p className={styles.note}>{words.importFirst}</p>
       ) : (
         <Standing
           availability={asked.data}
@@ -83,6 +77,8 @@ function Standing({
   /** The section's heading: where the focus goes when nothing nearer is there. */
   heading: RefObject<HTMLHeadingElement | null>
 }) {
+  const words = useWords(availabilityWords)
+  const shared = useWords(settingsWords)
   const client = useQueryClient()
   const changeButton = useRef<HTMLButtonElement>(null)
   const returnFocus = useReturnFocus(availabilityKey, availability)
@@ -134,9 +130,7 @@ function Standing({
 
   return (
     <>
-      <p className={styles.clock}>
-        The times are on your own clock, in the time zone {timezone}.
-      </p>
+      <p className={styles.clock}>{words.clock(timezone)}</p>
       {draft === null ? (
         <>
           <Week availability={availability} />
@@ -146,7 +140,7 @@ function Standing({
             className={`button ${styles.changeWeek}`}
             onClick={open}
           >
-            Change the week
+            {words.changeWeek}
           </button>
         </>
       ) : (
@@ -162,7 +156,7 @@ function Standing({
         />
       )}
       <p role="status" className={styles.confirmed}>
-        {done ? 'Saved.' : null}
+        {done ? shared.saved : null}
       </p>
       <SingleDays />
     </>
@@ -171,6 +165,7 @@ function Standing({
 
 /** The week as stored: each day's windows, and the limits. */
 function Week({ availability }: { availability: Availability }) {
+  const words = useWords(availabilityWords)
   const weekId = useId()
   const limitsId = useId()
   const hours = availability.weekly_hours_max
@@ -178,43 +173,37 @@ function Week({ availability }: { availability: Availability }) {
   return (
     <>
       <h3 id={weekId} className={styles.subheading}>
-        The week
+        {words.week}
       </h3>
       <ul aria-labelledby={weekId} className={styles.week}>
-        {availability.week.map(({ day, windows }) => (
-          <li key={day} className={styles.weekday}>
-            <span className={styles.weekdayName}>{WEEKDAY_NAMES[day]}</span>
-            {windows.length === 0 ? (
-              <span className={styles.since}>No window</span>
-            ) : (
-              <ul aria-label={WEEKDAY_NAMES[day]} className={styles.windows}>
-                {windows.map((one) => (
-                  <li key={one.start}>{windowInWords(one)}</li>
-                ))}
-              </ul>
-            )}
-          </li>
-        ))}
+        {availability.week.map(({ day, windows }) => {
+          const name = standingAlone(weekdayNow(day))
+          return (
+            <li key={day} className={styles.weekday}>
+              <span className={styles.weekdayName}>{name}</span>
+              {windows.length === 0 ? (
+                <span className={styles.since}>{words.noWindow}</span>
+              ) : (
+                <ul aria-label={name} className={styles.windows}>
+                  {windows.map((one) => (
+                    <li key={one.start}>{windowInWords(one)}</li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          )
+        })}
       </ul>
 
       <h3 id={limitsId} className={`${styles.subheading} ${styles.limitsName}`}>
-        Limits
+        {words.limits}
       </h3>
       <ul aria-labelledby={limitsId} className={styles.limits}>
+        <li>{words.sessionsADay(availability.max_sessions_per_day)}</li>
         <li>
-          At most{' '}
-          {countOf(availability.max_sessions_per_day, 'session', 'sessions')} a
-          day.
+          {hours === null ? words.noWeeklyHours : words.weeklyHours(hours)}
         </li>
-        <li>
-          {hours === null
-            ? 'No limit on the hours of a week: the windows are the limit.'
-            : `At most ${formatHoursAsSent(hours)} a week.`}
-        </li>
-        <li>
-          The windows add up to {formatHours(availability.windows_seconds)} a
-          week.
-        </li>
+        <li>{words.windowsAddUp(availability.windows_seconds)}</li>
       </ul>
     </>
   )

@@ -1,17 +1,11 @@
 import { useId, type FormEvent, type ReactNode } from 'react'
 import { explain } from '../../api/explain'
-import type {
-  AvailabilityWindow,
-  CommandSent,
-  EditDay,
-  EditTemplate,
-} from '../../api/types'
+import type { CommandSent, EditDay, EditTemplate } from '../../api/types'
 import { formatDuration, formatWeekdayAndDay } from '../../format'
-import { wordsNow } from '../../words/catalog'
-import { listOf } from '../../words/intl'
 import { useWords } from '../../words/useLanguage'
+import { windowInWords } from '../settings/windows'
 import { changeWords } from './changeWords'
-import { editorWords, windowWords } from './editorWords'
+import { editorWords } from './editorWords'
 import { planSportInLineWords } from './planWords'
 import styles from './planning.module.css'
 import { useEditor } from './weekEditor'
@@ -159,25 +153,10 @@ export function StartField({
         <p id={windowsId} className={styles.briefHint}>
           {chosen.windows.length === 0
             ? words.noWindow
-            : words.windows(chosen.windows.map(windowNow).join('; '))}
+            : words.windows(chosen.windows.map(windowInWords).join('; '))}
         </p>
       )}
     </Field>
-  )
-}
-
-/** A window of the day: "06:00 to 07:15, any sport", "17:00 to 20:00, bike and run". */
-function windowNow({ start, end, sports }: AvailabilityWindow): string {
-  const words = wordsNow(windowWords)
-  const names = wordsNow(planSportInLineWords)
-  const [first, ...others] = sports ?? []
-  if (first === undefined) return words.window(start, end, words.anySport)
-  return words.window(
-    start,
-    end,
-    others.length === 0
-      ? words.onlySport(names[first])
-      : listOf([first, ...others].map((one) => names[one])),
   )
 }
 

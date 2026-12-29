@@ -11,9 +11,13 @@ import {
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
 import { formatDayInFull } from '../../format'
+import { useWords } from '../../words/useLanguage'
+import { standingAlone } from '../planning/words'
 import { DayForm, type DayDraft } from './DayForm'
 import { useReturnFocus } from './returnFocus'
 import styles from './settings.module.css'
+import { settingsWords } from './settingsWords'
+import { singleDaysWords } from './singleDaysWords'
 import { sentWindows, storedWindows, windowInWords } from './windows'
 
 /**
@@ -25,6 +29,7 @@ import { sentWindows, storedWindows, windowInWords } from './windows'
  * which days are listed, in what order.
  */
 export function SingleDays() {
+  const words = useWords(singleDaysWords)
   const headingId = useId()
   const heading = useRef<HTMLHeadingElement>(null)
   const asked = useOverrides()
@@ -41,12 +46,9 @@ export function SingleDays() {
         className={`${styles.subheading} ${styles.focusable}`}
         tabIndex={-1}
       >
-        Days that differ
+        {words.heading}
       </h3>
-      <p className={styles.aside}>
-        A single day can have other windows than its weekday, or none. They take
-        the place of the week on that day only.
-      </p>
+      <p className={styles.aside}>{words.explained}</p>
       {asked.isPending ? (
         <Pending />
       ) : asked.isError ? (
@@ -68,6 +70,9 @@ interface Refusal {
   error: unknown
 }
 
+/** What was done last, to announce: a day saved, or the day given back to the week. */
+type Done = 'saved' | { givenBack: string }
+
 function Days({
   overrides,
   headingId,
@@ -77,6 +82,8 @@ function Days({
   headingId: string
   heading: RefObject<HTMLHeadingElement | null>
 }) {
+  const words = useWords(singleDaysWords)
+  const shared = useWords(settingsWords)
   const client = useQueryClient()
   const list = useRef<HTMLUListElement>(null)
   const addButton = useRef<HTMLButtonElement>(null)
@@ -85,7 +92,7 @@ function Days({
   const [failure, setFailure] = useState<unknown>(null)
   const [clearing, setClearing] = useState<string | null>(null)
   const [refusal, setRefusal] = useState<Refusal | null>(null)
-  const [done, setDone] = useState<string | null>(null)
+  const [done, setDone] = useState<Done | null>(null)
   const returnFocus = useReturnFocus(overridesKey, overrides)
 
   /** The day's Change button, found when it is time. */
@@ -130,7 +137,7 @@ function Days({
       })
       // Show what the server answers: the days as they then stand.
       client.setQueryData<AvailabilityOverrides>(overridesKey, now)
-      setDone('Saved.')
+      setDone('saved')
       setDraft(null)
       closed(draft)
     } catch (error) {
@@ -148,7 +155,7 @@ function Days({
     try {
       const now = await clearOverride(day)
       client.setQueryData<AvailabilityOverrides>(overridesKey, now)
-      setDone(`${formatDayInFull(day)} follows the usual week again.`)
+      setDone({ givenBack: day })
       // The day's buttons are gone with it.
       returnFocus(() => heading.current)
     } catch (error) {
@@ -182,11 +189,11 @@ function Days({
   return (
     <>
       {overrides.overrides.length === 0 ? (
-        <p className={styles.since}>No day differs from the usual week.</p>
+        <p className={styles.since}>{words.none}</p>
       ) : (
         <ul ref={list} aria-labelledby={headingId} className={styles.days}>
           {overrides.overrides.map(({ date, windows }) => {
-            const name = formatDayInFull(date)
+            const name = standingAlone(formatDayInFull(date))
             if (draft !== null && draft.day === date) {
               return (
                 <li key={date} className={styles.dayChanging}>
@@ -198,7 +205,7 @@ function Days({
               <li key={date} className={styles.day}>
                 <span className={styles.weekdayName}>{name}</span>
                 {windows.length === 0 ? (
-                  <span className={styles.since}>Not available</span>
+                  <span className={styles.since}>{words.notAvailable}</span>
                 ) : (
                   <ul aria-label={name} className={styles.windows}>
                     {windows.map((one) => (
@@ -214,9 +221,7 @@ function Days({
                     disabled={busy}
                     onClick={() => open(date)}
                   >
-                    {/* The space stands outside the hidden part, or the name runs together. */}
-                    {'Change '}
-                    <span className={styles.unseen}>{name}</span>
+                    {words.change(date)}
                   </button>
                   <button
                     type="button"
@@ -224,8 +229,7 @@ function Days({
                     disabled={busy}
                     onClick={() => void clear(date)}
                   >
-                    {'Back to the usual week '}
-                    <span className={styles.unseen}>on {name}</span>
+                    {words.backToTheWeek(date)}
                   </button>
                 </div>
                 {refusal !== null && refusal.day === date && (
@@ -248,11 +252,13 @@ function Days({
           disabled={busy}
           onClick={() => open(null)}
         >
-          Add a day
+          {words.add}
         </button>
       )}
       <p role="status" className={styles.confirmed}>
-        {done}
+        {done === 'saved'
+          ? shared.saved
+          : done && words.givenBack(done.givenBack)}
       </p>
     </>
   )

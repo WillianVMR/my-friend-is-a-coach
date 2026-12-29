@@ -1,5 +1,10 @@
 # Statistics: why a week, or four, shows no aim beside the time done in the zones, and what
-# is said of a night among the recovery signals.
+# is said of a night among the recovery signals, and why no critical power is shown.
+
+# app/athlete/ftp.py; why there is no critical speed is in proposals.yaml
+- en: "Your rides with power of the last 90 days do not reach 3 of the durations from 3 to 15 minutes, one of them 5 minutes or less and one 12 minutes or more, so there is no critical power to show"
+  pt: "Seus pedais com potência dos últimos 90 dias não cobrem 3 das durações entre 3 e 15 minutos, sendo uma de 5 minutos ou menos e outra de 12 minutos ou mais, por isso não há potência crítica para mostrar"
+  es: "Tus sesiones en bici con potencia de los últimos 90 días no cubren 3 de las duraciones entre 3 y 15 minutos, una de ellas de 5 minutos o menos y otra de 12 minutos o más, por eso no hay ninguna potencia crítica que mostrar"
 
 # app/api/stats_weeks.py; the two of a file that changed or is gone are the Calendar's
 - en: "No plan was generated for this week, so it has no aim."
