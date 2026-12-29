@@ -31,9 +31,11 @@ describe.each([
     figures: {
       Bike: '55,0',
       Corrida: '0,0',
+      Força: '0,0',
       Total: '55,0',
       Planejado: '280,0',
     },
+    strength: 'Força',
     showTable: 'Mostrar como tabela',
     caption: 'Carga por semana e esporte',
     noActivity: 'Nenhuma atividade neste período.',
@@ -53,9 +55,11 @@ describe.each([
     figures: {
       Bici: '55,0',
       Carrera: '0,0',
+      Fuerza: '0,0',
       Total: '55,0',
       Planificado: '280,0',
     },
+    strength: 'Fuerza',
     showTable: 'Mostrar como tabla',
     caption: 'Carga por semana y deporte',
     noActivity: 'Ninguna actividad en este periodo.',
@@ -91,6 +95,9 @@ describe.each([
     )
     expect(
       within(section).getByRole('table', { name: said.caption }),
+    ).toBeInTheDocument()
+    expect(
+      within(section).getByRole('columnheader', { name: said.strength }),
     ).toBeInTheDocument()
 
     await user.click(

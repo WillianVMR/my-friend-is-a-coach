@@ -77,13 +77,14 @@ describe('the volume by week', () => {
       Week: '23 Nov 2026 (under way)',
       Bike: '1 h 0 min',
       Run: '0 min',
+      Strength: '0 min',
       Total: '1 h 0 min',
       Planned: '6 h 0 min',
     })
     expect(chart).toHaveAttribute(
       'aria-valuetext',
       'Week of 23 Nov 2026 (under way): Bike 1 h 0 min, Run 0 min, ' +
-        'Total 1 h 0 min, Planned 6 h 0 min',
+        'Strength 0 min, Total 1 h 0 min, Planned 6 h 0 min',
     )
     expect(
       within(section).queryByRole('button', { name: 'Back to this week' }),
@@ -108,13 +109,13 @@ describe('the volume by week', () => {
   })
 
   it('stacks the sports from the swim up, whatever their order in the answer', async () => {
-    const amounts = (['bike', 'other', 'run', 'swim'] as const).map(
+    const amounts = (['bike', 'other', 'run', 'strength', 'swim'] as const).map(
       (sport) => ({ sport, activities: 1, seconds: 3600, load: 50 }),
     )
     const { section } = await open({
       [VOLUME]: json({
         ...volumeExample,
-        sports: ['bike', 'other', 'run', 'swim'],
+        sports: ['bike', 'other', 'run', 'strength', 'swim'],
         weeks: [
           {
             ...LAST,
@@ -129,6 +130,7 @@ describe('the volume by week', () => {
       ['Swim', '0', 'var(--series-3)'],
       ['Bike', '0', 'var(--series-1)'],
       ['Run', '0', 'var(--series-2)'],
+      ['Strength', '0', 'var(--series-strength)'],
       ['Other', '0', 'var(--series-reference)'],
     ])
     expect(Object.keys(shownIn(section))).toEqual([
@@ -136,17 +138,81 @@ describe('the volume by week', () => {
       'Swim',
       'Bike',
       'Run',
+      'Strength',
       'Other',
       'Total',
       'Planned',
     ])
   })
 
+  it('draws strength on top of the run, only in the week that holds it', async () => {
+    const { section } = await open()
+
+    expect(
+      drawnIn(await chartOf(section)).filter(([, week]) => week === '0'),
+    ).toEqual([
+      ['Bike', '0', 'var(--series-1)'],
+      ['Run', '0', 'var(--series-2)'],
+      ['Strength', '0', 'var(--series-strength)'],
+    ])
+    expect(
+      drawnIn(await chartOf(section)).filter(([name]) => name === 'Strength'),
+    ).toHaveLength(1)
+  })
+
+  it('says nothing of strength in a period that holds none', async () => {
+    const without = <T extends { sport: string }>(amounts: T[]) =>
+      amounts.filter((one) => one.sport !== 'strength')
+    const { section, user } = await open({
+      [VOLUME]: json({
+        ...volumeExample,
+        sports: ['bike', 'run'],
+        weeks: [SECOND, LAST].map((week) => ({
+          ...week,
+          by_sport: without(week.by_sport),
+          four_weeks: {
+            ...week.four_weeks,
+            by_sport: without(week.four_weeks.by_sport),
+          },
+        })),
+      }),
+    })
+    const chart = await chartOf(section)
+
+    expect(Object.keys(shownIn(section))).toEqual([
+      'Week',
+      'Bike',
+      'Run',
+      'Total',
+      'Planned',
+    ])
+    expect(new Set(drawnIn(chart).map(([name]) => name))).toEqual(
+      new Set(['Bike', 'Run']),
+    )
+    await user.click(
+      within(section).getByRole('button', { name: 'Show as table' }),
+    )
+    expect(
+      within(section)
+        .getAllByRole('columnheader')
+        .map((one) => one.textContent),
+    ).toEqual(['Week', 'Bike', 'Run', 'Total', 'Planned'])
+    expect(section).not.toHaveTextContent('Strength')
+  })
+
   it('writes the hours of the axis whole', async () => {
     const { section } = await open()
     const chart = await chartOf(section)
 
-    expect(ticksOf(chart)).toEqual(['0 h', '1 h', '2 h', '3 h', '4 h', '5 h'])
+    expect(ticksOf(chart)).toEqual([
+      '0 h',
+      '1 h',
+      '2 h',
+      '3 h',
+      '4 h',
+      '5 h',
+      '6 h',
+    ])
   })
 
   it('shows the loads in place of the hours', async () => {
@@ -159,6 +225,7 @@ describe('the volume by week', () => {
       Week: '23 Nov 2026 (under way)',
       Bike: '55.0',
       Run: '0.0',
+      Strength: '0.0',
       Total: '55.0',
       Planned: '280.0',
     })
@@ -187,12 +254,17 @@ describe('the volume by week', () => {
       Week: '23 Nov 2026 (under way)',
       Bike: '3 h 15 min',
       Run: '48 min',
-      Total: '4 h 3 min',
+      Strength: '11 min',
+      Total: '4 h 15 min',
     })
     expect(within(section).getByText(said)).toBeInTheDocument()
 
     await choose('Load', section)
-    expect(shownIn(section)).toMatchObject({ Bike: '160.1', Total: '193.3' })
+    expect(shownIn(section)).toMatchObject({
+      Bike: '160.1',
+      Strength: '4.0',
+      Total: '197.3',
+    })
   })
 
   it('asks for the period chosen and keeps the weeks on screen meanwhile', async () => {
@@ -240,6 +312,7 @@ describe('the volume by week', () => {
       Week: '16 Nov 2026',
       Bike: '4 h 30 min',
       Run: '45 min',
+      Strength: '0 min',
       Total: '5 h 15 min',
       Planned: '5 h 30 min',
     })
@@ -261,7 +334,8 @@ describe('the volume by week', () => {
       Week: '9 Nov 2026',
       Bike: '3 h 30 min',
       Run: '1 h 30 min',
-      Total: '5 h 0 min',
+      Strength: '45 min',
+      Total: '5 h 45 min',
     })
   })
 
@@ -303,16 +377,24 @@ describe('the volume by week', () => {
         .getAllByRole('row')
         .map((row) => [...row.children].map((cell) => cell.textContent))
     expect(rows('Hours by week and sport')).toEqual([
-      ['Week', 'Bike', 'Run', 'Total', 'Planned'],
+      ['Week', 'Bike', 'Run', 'Strength', 'Total', 'Planned'],
       [
         '23 Nov 2026 (under way)',
         '1 h 0 min',
         '0 min',
+        '0 min',
         '1 h 0 min',
         '6 h 0 min',
       ],
-      ['16 Nov 2026', '4 h 30 min', '45 min', '5 h 15 min', '5 h 30 min'],
-      ['9 Nov 2026', '3 h 30 min', '1 h 30 min', '5 h 0 min', '–'],
+      [
+        '16 Nov 2026',
+        '4 h 30 min',
+        '45 min',
+        '0 min',
+        '5 h 15 min',
+        '5 h 30 min',
+      ],
+      ['9 Nov 2026', '3 h 30 min', '1 h 30 min', '45 min', '5 h 45 min', '–'],
     ])
 
     await choose('Load', section)
@@ -321,15 +403,17 @@ describe('the volume by week', () => {
       'Week',
       'Bike',
       'Run',
+      'Strength',
       'Total',
     ])
     expect(rows('Load by week and sport')[2]).toEqual([
       '16 Nov 2026',
       '196.4',
       '43.1',
-      '239.5',
+      '4.0',
+      '243.5',
     ])
-    expect(SECOND.four_weeks.load).toBe(239.5)
+    expect(SECOND.four_weeks.load).toBe(243.5)
 
     await user.click(
       within(section).getByRole('button', { name: 'Hide the table' }),
