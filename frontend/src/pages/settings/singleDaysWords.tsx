@@ -40,9 +40,9 @@ export const singleDaysWords = catalog({
     noWindowSaved: 'A day saved with no window is a day you are not available.',
   },
   pt: {
-    heading: 'Dias que diferem',
+    heading: 'Dias diferentes da semana habitual',
     explained:
-      'Um dia específico pode ter janelas diferentes das do dia da semana dele, ou nenhuma. Elas ocupam o lugar da semana só nesse dia.',
+      'Um dia específico pode ter janelas diferentes das habituais daquele dia da semana, ou nenhuma. Elas ocupam o lugar da semana só nesse dia.',
     none: 'Nenhum dia difere da semana habitual.',
     notAvailable: 'Sem disponibilidade',
     change: (day) => (
@@ -66,7 +66,7 @@ export const singleDaysWords = catalog({
       'Um dia salvo sem nenhuma janela é um dia em que você não tem disponibilidade.',
   },
   es: {
-    heading: 'Días que difieren',
+    heading: 'Días distintos de la semana habitual',
     explained:
       'Un día concreto puede tener franjas distintas de las de su día de la semana, o ninguna. Ocupan el lugar de la semana solo ese día.',
     none: 'Ningún día difiere de la semana habitual.',

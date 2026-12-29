@@ -75,7 +75,7 @@ const SAID = [
     ],
     whatReadsThem: 'O plano gerado em Planejamento lê as preferências.',
     importFirst:
-      'Importe primeiro o histórico, em Intervals.icu, acima: não há preferências sem atleta, e não há atleta antes de chegar algum dado.',
+      'Importe primeiro o histórico, na seção Intervals.icu, acima: não há preferências sem atleta, e não há atleta antes de chegar algum dado.',
     yours: 'Suas preferências',
     stored: {
       'Pedal longo': 'Sábado',
@@ -95,7 +95,7 @@ const SAID = [
     shares: { Bike: '45%', Corrida: '35%', Natação: '20%' },
     lines: [
       'O dia de descanso é um desejo: o plano o respeita quando a semana permite. Não é uma regra.',
-      'As semanas com corridas reservam este dia para a corrida longa.',
+      'As semanas com treinos de corrida reservam este dia para a corrida longa.',
       'Um brick são dois ou três treinos, um logo depois do outro, em uma mesma janela, na ordem da prova.',
       'Um dia de brick é um dia em que um brick pode entrar. Sem orientações, os bricks entram em semanas alternadas; as orientações de uma semana, em Planejamento, podem definir outra coisa.',
       'O percentual de cada esporte no tempo planejado de uma semana. As orientações de uma semana, em Planejamento, podem definir outra divisão para essa semana.',
@@ -106,14 +106,14 @@ const SAID = [
     oneDay: 'Seus dias de limiar duplo: domingo.',
     nothing: [
       'Nenhum dia tem brick.',
-      'Você não tem uma divisão por esporte própria: o plano divide cada semana pelos percentuais padrão dele.',
+      'Você não tem sua própria divisão por esporte: o plano divide cada semana pelos percentuais padrão.',
       'Nenhum dia é de limiar duplo.',
     ],
     notRead:
       'Sua divisão por esporte inclui esportes diferentes dos do seu perfil, por isso o plano não a lê.',
     kept: 'Sua divisão por esporte inclui esportes diferentes dos do seu perfil, por isso o plano não a lê. Ela continua como está, a menos que você altere esta parte.',
     splitOff:
-      'Sem uma divisão própria, o plano divide cada semana pelos percentuais padrão dele.',
+      'Sem uma divisão própria, o plano divide cada semana pelos percentuais padrão.',
     change: 'Alterar as preferências',
     longRide: 'Pedal longo',
     days: [
@@ -204,7 +204,7 @@ const SAID = [
     ],
     whatReadsThem: 'El plan generado en Planificación lee las preferencias.',
     importFirst:
-      'Importa primero el historial, en Intervals.icu, más arriba: no hay preferencias sin atleta, y no hay atleta antes de que llegue algún dato.',
+      'Importa primero el historial, en la sección Intervals.icu, más arriba: no hay preferencias sin atleta, y no hay atleta antes de que llegue algún dato.',
     yours: 'Tus preferencias',
     stored: {
       'Salida larga': 'Sábado',
@@ -240,7 +240,7 @@ const SAID = [
     oneDay: 'Tus días de doble umbral: domingo.',
     nothing: [
       'Ningún día tiene brick.',
-      'No tienes un reparto por deporte propio: el plan reparte cada semana según sus porcentajes predeterminados.',
+      'No tienes tu propio reparto por deporte: el plan reparte cada semana según sus porcentajes predeterminados.',
       'Ningún día es de doble umbral.',
     ],
     notRead:

@@ -63,7 +63,7 @@ const SAID = [
       'O plano gerado em Planejamento lê os objetivos.',
     ],
     importFirst:
-      'Importe primeiro o histórico, em Intervals.icu, acima: não há objetivo sem atleta, e não há atleta antes de chegar algum dado.',
+      'Importe primeiro o histórico, na seção Intervals.icu, acima: não há objetivo sem atleta, e não há atleta antes de chegar algum dado.',
     base: 'Não há nenhuma prova nem nenhum objetivo de limiar definido. O plano segue uma base: treino estruturado, sem nenhuma prova à vista.',
     setEvent: 'Definir uma prova',
     setMarker: 'Definir um objetivo de limiar',
@@ -88,7 +88,7 @@ const SAID = [
     oneLighterDay: 'B, 1 dia mais leve antes',
     notPracticed:
       'Seu perfil não inclui a natação. O plano é feito para os esportes do seu perfil.',
-    raceDay: 'Dia da prova Made-up Lake Triathlon',
+    raceDay: 'Dia da prova: Made-up Lake Triathlon',
     theMarker: 'O objetivo de limiar',
     markerName: 'Melhorar seu CSS',
     markerNames: [
@@ -113,7 +113,7 @@ const SAID = [
       'Natação, dia do teste: 7 de mar. de 2027, deixado de lado',
       'em vigor',
     ],
-    takeBack: ['Retomar Made-up Hill Climb', 'Retomar Melhorar seu CSS'],
+    takeBack: ['Retomar: Made-up Hill Climb', 'Retomar: Melhorar seu CSS'],
     saved: 'Salvo.',
     wasSetAside: 'Objetivo deixado de lado.',
     wasTakenBack: 'Objetivo retomado.',
@@ -122,7 +122,7 @@ const SAID = [
       groups: ['Modalidade', 'Prioridade'],
       duration: 'Horas e minutos, como 5:30.',
       priority:
-        'No plano, uma prova A tem um polimento completo. Uma prova B tem alguns dias mais leves antes dela, e o dia da prova fica livre. O dia de uma prova C fica livre e, fora isso, a semana é treinada normalmente.',
+        'No plano, uma prova A tem um polimento completo. Uma prova B tem alguns dias mais leves antes dela, e o dia da prova fica livre. O dia de uma prova C fica livre e, fora isso, você treina normalmente no resto da semana.',
       triathlon: 'Triathlon',
       formats: [
         'Sprint natação 0,75 km, bike 20 km, corrida 5 km',
@@ -152,7 +152,7 @@ const SAID = [
         'Os dias logo antes de uma prova B só têm treinos leves e curtos.',
     },
     markerForm: {
-      groups: ['Limiar a melhorar', 'Bloco de foco'],
+      groups: ['Limiar que você quer melhorar', 'Bloco de foco'],
       choices: [
         'FTP da bike',
         'Ritmo de limiar da corrida',
@@ -187,7 +187,7 @@ const SAID = [
       'El plan generado en Planificación lee los objetivos.',
     ],
     importFirst:
-      'Importa primero el historial, en Intervals.icu, más arriba: no hay objetivo sin atleta, y no hay atleta antes de que llegue algún dato.',
+      'Importa primero el historial, en la sección Intervals.icu, más arriba: no hay objetivo sin atleta, y no hay atleta antes de que llegue algún dato.',
     base: 'No hay ninguna prueba ni ningún objetivo de umbral definido. El plan sigue una base: entrenamiento estructurado, sin ninguna prueba a la vista.',
     setEvent: 'Definir una prueba',
     setMarker: 'Definir un objetivo de umbral',
@@ -212,7 +212,7 @@ const SAID = [
     oneLighterDay: 'B, 1 día más suave antes',
     notPracticed:
       'Tu perfil no incluye la natación. El plan se hace para los deportes de tu perfil.',
-    raceDay: 'Día de la prueba Made-up Lake Triathlon',
+    raceDay: 'Día de la prueba: Made-up Lake Triathlon',
     theMarker: 'El objetivo de umbral',
     markerName: 'Mejorar tu CSS',
     markerNames: ['Subir tu FTP', 'Mejorar tu ritmo umbral', 'Mejorar tu CSS'],
@@ -233,7 +233,7 @@ const SAID = [
       'Natación, día del test: 7 mar 2027, dejado de lado',
       'vigente',
     ],
-    takeBack: ['Retomar Made-up Hill Climb', 'Retomar Mejorar tu CSS'],
+    takeBack: ['Retomar: Made-up Hill Climb', 'Retomar: Mejorar tu CSS'],
     saved: 'Guardado.',
     wasSetAside: 'Objetivo dejado de lado.',
     wasTakenBack: 'Objetivo retomado.',
@@ -242,7 +242,7 @@ const SAID = [
       groups: ['Disciplina', 'Prioridad'],
       duration: 'Horas y minutos, como 5:30.',
       priority:
-        'En el plan, una prueba A tiene un afinamiento completo. Una prueba B tiene algunos días más suaves antes de ella, y el día de la prueba queda libre. El día de una prueba C queda libre y, por lo demás, la semana se entrena con normalidad.',
+        'En el plan, una prueba A tiene un afinamiento completo. Una prueba B tiene algunos días más suaves antes de ella, y el día de la prueba queda libre. El día de una prueba C queda libre y, por lo demás, entrenas con normalidad el resto de la semana.',
       triathlon: 'Triatlón',
       formats: [
         'Sprint natación 0,75 km, bici 20 km, carrera a pie 5 km',
@@ -272,7 +272,7 @@ const SAID = [
         'Los días justo antes de una prueba B solo tienen sesiones suaves y cortas.',
     },
     markerForm: {
-      groups: ['Umbral que mejorar', 'Bloque de enfoque'],
+      groups: ['Umbral que quieres mejorar', 'Bloque de enfoque'],
       choices: [
         'FTP de la bici',
         'Ritmo umbral de la carrera a pie',

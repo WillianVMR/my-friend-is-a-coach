@@ -43,11 +43,11 @@ export const availabilityWords = catalog({
   pt: {
     lede: 'Quando você pode treinar: janelas de treino em cada dia da semana e limites para a semana.',
     whatReadsThem:
-      'O plano gerado em Planejamento lê as janelas, os dias que diferem e os limites.',
+      'O plano gerado em Planejamento lê as janelas, os dias diferentes da semana habitual e os limites.',
     importFirst:
-      'Importe primeiro o histórico, em Intervals.icu, acima: não há semana sem atleta, e não há atleta antes de chegar algum dado.',
+      'Importe primeiro o histórico, na seção Intervals.icu, acima: não há semana sem atleta, e não há atleta antes de chegar algum dado.',
     clock: (timezone) =>
-      `Os horários estão na sua hora local, no fuso horário ${timezone}.`,
+      `Os horários estão no seu horário local, no fuso horário ${timezone}.`,
     changeWeek: 'Alterar a semana',
 
     week: 'A semana',
@@ -69,11 +69,11 @@ export const availabilityWords = catalog({
   es: {
     lede: 'Cuándo puedes entrenar: franjas horarias en cada día de la semana y límites para la semana.',
     whatReadsThem:
-      'El plan generado en Planificación lee las franjas, los días que difieren y los límites.',
+      'El plan generado en Planificación lee las franjas, los días distintos de la semana habitual y los límites.',
     importFirst:
-      'Importa primero el historial, en Intervals.icu, más arriba: no hay semana sin atleta, y no hay atleta antes de que llegue algún dato.',
+      'Importa primero el historial, en la sección Intervals.icu, más arriba: no hay semana sin atleta, y no hay atleta antes de que llegue algún dato.',
     clock: (timezone) =>
-      `Las horas están en tu hora local, en la zona horaria ${timezone}.`,
+      `Los horarios están en tu hora local, en la zona horaria ${timezone}.`,
     changeWeek: 'Modificar la semana',
 
     week: 'La semana',

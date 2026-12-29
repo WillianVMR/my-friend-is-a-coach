@@ -64,7 +64,7 @@ export const preferencesWords = catalog({
   pt: {
     whatReadsThem: 'O plano gerado em Planejamento lê as preferências.',
     importFirst:
-      'Importe primeiro o histórico, em Intervals.icu, acima: não há preferências sem atleta, e não há atleta antes de chegar algum dado.',
+      'Importe primeiro o histórico, na seção Intervals.icu, acima: não há preferências sem atleta, e não há atleta antes de chegar algum dado.',
     change: 'Alterar as preferências',
 
     yours: 'Suas preferências',
@@ -76,7 +76,7 @@ export const preferencesWords = catalog({
     aWish:
       'Um desejo: o plano o respeita quando a semana permite. Não é uma regra.',
     longRunDay:
-      'As semanas com corridas reservam este dia para a corrida longa.',
+      'As semanas com treinos de corrida reservam este dia para a corrida longa.',
 
     bricks: 'Bricks',
     yourBricks: 'Seus bricks',
@@ -95,9 +95,9 @@ export const preferencesWords = catalog({
     whatTheSplitIs:
       'O percentual de cada esporte no tempo planejado de uma semana. As orientações de uma semana, em Planejamento, podem definir outra divisão para essa semana.',
     noSplit:
-      'Você não tem uma divisão por esporte própria: o plano divide cada semana pelos percentuais padrão dele.',
+      'Você não tem sua própria divisão por esporte: o plano divide cada semana pelos percentuais padrão.',
     splitOff:
-      'Sem uma divisão própria, o plano divide cada semana pelos percentuais padrão dele.',
+      'Sem uma divisão própria, o plano divide cada semana pelos percentuais padrão.',
     splitNotRead:
       'Sua divisão por esporte inclui esportes diferentes dos do seu perfil, por isso o plano não a lê.',
     splitKept:
@@ -112,7 +112,7 @@ export const preferencesWords = catalog({
   es: {
     whatReadsThem: 'El plan generado en Planificación lee las preferencias.',
     importFirst:
-      'Importa primero el historial, en Intervals.icu, más arriba: no hay preferencias sin atleta, y no hay atleta antes de que llegue algún dato.',
+      'Importa primero el historial, en la sección Intervals.icu, más arriba: no hay preferencias sin atleta, y no hay atleta antes de que llegue algún dato.',
     change: 'Modificar las preferencias',
 
     yours: 'Tus preferencias',
@@ -143,7 +143,7 @@ export const preferencesWords = catalog({
     whatTheSplitIs:
       'El porcentaje de cada deporte en el tiempo planificado de una semana. Las indicaciones de una semana, en Planificación, pueden definir otro reparto para esa semana.',
     noSplit:
-      'No tienes un reparto por deporte propio: el plan reparte cada semana según sus porcentajes predeterminados.',
+      'No tienes tu propio reparto por deporte: el plan reparte cada semana según sus porcentajes predeterminados.',
     splitOff:
       'Sin un reparto propio, el plan reparte cada semana según sus porcentajes predeterminados.',
     splitNotRead:

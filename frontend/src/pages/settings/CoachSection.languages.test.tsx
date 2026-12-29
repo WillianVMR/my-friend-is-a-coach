@@ -29,7 +29,7 @@ const SAID = [
     notConnected: { Conexão: 'Inativa', 'Mensagens hoje': '0 de 50' },
     whoConnectsIt:
       'O treinador não está conectado: quem hospeda o aplicativo faz a conexão no servidor, como explica o README.',
-    sends: 'O que é enviado ao falar com o treinador',
+    sends: 'O que é enviado quando você fala com o treinador',
   },
   {
     language: 'es',
@@ -45,7 +45,7 @@ const SAID = [
     notConnected: { Conexión: 'Inactiva', 'Mensajes hoy': '0 de 50' },
     whoConnectsIt:
       'El entrenador no está conectado: quien aloja la aplicación hace la conexión en el servidor, como explica el README.',
-    sends: 'Lo que se envía al hablar con el entrenador',
+    sends: 'Lo que se envía cuando hablas con el entrenador',
   },
 ] as const
 

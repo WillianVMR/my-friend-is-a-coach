@@ -42,7 +42,7 @@ export const eventFormWords = catalog({
     triathlonDurationHint:
       'Opcional para um triathlon. Horas e minutos, como 5:30.',
     priorityHint:
-      'No plano, uma prova A tem um polimento completo. Uma prova B tem alguns dias mais leves antes dela, e o dia da prova fica livre. O dia de uma prova C fica livre e, fora isso, a semana é treinada normalmente.',
+      'No plano, uma prova A tem um polimento completo. Uma prova B tem alguns dias mais leves antes dela, e o dia da prova fica livre. O dia de uma prova C fica livre e, fora isso, você treina normalmente no resto da semana.',
     lighterDays: 'Dias mais leves antes',
     lighterDaysHint:
       'Os dias logo antes de uma prova B só têm treinos leves e curtos.',
@@ -59,7 +59,7 @@ export const eventFormWords = catalog({
     triathlonDurationHint:
       'Opcional para un triatlón. Horas y minutos, como 5:30.',
     priorityHint:
-      'En el plan, una prueba A tiene un afinamiento completo. Una prueba B tiene algunos días más suaves antes de ella, y el día de la prueba queda libre. El día de una prueba C queda libre y, por lo demás, la semana se entrena con normalidad.',
+      'En el plan, una prueba A tiene un afinamiento completo. Una prueba B tiene algunos días más suaves antes de ella, y el día de la prueba queda libre. El día de una prueba C queda libre y, por lo demás, entrenas con normalidad el resto de la semana.',
     lighterDays: 'Días más suaves antes',
     lighterDaysHint:
       'Los días justo antes de una prueba B solo tienen sesiones suaves y cortas.',
@@ -84,7 +84,7 @@ export const markerFormWords = catalog({
   },
   pt: {
     change: 'Alterar o objetivo de limiar',
-    threshold: 'Limiar a melhorar',
+    threshold: 'Limiar que você quer melhorar',
     focusBlock: 'Bloco de foco',
     weeks: (weeks) =>
       plural(weeks, { one: `${weeks} semana`, other: `${weeks} semanas` }),
@@ -95,7 +95,7 @@ export const markerFormWords = catalog({
   },
   es: {
     change: 'Modificar el objetivo de umbral',
-    threshold: 'Umbral que mejorar',
+    threshold: 'Umbral que quieres mejorar',
     focusBlock: 'Bloque de enfoque',
     weeks: (weeks) =>
       plural(weeks, { one: `${weeks} semana`, other: `${weeks} semanas` }),

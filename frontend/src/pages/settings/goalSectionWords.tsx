@@ -58,11 +58,11 @@ export const goalSectionWords = catalog({
     lede: 'Para o que você treina: as provas e os objetivos de limiar que você define, ou uma base quando não há nenhum.',
     whatReadsThem: 'O plano gerado em Planejamento lê os objetivos.',
     importFirst:
-      'Importe primeiro o histórico, em Intervals.icu, acima: não há objetivo sem atleta, e não há atleta antes de chegar algum dado.',
+      'Importe primeiro o histórico, na seção Intervals.icu, acima: não há objetivo sem atleta, e não há atleta antes de chegar algum dado.',
     base: 'Não há nenhuma prova nem nenhum objetivo de limiar definido. O plano segue uma base: treino estruturado, sem nenhuma prova à vista.',
     setAside: 'Deixar de lado',
     earlier: 'Objetivos anteriores',
-    takeBack: (goal) => <>Retomar {unseen(goal)}</>,
+    takeBack: (goal) => <>Retomar{unseen(`: ${goal}`)}</>,
 
     theEvent: 'A prova',
     theMarkerGoal: 'O objetivo de limiar',
@@ -75,7 +75,8 @@ export const goalSectionWords = catalog({
       `${priority}, ${lighterDays}`,
     raceDay: (event) => (
       <>
-        {raceDayWords.pt.raceDay} {unseen(event)}
+        {raceDayWords.pt.raceDay}
+        {unseen(`: ${event}`)}
       </>
     ),
 
@@ -94,11 +95,11 @@ export const goalSectionWords = catalog({
     lede: 'Para qué entrenas: las pruebas y los objetivos de umbral que defines, o una base cuando no hay ninguno.',
     whatReadsThem: 'El plan generado en Planificación lee los objetivos.',
     importFirst:
-      'Importa primero el historial, en Intervals.icu, más arriba: no hay objetivo sin atleta, y no hay atleta antes de que llegue algún dato.',
+      'Importa primero el historial, en la sección Intervals.icu, más arriba: no hay objetivo sin atleta, y no hay atleta antes de que llegue algún dato.',
     base: 'No hay ninguna prueba ni ningún objetivo de umbral definido. El plan sigue una base: entrenamiento estructurado, sin ninguna prueba a la vista.',
     setAside: 'Dejar de lado',
     earlier: 'Objetivos anteriores',
-    takeBack: (goal) => <>Retomar {unseen(goal)}</>,
+    takeBack: (goal) => <>Retomar{unseen(`: ${goal}`)}</>,
 
     theEvent: 'La prueba',
     theMarkerGoal: 'El objetivo de umbral',
@@ -111,7 +112,8 @@ export const goalSectionWords = catalog({
       `${priority}, ${lighterDays}`,
     raceDay: (event) => (
       <>
-        {raceDayWords.es.raceDay} {unseen(event)}
+        {raceDayWords.es.raceDay}
+        {unseen(`: ${event}`)}
       </>
     ),
 

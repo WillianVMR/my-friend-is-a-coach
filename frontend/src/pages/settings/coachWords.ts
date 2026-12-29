@@ -35,7 +35,7 @@ export const coachWords = catalog({
     turns: (today, perDay) => `${today} de ${perDay}`,
     whoConnectsIt:
       'O treinador não está conectado: quem hospeda o aplicativo faz a conexão no servidor, como explica o README.',
-    sends: 'O que é enviado ao falar com o treinador',
+    sends: 'O que é enviado quando você fala com o treinador',
   },
   es: {
     lede: 'El entrenador lee tus entrenamientos y los explica, en el panel que se abre desde el encabezado. Puede hacer un borrador de las indicaciones de una semana, para que generes la semana, y no modifica nada por su cuenta.',
@@ -49,6 +49,6 @@ export const coachWords = catalog({
     turns: (today, perDay) => `${today} de ${perDay}`,
     whoConnectsIt:
       'El entrenador no está conectado: quien aloja la aplicación hace la conexión en el servidor, como explica el README.',
-    sends: 'Lo que se envía al hablar con el entrenador',
+    sends: 'Lo que se envía cuando hablas con el entrenador',
   },
 })

@@ -29,12 +29,12 @@ const SAID = [
     section: 'Disponibilidade',
     lede: [
       'Quando você pode treinar: janelas de treino em cada dia da semana e limites para a semana.',
-      'O plano gerado em Planejamento lê as janelas, os dias que diferem e os limites.',
+      'O plano gerado em Planejamento lê as janelas, os dias diferentes da semana habitual e os limites.',
     ],
     importFirst:
-      'Importe primeiro o histórico, em Intervals.icu, acima: não há semana sem atleta, e não há atleta antes de chegar algum dado.',
+      'Importe primeiro o histórico, na seção Intervals.icu, acima: não há semana sem atleta, e não há atleta antes de chegar algum dado.',
     clock:
-      'Os horários estão na sua hora local, no fuso horário Europe/Lisbon.',
+      'Os horários estão no seu horário local, no fuso horário Europe/Lisbon.',
     week: 'A semana',
     days: [
       'Segunda-feira',
@@ -91,12 +91,12 @@ const SAID = [
     section: 'Disponibilidad',
     lede: [
       'Cuándo puedes entrenar: franjas horarias en cada día de la semana y límites para la semana.',
-      'El plan generado en Planificación lee las franjas, los días que difieren y los límites.',
+      'El plan generado en Planificación lee las franjas, los días distintos de la semana habitual y los límites.',
     ],
     importFirst:
-      'Importa primero el historial, en Intervals.icu, más arriba: no hay semana sin atleta, y no hay atleta antes de que llegue algún dato.',
+      'Importa primero el historial, en la sección Intervals.icu, más arriba: no hay semana sin atleta, y no hay atleta antes de que llegue algún dato.',
     clock:
-      'Las horas están en tu hora local, en la zona horaria Europe/Lisbon.',
+      'Los horarios están en tu hora local, en la zona horaria Europe/Lisbon.',
     week: 'La semana',
     days: [
       'Lunes',
