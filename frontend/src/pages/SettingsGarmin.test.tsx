@@ -105,7 +105,7 @@ describe('Garmin on Settings', () => {
 
     expect(
       within(block).getByText(
-        'A key is set. The first try comes with the next scheduled sync.',
+        'A key is set. The first try comes with the next scheduled fetch.',
       ),
     ).toBeInTheDocument()
     expect(within(block).queryByText('Each try')).not.toBeInTheDocument()
@@ -247,16 +247,25 @@ describe('Garmin on Settings', () => {
     ],
     ['unreachable', 'The fetch stopped: no usable answer from Garmin.'],
     ['other', 'The fetch stopped: an unexpected answer from Garmin.'],
-    [
-      null,
-      'The fetch has not finished: it is still running, or the server stopped.',
-    ],
   ])('says of a fetch that ended %s: %s', async (ended, words) => {
     const block = await door(doorOf({ fetch: { ...FETCH, ended } }))
 
     expect(
       within(block).getByText(`${LOOKED} ${COUNTS} ${words}`),
     ).toBeInTheDocument()
+  })
+
+  it('says only that it has not finished of a fetch with no end', async () => {
+    const block = await door(
+      doorOf({ fetch: { ...FETCH, ended: null, counts_known: false } }),
+    )
+
+    expect(
+      within(block).getByText(
+        `${LOOKED} The fetch has not finished: it is still running, or the server stopped.`,
+      ),
+    ).toBeInTheDocument()
+    expect(within(block).queryByText(/Garmin lists/)).not.toBeInTheDocument()
   })
 
   it('gives no counts when the server does not know them', async () => {

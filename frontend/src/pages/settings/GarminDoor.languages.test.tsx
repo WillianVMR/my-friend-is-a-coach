@@ -15,7 +15,7 @@ const SAID = [
   {
     language: 'pt',
     noTry:
-      'Há uma chave definida. A primeira tentativa vem com a próxima sincronização programada.',
+      'Há uma chave definida. A primeira tentativa vem com a próxima busca programada.',
     noFetch: 'Nada foi buscado no Garmin até agora.',
     fetched:
       'Última consulta em 30 de nov. de 2026, 20:15. O Garmin lista 9 treinos: 5 já salvos aqui, 2 trazidos do Garmin, 1 que não pôde ser lido e 1 à espera.',
@@ -53,7 +53,7 @@ const SAID = [
   {
     language: 'es',
     noTry:
-      'Hay una clave definida. El primer intento llega con la próxima sincronización programada.',
+      'Hay una clave definida. El primer intento llega con la próxima descarga programada.',
     noFetch: 'Aún no se ha descargado nada de Garmin.',
     fetched:
       'Última consulta el 30 nov 2026, 20:15. Garmin lista 9 entrenamientos: 5 ya guardados aquí, 2 traídos de Garmin, 1 que no se pudo leer y 1 pendiente.',

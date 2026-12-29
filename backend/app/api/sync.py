@@ -207,7 +207,9 @@ class GarminFetchShown(BaseModel):
     at: datetime
     # Null for a run that did not end: the server stopped, or it is still under way.
     ended: Ended | None
-    # False when Garmin's list was not read, as far as is known: the counts then say nothing.
+    # True exactly when the run ended and its list was read: `listed` is above 0, or it ended
+    # `done`, `busy` or `out_of_time`, which come only after the list. The row of a run with no
+    # end is half-written, `waiting` coming last. When false, the counts say nothing.
     counts_known: bool
     # The workouts Garmin lists, and those of them stored here already, stored from Garmin,
     # whose file cannot be read, and still to fetch.
@@ -482,8 +484,8 @@ def _garmin_fetch(session: Session, account: Account) -> GarminFetchShown | None
     return GarminFetchShown(
         at=last.began_at,
         ended=ended,
-        # These three endings come only after the list; any other may come before it.
-        counts_known=last.listed > 0 or ended in ("done", "busy", "out_of_time"),
+        counts_known=ended is not None
+        and (last.listed > 0 or ended in ("done", "busy", "out_of_time")),
         listed=last.listed,
         here_already=last.here_already,
         from_garmin=last.from_garmin,

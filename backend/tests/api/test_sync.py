@@ -1694,9 +1694,9 @@ def test_counts_of_a_fetch_that_may_not_have_read_the_list_are_not_known(
     assert fetch == {"ended": ended, "counts_known": known, **NO_COUNTS}
 
 
-@pytest.mark.parametrize("ended", ["rate_limited", "unauthorized", "unreachable", "other", None])
+@pytest.mark.parametrize("ended", ["rate_limited", "unauthorized", "unreachable", "other"])
 def test_counts_of_a_fetch_that_read_the_list_are_known_however_it_ended(
-    make_app_client: Callable[..., TestClient], migrated_database: str, ended: str | None
+    make_app_client: Callable[..., TestClient], migrated_database: str, ended: str
 ) -> None:
     api = make_app_client(garmin_api_key="made-up-garmin-key")
     api.get(STATUS)
@@ -1705,6 +1705,19 @@ def test_counts_of_a_fetch_that_read_the_list_are_known_however_it_ended(
     fetch = api.get(STATUS).json()["garmin"]["fetch"]
 
     assert (fetch["ended"], fetch["counts_known"], fetch["listed"]) == (ended, True, 1)
+
+
+def test_counts_of_a_fetch_that_has_not_ended_are_not_known(
+    make_app_client: Callable[..., TestClient], migrated_database: str
+) -> None:
+    # As a run leaves its row between the list and its end: `waiting` is not written yet.
+    api = make_app_client(garmin_api_key="made-up-garmin-key")
+    api.get(STATUS)
+    add_fetch(migrated_database, None, listed=9, here_already=7)
+
+    fetch = api.get(STATUS).json()["garmin"]["fetch"]
+
+    assert (fetch["ended"], fetch["counts_known"], fetch["listed"]) == (None, False, 9)
 
 
 @pytest.mark.parametrize(

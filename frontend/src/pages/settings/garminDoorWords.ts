@@ -111,7 +111,8 @@ export const garminKeyWords = catalog({
 export const garminDoorWords = catalog({
   en: {
     heading: 'Garmin',
-    noTryYet: 'A key is set. The first try comes with the next scheduled sync.',
+    noTryYet:
+      'A key is set. The first try comes with the next scheduled fetch.',
     noneCounted: 'No try has counted yet.',
     letIn: (granted: number, counted: number) =>
       plural(counted, {
@@ -138,7 +139,7 @@ export const garminDoorWords = catalog({
   pt: {
     heading: 'Garmin',
     noTryYet:
-      'Há uma chave definida. A primeira tentativa vem com a próxima sincronização programada.',
+      'Há uma chave definida. A primeira tentativa vem com a próxima busca programada.',
     noneCounted: 'Nenhuma tentativa contou até agora.',
     letIn: (granted, counted) =>
       plural(counted, {
@@ -174,7 +175,7 @@ export const garminDoorWords = catalog({
   es: {
     heading: 'Garmin',
     noTryYet:
-      'Hay una clave definida. El primer intento llega con la próxima sincronización programada.',
+      'Hay una clave definida. El primer intento llega con la próxima descarga programada.',
     noneCounted: 'Ningún intento ha contado hasta ahora.',
     letIn: (granted, counted) =>
       plural(counted, {

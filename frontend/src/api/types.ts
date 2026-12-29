@@ -940,7 +940,7 @@ export interface GarminFetchShown {
   at: string
   /** Null for a run that did not end. */
   ended: GarminFetchEnded | null
-  /** False when Garmin's list was not read, as far as is known: the counts say nothing. */
+  /** False for a run that did not end or whose list was not read: the counts say nothing. */
   counts_known: boolean
   /** The workouts Garmin lists, and what became of them. */
   listed: number
