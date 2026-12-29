@@ -165,10 +165,10 @@ with `inputs=set` or none, none with `inputs=earlier` or `inputs=first`, as in
 
 The methodology on **Settings** has scenes of its own, chosen with `methodology=`,
 which combines with all the others, as in `/settings?methodology=chosen#methodology`.
-Five methodologies are installed. Three say what an installed file says, with invented
-numbers and sources: Polarized 80/20, Norwegian and Long distance. The other two are
-invented whole. Without a scene, none is chosen, but the plan scene `double` has
-Norwegian chosen and `long-distance` Long distance.
+Five methodologies are installed. Three say what an installed file says, with a few of
+its sources and invented numbers: Polarized 80/20, Norwegian and Long distance. The
+other two are invented whole. Without a scene, none is chosen, but the plan scene
+`double` has Norwegian chosen and `long-distance` Long distance.
 
 | Scene          | What it shows                                                       |
 | -------------- | ------------------------------------------------------------------- |

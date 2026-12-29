@@ -4,6 +4,7 @@ A step that translates more sentences lists them in a module like `tests/words/f
 and adds its list to `LISTED`.
 """
 
+import re
 from collections import Counter
 from itertools import combinations
 from pathlib import Path
@@ -34,6 +35,7 @@ from tests.words import (
     recording,
     settings_one,
     settings_two,
+    sources,
     statistics,
     steady,
 )
@@ -48,6 +50,7 @@ LISTED: tuple[str, ...] = (
     *settings_one.SENTENCES,
     *settings_two.SENTENCES,
     *methodologies.SENTENCES,
+    *sources.SENTENCES,
     *statistics.SENTENCES,
     *steady.SENTENCES,
     *check_in.SENTENCES,
@@ -275,6 +278,31 @@ def test_the_methodologies_say_each_text_from_an_entry_of_its_own() -> None:
     ):
         assert texts
         assert set(texts) <= fixed
+
+
+def test_what_a_source_backs_is_an_entry_of_its_own_or_only_field_paths() -> None:
+    """Of every installed file. A text with one word in it asks for an entry; one of only field
+    paths says the same in every language, and has none."""
+    fixed = {one.en for one in ENTRIES if not one.is_template}
+
+    assert sources.SENTENCES
+    assert sources.ONLY_PATHS
+    assert set(sources.SENTENCES) <= fixed
+    assert [one for one in sources.ONLY_PATHS if is_known(one)] == []
+    assert set(sources.SENTENCES) | set(sources.ONLY_PATHS) == set(sources.SUPPORTS)
+    assert not set(sources.SENTENCES) & set(sources.ONLY_PATHS)
+
+
+@pytest.mark.parametrize("language", ["pt", "es"])
+@pytest.mark.parametrize("text", sources.SENTENCES)
+def test_what_a_source_backs_keeps_its_field_paths_and_its_quotations(
+    text: str, language: Language
+) -> None:
+    """To the letter: a path or an id is the file's own, and a quotation is as published."""
+    said = in_language(text, language)
+
+    assert Counter(sources.paths_in(said)) == Counter(sources.paths_in(text))
+    assert re.findall(r'"[^"]*"', said) == re.findall(r'"[^"]*"', text)
 
 
 # --- a sync or an import refused over deletions -----------------------------------------------

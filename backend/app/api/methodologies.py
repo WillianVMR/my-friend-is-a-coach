@@ -98,7 +98,7 @@ class MethodologySource(BaseModel):
     year: int | None
     url: str | None
     # Which numbers of the file it backs.
-    supports: str
+    supports: Sentence
 
 
 class ZoneShares(BaseModel):

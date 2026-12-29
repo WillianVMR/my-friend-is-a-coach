@@ -8149,9 +8149,10 @@ function saveProfile(
  *
  * Five methodologies are installed. Three stand for files of the server and
  * say what those say, word for word, so that `words.json` words them:
- * Polarized 80/20, Norwegian and Long distance; their numbers, their shapes
- * and their sources are invented. Made-up hills and Made-up sweet spot are
- * invented whole, and stay in English but for a rule they share with those.
+ * Polarized 80/20, Norwegian and Long distance. Their sources are a few of
+ * those files' own, and their numbers and their shapes are invented. Made-up
+ * hills and Made-up sweet spot are invented whole, and stay in English but
+ * for a rule they share with those.
  * Each scene keeps its choice while this server runs; an id that is not
  * installed is refused as on the server.
  */
@@ -8314,9 +8315,11 @@ const LONG_DISTANCE_FULL: MethodologyTemplate[] = [
 ]
 
 /**
- * The methodologies this stand-in has installed. Every number and source is
+ * The methodologies this stand-in has installed. Every number of a week is
  * invented. The words of the three that stand for the server's files are those
- * files' own, with the line break their longer texts end in there.
+ * files' own, with the line break their longer texts end in there. So are their
+ * sources, a few of each file's: its longest note on what a source backs, one
+ * that is only field paths and one with a decimal are among them.
  */
 const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
   {
@@ -8401,25 +8404,39 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
     sha256: 'b2'.repeat(32),
     sources: [
       {
-        title: 'An invented study of easy and hard riding',
-        author: 'D. Nobody and E. Nobody',
-        year: 2009,
-        url: 'https://example.org/invented-study',
-        supports: 'intensity_distribution.zones',
+        title:
+          'The road to gold: training and peaking characteristics in the year prior to a gold medal endurance performance',
+        author: 'Tønnessen E, Sylta Ø, Haugen TA, Hem E, Svendsen IS, Seiler S',
+        year: 2014,
+        url: 'https://doi.org/10.1371/journal.pone.0101796',
+        supports:
+          'intensity_distribution.zones.low; the direction of phases.base.intensity_distribution',
       },
       {
-        title: 'An invented coaching handbook',
-        author: 'F. Nobody',
-        year: 2017,
-        url: null,
-        supports: 'key_sessions, progression.weekly_load',
+        title:
+          'Six weeks of a polarized training-intensity distribution leads to greater physiological and performance adaptations than a threshold model in trained cyclists',
+        author:
+          "Neal CM, Hunter AM, Brennan L, O'Sullivan A, Hamilton DL, De Vito G, Galloway SDR",
+        year: 2013,
+        url: 'https://doi.org/10.1152/japplphysiol.00652.2012',
+        supports: 'intensity_distribution.zones.moderate; phases.build.weeks',
       },
       {
-        title: 'An invented note on short weeks',
-        author: 'G. Nobody',
-        year: null,
-        url: null,
-        supports: 'intensity_distribution.short_week',
+        title:
+          'Adaptations to aerobic interval training: interactive effects of exercise intensity and total work duration',
+        author: 'Seiler S, Jøranson K, Olesen BV, Hetlelid KJ',
+        year: 2013,
+        url: 'https://doi.org/10.1111/j.1600-0838.2011.01351.x',
+        supports:
+          "key_sessions.per_week; the long intervals' work and levels; phases.build.weeks; run_long_intervals (its 8-minute bouts)",
+      },
+      {
+        title: "Joe Friel's Quick Guide to Setting Zones",
+        author: 'Friel J',
+        year: 2012,
+        url: 'https://www.trainingpeaks.com/learn/articles/joe-friel-s-quick-guide-to-setting-zones/',
+        supports:
+          'every run range (zone 2, 0.78 to 0.88 of threshold speed, for the warm-ups, the cool-downs and the fills; zone 1, below 0.78, for the recoveries; zone 5a, 1.00 to 1.03, for the long intervals; zone 5b, 1.04 to 1.11, for the short intervals)',
       },
     ],
     distribution: {
@@ -8714,11 +8731,48 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
     sha256: 'd4'.repeat(32),
     sources: [
       {
-        title: 'An invented account of threshold training',
-        author: 'I. Nobody',
-        year: 2021,
-        url: 'https://example.org/invented-threshold',
-        supports: 'key_sessions, hr_ceiling',
+        title:
+          'Does Lactate-Guided Threshold Interval Training within a High-Volume Low-Intensity Approach Represent the "Next Step" in the Evolution of Distance Running Training?',
+        author: 'Casado A, Foster C, Bakken M, Tjelta LI',
+        year: 2023,
+        url: 'https://doi.org/10.3390/ijerph20053782',
+        supports:
+          'intensity_distribution.zones (low\'s lower bound, moderate\'s upper bound); key_sessions.per_week (threshold days and one harder session); run_threshold_6min (5 x 6 min, 1 min); run_threshold_3min (10 x 1000 m, 1 min, and short repeats run faster than long ones); max_hard_days_in_row; the direction of phases.taper.intensity_distribution; no number of its own claims the model is proven ("no controlled studies have tested the efficacy of this training model"); key_sessions.double_days.per_week_max (two double sessions and one harder session a week); the longer repeats in the morning; two threshold sessions removed in the competitive period, behind double days in build weeks only',
+      },
+      {
+        title:
+          'Comparison of acute physiological responses between one long and two short sessions of moderate-intensity training in endurance athletes',
+        author: 'Talsnes RK, Torvik PØ, Skovereng K, Sandbakk Ø',
+        year: 2024,
+        url: 'https://doi.org/10.3389/fphys.2024.1428536',
+        supports:
+          'the work ranges of the bike and run threshold templates (90% of the speed at 4 mmol/L held 2.6 to 3.0 mmol/L); heart rate rising within a session at constant speed, behind hr_ceiling; key_sessions.double_days.hours_between_min (6.5 hours between two short sessions); each of the two half the long session, behind the first level',
+      },
+      {
+        title:
+          'Double Threshold Training in Depth - Why it Works & How to Use it',
+        author: 'Bakken M',
+        year: 2026,
+        url: 'https://www.mariusbakken.com/double-threshold-training.html',
+        supports:
+          'max_hard_days_in_row ("at least one full easy day between sessions is not optional"); run_threshold_3min\'s work held at or under threshold pace ("the more inaccurate method you use for control, the larger the margins you must have"); heart rate as the practical substitute for lactate, behind hr_ceiling ("Heart rate is the most practical substitute, but it should not be used alone"); key_sessions.double_days.hours_between_min (six to eight hours between sessions); longer repeats in the morning; two double-threshold days a week',
+      },
+      {
+        title:
+          'Physiological responses during interval training at relative to critical velocity intensity in young swimmers',
+        author: 'Toubekis AG, Vasilaki A, Douda H, Gourgoulis V, Tokmakidis S',
+        year: 2011,
+        url: 'https://doi.org/10.1016/j.jsams.2011.03.002',
+        supports:
+          'swim_threshold_100s (20 x 100 m; rest to swim about 1:8, behind the 15 s rest); swim_threshold_200s (10 x 200 m)',
+      },
+      {
+        title:
+          'Adaptations to aerobic interval training: interactive effects of exercise intensity and total work duration',
+        author: 'Seiler S, Jøranson K, Olesen BV, Hetlelid KJ',
+        year: 2013,
+        url: 'https://doi.org/10.1111/j.1600-0838.2011.01351.x',
+        supports: 'phases.build.weeks',
       },
     ],
     distribution: {
@@ -8870,12 +8924,36 @@ const INSTALLED_METHODOLOGIES: MethodologyDetail[] = [
     sha256: '4c'.repeat(32),
     sources: [
       {
-        title: 'A made-up study of long triathlons',
-        author: 'Inventa B',
-        year: 2025,
-        url: null,
+        title:
+          'Polarized and pyramidal training intensity distribution: relationship with a half-Ironman distance triathlon competition',
+        author: 'Selles-Perez S, Fernández-Sáez J, Cejuela R',
+        year: 2019,
+        url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC6873141/',
         supports:
-          'the race-specific weeks, invented: no number here comes from it',
+          "the direction of phases.base.intensity_distribution; no number of this file's, the training of amateur half distance triathletes as done (77.9/18.8/3.3% of the time in zones 1, 2 and 3 for its pyramidal group), against which intensity_distribution's moderate share is low, and training time in zone 2 related to a better half distance race",
+      },
+      {
+        title: 'How to train with critical swim speed intervals',
+        author: 'Botyarov M',
+        year: 2021,
+        url: null,
+        supports: 'swim_css_100s (its 10 repeats)',
+      },
+      {
+        title:
+          'The training intensity distribution among well-trained and elite endurance athletes',
+        author: 'Stöggl TL, Sperlich B',
+        year: 2015,
+        url: 'https://doi.org/10.3389/fphys.2015.00295',
+        supports: 'key_sessions.per_week',
+      },
+      {
+        title: 'How To Pace an IRONMAN Triathlon',
+        author: 'Mosley P',
+        year: 2019,
+        url: 'https://www.myprocoach.net/?p=17108',
+        supports:
+          "the power equivalent of bike_full_durability's late block (68 to 74% of FTP for a race of 11 to 14 hours); bike_full_durability's late block (78 to 83% of bike threshold heart rate for a race of 11 to 13 hours); run_full_durability's late block (78 to 82% of threshold run pace for a race of 11 to 14 hours, 82 to 85% for 8 to 11); beside swim_full_race_pace, its swim pace at the fastest 100 m training pace and 10 seconds",
       },
     ],
     distribution: {

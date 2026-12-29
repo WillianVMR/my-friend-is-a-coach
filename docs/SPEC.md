@@ -160,7 +160,7 @@ planning and checking, writers on Opus in parallel worktrees, one stream each (1
   hash stays. A session's title and a template's name are worded by their text. The plan
   of the languages had them found by the template's id, but one answer alone carries it
   and a stored title has no other mark in most (16, 17, R686). What each source of a
-  methodology backs follows in step 9b, and a source's title and author stay as published.
+  methodology backs is worded since step 9b, and a source's title and author stay as published.
   The name of a published session follows in a late step.
 - **What stays in English.** The coach's prompt, the descriptions of its tools, the coach
   notes and what the coach is shown, byte for byte. So do the workout text's syntax and
@@ -3261,11 +3261,12 @@ before a week can be generated, the profile, Intervals.icu with its key, a sync,
 missing activities and Garmin's door, the files, the thresholds, and what the rides, the runs
 and the swims show. Since step 8 (2026-12-29) so is the second half: the goal with its forms and
 the earlier goals, availability with its single days, preferences, the coach's section and
-destinations. Since step 9 (the same day) so is the methodology. Two things on the page are
-English in every language still, each under a worded label: what each source of a methodology
-backs, until step 9b (R688), and the list of what talking to the coach sends, until step 11
-(R590). A source's title and author stay as published. In production only English is offered. The
-words this section quotes are the English ones, which those steps did not change.
+destinations. Since step 9 (the same day) so is the methodology, and since step 9b (the same day)
+what each of its sources backs. One thing on the page is English in every language still, under a
+worded label: the list of what talking to the coach sends, until step 11 (R590). A source's title
+and author stay as published, and inside what it backs so do a field's path and a quotation (16).
+In production only English is offered. The words this section quotes are the English ones, which
+those steps did not change.
 
 **Built so far** (stage 1): the Intervals.icu connection.
 
@@ -19240,6 +19241,7 @@ would have to change the same number; the table is the list:
 | `MethodologySummary.name`, `MethodologySummary.summary` (step 9) | `api/methodologies.py` | `GET /methodologies`, `PUT /methodologies/chosen` |
 | `MethodologyMeantFor.sentence` (step 9) | `api/methodologies.py` | `GET /methodologies`, `PUT /methodologies/chosen`, `GET /methodologies/{id}` |
 | `MethodologyDetail.name`, `MethodologyDetail.summary`, `MethodologyDetail.progression`, `MethodologyTemplate.name`, `MethodologyTemplate.description`, `MethodologyTemplate.hr_ceiling`, `MethodologyDoubleDays.sentence`, `MethodologyRule.sentence`, `MethodologyPhase.progression` (step 9) | `api/methodologies.py` | `GET /methodologies/{id}` |
+| `MethodologySource.supports` (step 9b) | `api/methodologies.py` | `GET /methodologies/{id}` |
 | `PlanSession.title`, and so the title of every model that extends it (step 9) | `api/planned.py` | `GET /calendar`, `GET /plan/sessions/{id}`, `GET /plan/weeks`, `GET /changes`, `POST /commands/preview`, `POST /commands/apply`, `POST /adaptation/week/preview`, `POST /adaptation/week/apply`, and a conversation of the coach, in its drafts of changes |
 | `CalendarMatch.session_title` (step 9) | `api/matched.py` | `GET /calendar` |
 | `ActivityPlanned.session_title` (step 9) | `api/matched.py` | `GET /activities/{id}`, `POST /activities/{id}/dedup` |
@@ -19305,6 +19307,13 @@ as "Three weeks of building, each 6% above the build week before it, then one li
 of the last build week.". Another value, or a methodology installed later, sends a sentence with
 no entry, which leaves in English (R687).
 
+**What a source of a methodology backs** (`MethodologySource.supports`, step 9b of the languages)
+is a note on the fields of the methodology's file, and each note that holds a word is a fixed
+entry. A note that is only field paths, such as "key_sessions.per_week", says the same in every
+language, so it has no entry and leaves as the file has it. Inside a worded note a field's path, a
+template's id and a field's name stay to the letter, and a quotation of a published work stays as
+published, inside its quotation marks (R710).
+
 **A value that is a list of entries is worded entry by entry** (step 5 of the languages). A
 value put in a template is worded when it is itself an entry, such as a weekday. One that is
 not is looked at as a list: when the whole of it is entries joined by "; ", each is worded and
@@ -19341,9 +19350,8 @@ and has no entry of its own. Until step 5 the whole of it left in English (R471)
   holds that they have no entry, with fourteen sentences that never leave the server (R542).
 - The sentences of a weekly report stored between 18 and 22 December 2026 in one of eight
   earlier wordings, which have no entry (R437, R540).
-- What each source of a methodology backs (`supports` of `GET /methodologies/{id}`), until step 9b
-  of the languages (R688). A source's title and author stay as published, for good. None of the
-  three is typed `Sentence`.
+- A source's title and author (`GET /methodologies/{id}`), which stay as published, for good.
+  Neither is typed `Sentence`.
 - A session's title and a template's name in the models of `app/chat`, which the coach's cards show,
   until step 11 (R690).
 - What talking to the coach sends (`sent_to_provider` of `GET /coach`), which Settings shows
@@ -19369,7 +19377,10 @@ with step 7: no tool reads what the training shows, the sync's state or the file
 the two notes under a goal. Nor with step 9: `tests/chat/tools/test_methodologies_in_english.py`
 holds `get_methodology`, `get_plan`, `get_week`, `get_planned_session`, `get_brief_options`,
 `propose_brief`, `propose_sessions`, `get_adaptation_report` and `get_activity` to the same bytes,
-with a methodology's texts, its templates' names and the sessions' titles in them.
+with a methodology's texts, its templates' names and the sessions' titles in them. Nor with step
+9b: `get_methodology` sends what each source backs too, from a model of its own whose field is a
+plain text, and `tests/chat/tools/test_sources_in_english.py` holds those notes to the file's bytes,
+for every installed methodology under the three languages (R713).
 `propose_changes` answers a model that
 holds a field typed `Sentence`, so what keeps its result English is the turn's own statement: a
 test holds that a turn asked for under Portuguese stores English rules, and that the draft read
@@ -28883,7 +28894,7 @@ It words what the installed methodology files say and what the code says about t
 It leaves:
 
 - What each source backs, English after a worded label, to step 9b, a pull request of its own
-  right after this one (R688).
+  right after this one (R688, closed by it; below).
 - The coach's panel, where a session's title and a template's name stay English in the coach's
   cards but for one (step 11, R690).
 - The name published to Intervals.icu, which stays the stored English (step 13, R691).
@@ -28914,7 +28925,8 @@ On the server:
 - **"The athlete" in a sentence the athlete reads**, on the double days and in the summary of
   Norwegian, is "você" / "tú". The English is the coach's too and did not change.
 - **The fields typed `Sentence`** are in the table of 16. Not typed: a source's title, its author
-  and what it backs; `MadeSession.title`, which reaches no route; and everything in `app/chat`.
+  and, until step 9b, what it backs; `MadeSession.title`, which reaches no route; and everything in
+  `app/chat`.
 - **A title and a name are worded by their text, not by the template's id**, as the plan of the
   languages had said. The id travels in one answer only, the report's sessions, and a stored title
   has no other mark in most. So a title the coach wrote that is a template's name to the letter is
@@ -28943,8 +28955,8 @@ On the frontend:
   `plural`. An English test of every form came first (`methodologyLines.test.tsx`), passed on the
   old code and passes unchanged.
 - **The server's text is drawn as it comes.** Every list keys on ids or codes, the rows of the
-  shares on the zone's code, where it was the label. One is left for step 9b: a source's key is
-  its title and what it backs (R696).
+  shares on the zone's code, where it was the label. One was left for step 9b: a source's key was
+  its title and what it backs (R696, closed by it).
 - **A change of language leaves no stale text**: it mounts the tree again, with the query client
   inside it, so every answer is asked again.
 - **The mock's three methodologies that stand for an installed one say what the files say**, line
@@ -29023,12 +29035,119 @@ the tools under the three languages. No model was called.
 
 What it leaves:
 
-- What each source backs, the coach's cards and the published name, named above (R688, R690,
-  R691).
+- What each source backs, which step 9b words (below), the coach's cards and the published name,
+  named above (R688, R690, R691).
 - The athlete had not read the Portuguese of this step, nor that of steps 5 to 8, and what the
   athlete changes goes into a later step (R692).
 - Spanish still has no reader (R443), and six of its names differ from those in the glossary the
   athlete saw (R692).
+
+**Step 9b, what the sources back.** Built on 2026-12-29 on `languages/sources`, cut from `main` at
+`4350e782` with step 9 merged (PR 139, `3bc4d100`), the server's side first, then the frontend's
+and the fixes, on the one branch. No migration and no dependency. Risks R708 to R716, in
+[`docs/risks/languages.md`](risks/languages.md). In production only English is offered, so nothing
+an athlete sees has changed, and English reads as before.
+
+It words what each source of an installed methodology backs: the note the methodology section of
+Settings lists under a source's title and author, after "Backs:". Step 9 had worded the label.
+
+It leaves, on purpose:
+
+- A source's title and author, as published. Its year and address are data.
+- A note that is only field paths, `key_sessions.per_week` or `phases.taper keep_intensity`, which
+  says the same in every language. Of the 89 different notes in the four files, 9 are so and 80
+  hold words.
+- Inside a worded note, every field path, template's id and field's name, to the letter, and every
+  quotation of a published work, inside its quotation marks: four, in two notes of Norwegian's
+  sources (R710).
+
+**No file under `app/methodology` was touched**, so no hash changed.
+
+On the server:
+
+- **Eighty entries in one new catalog**, `sources.yaml`, all fixed, without a stop at the end, as
+  the English.
+- **`MethodologySource.supports` is typed `Sentence`.** Nothing else of the application changed
+  outside the catalogs.
+- **Which note is only paths is decided in one place**, a function of the step's list
+  (`tests/words/sources.py`): a note is only paths when no letter is left once its lower-case words
+  joined by underscores or points are taken out. The list is made from the installed files through
+  the application's own functions, so a file that changes a note fails `test_real_catalogs.py`
+  until its entry follows (R711, R712). The same file of tests holds each path and id, and each
+  quotation, of the English to stand in both translations.
+- **Numbers** keep the digits of the English. A decimal takes a comma in both languages, and Spanish
+  has a space that does not break before the percent sign, as in step 9. "1000 m" has no point in
+  Portuguese, since the rule on digits refuses "1.000" (R715).
+
+What the coach reads did not change, and nothing under `app/chat` did. The step's plan had said
+that no tool sends a source. The server's writer found that `get_methodology` sends every source's
+note, and that `app/chat/notes.py` reads that result to check the numbers of the coach notes. A
+`Sentence` is worded only where the model that declares it is written as an answer, and the tool
+has a model of its own with a plain text, so it goes on sending English. A new test,
+`tests/chat/tools/test_sources_in_english.py`, holds it for the four methodologies under the three
+languages, and would fail if the tool's field were ever worded (R713). No tool's schema and nothing
+of the request to the provider changed, so no real call was owed.
+
+On the frontend:
+
+- **A source is keyed by its place in the list** (R696). The step added no word there.
+- **The mock's three methodologies that stand for an installed one say a few sources of their
+  files**, to the letter: each file's longest note, one of only paths and one with a decimal are
+  among them. Their numbers are still invented. A test holds each of those notes to be worded in
+  both languages or to be only paths (R714).
+
+**Existing tests.** One test of step 9, which ran only in Portuguese and Spanish and held a source
+to leave as its file has it, was renamed and holds everything of a source but what it backs.
+
+**Read twice by models.** The 80 lines were written out in Portuguese and Spanish without the
+English. A second model wrote back in English what each says, and a third compared that with the
+English. The reader had both languages in view together, so its reading of the Spanish is weaker
+evidence than a second reader's.
+
+- The meaning was another in two lines: the bounds of the low and the moderate share were read as
+  where a zone begins and ends, and, in Portuguese, the lengths of two long rides were said to lie
+  inside the blocks and not inside the ranges of hours. Eight more said a little more or less.
+- No number and no field's name differed. There was no spelling fault, no form that fixes the
+  reader's gender and no European Portuguese.
+- Twelve lines are unclear in the English itself, such as "44 itself is in no source" (R708). The
+  translation was left literal there, but where a plain word was as true: "cut at 1.00" is "limitado
+  a 1,00" in both.
+- Twenty entries changed after it, in Portuguese or Spanish only: the two whose meaning differed, and
+  others where a word was read as something else, such as "pedais" and "corridas", now "treinos de
+  bike" and "treinos de corrida" in the two notes that count them.
+- One line the file did not settle stays literal: "its slower work" of `swim_full_race_pace`, whose
+  repeats are all at CSS + 5 to + 9 s.
+- In Spanish "serie" is now a repeat and a swimming set, side by side in one line.
+- What was left as it is and is still open is in `docs/glossary.md`, section 4.
+
+**The checker's look in the mock**, before the changes after the reading back, on invented data but
+for the sources, which are published works.
+
+- At 375 px the sources of Norwegian in Portuguese, Spanish and English, of Long distance in Spanish
+  and of Polarized 80/20 in Portuguese; and at 1280 px those of Norwegian in Portuguese.
+- Nothing leaves the section. The longest note, about 800 characters in either language, wraps, and
+  a long field path breaks in its middle on a phone, as it does in English.
+- Not looked at: the screens after the changes, which are of words only; Pyramidal's sources, since
+  the mock has no Pyramidal; and the section with the server slow or failing.
+
+**How it was checked**
+
+By the checker on 2026-12-29, on the branch's head with `main` at `1e84d04d` (pull request 140, the
+files of risks, documents only) merged in. What was run: the backend's lint, format check and type
+check; the export of the words, which left `frontend/mock/words.json` unchanged; the tests of the
+files the step touched and of what reads them, which are the catalogs, the methodology files, the
+methodology routes in the three languages, the examples and the coach's tools; the test files the
+step added or changed, once more with no database to reach; and the frontend's lint, format check,
+type check, whole suite and build. All passed. No model was called.
+
+Not run locally: the whole backend suite. CI on the pull request is that run.
+
+What it leaves:
+
+- The athlete had not read the Portuguese of this step, nor that of steps 5 to 9, and what the
+  athlete changes goes into a later step. Spanish still has no reader (R709).
+- The words the step picked that nobody has judged (R716).
+- The notes themselves, which speak of a file's fields to whoever keeps the file (R708).
 
 ### Garmin as a second source
 
@@ -30443,7 +30562,7 @@ here.
 | R678 | The athlete has not read the Portuguese or the Spanish of Steady work and of its five sentences, and Spanish has no reader (R443, 17) | Wrong or odd words on the page once the languages are offered | Open. The terms are in `docs/glossary.md`. Nothing an athlete sees: only English is offered until the last step |
 | R686 | A title of a session, and the name of a template or of a methodology, is worded by its text (16, step 9 of the languages) | A title the coach wrote that is a template's name to the letter is worded too, and a stored title whose name no catalog holds stays English | Accepted, as R541 was for a change's reason. `tests/api/test_titles_in_words.py` holds both |
 | R687 | The sentences the code builds about a methodology are entries of the values the installed files hold today (16, step 9 of the languages) | A methodology installed later by whoever runs the application sends its sentences, names and descriptions in English until entries are written | Accepted. A shipped file that changes a value or a text fails the catalogs' test until its entry follows, since the list is made from the files (`tests/words/methodologies.py`) |
-| R688 | What a source of a methodology backs is English after a worded label (4.4, step 9 of the languages) | A Portuguese or Spanish reader of Settings meets English in every source | Accepted until step 9b, which words it. A source's title and author stay as published for good. Nothing an athlete sees: only English is offered until the last step |
+| R688 | What a source of a methodology backs stayed English after a worded label until step 9b of the languages (4.4, step 9 of the languages) | A Portuguese or Spanish reader of Settings met English in every source | Closed on 2026-12-29 by step 9b, which words it (16, 17). A source's title and author stay as published for good, and so do a field's path and a quotation inside what it backs (R710) |
 | R689 | The catalog finds a text without the line breaks at its end, and the mock's wording has the same rule in code of its own (`app/words/catalog.py`, `frontend/mock/words.ts`, 16, step 9 of the languages) | A change to one without the other makes the mock and the server differ | Each side's tests hold its own. Change both together |
 | R690 | A session's title is English in the coach's cards and worded on the pages, but in a draft of changes read back in a conversation, whose titles are worded already (4.6, 16, step 9 of the languages) | One session has two names, on the page and in the panel beside it | Accepted until step 11, which words the panel. Nothing an athlete sees: only English is offered until the last step |
 | R691 | The name published to Intervals.icu stays the stored English, while the screen's title is worded (14.2, step 9 of the languages) | "Edited outside" shows our title in the athlete's language beside an event named in English on Intervals.icu | Accepted until step 13 of the languages |
@@ -30451,5 +30570,5 @@ here.
 | R693 | A description writes its numbers as words, as the English does, and the rule on digits sees only digits (step 9 of the languages) | A translation that turns "ten" into "10" is refused at the start; one that turns "ten" into "twelve" is not | Open. The reading back compared every number this time, and nothing holds it for a later edit |
 | R694 | The list of methodologies is in the order of the English names in every language (16, step 9 of the languages) | The list is not in alphabetical order in Portuguese or Spanish | Accepted: it is short, and nothing sorts on the screen |
 | R695 | The mock says the installed files' texts by copy (step 9 of the languages) | A file that changes leaves the mock's copy behind | Open. The mock's test holds only that every text of its three methodologies is an entry |
-| R696 | On the screen a source's key is its title and what it backs (`MethodologySection.tsx`, step 9 of the languages) | Once what it backs is worded, the key is a word and changes with the language | Open: step 9b keys by position |
+| R696 | On the screen a source's key was its title and what it backs (`MethodologySection.tsx`, step 9 of the languages) | Once what it backs is worded, the key is a word and changes with the language | Closed on 2026-12-29 by step 9b of the languages: a source is keyed by its place in the list, and a test holds two sources with one title and one note to both show |
 | R697 | Names in Portuguese that the athlete read in the glossary carry doubts of the reading back: "tiros" for repeats of eight to twenty minutes, "Treinos simples de limiar", "Intervalos em ritmo tempo run", "bloco final de prova" and "ritmo de meia distância" for a run (step 9 of the languages) | A name on the Calendar may be read as another thing | Open, the athlete's to answer: questions of `docs/glossary.md`, section 4. They stay as they are until then |
