@@ -5412,8 +5412,8 @@ hours, and about half an hour a day more of runners.
     which derives another key: neither opens as the other. `app/ingestion/garmin_token.py`
     alone reads and writes it. One that does not open, or has an hour or less left
     (`LEFT_AT_LEAST`, a default no source backs), reads as none.
-  - It is thrown away after a run that ended `rate_limited` or `unauthorized`: Garmin answered a
-    request made with it with a 429, too many requests, or a 401, the token not accepted (7.8).
+  - It is thrown away the moment Garmin answers a request made with it with a 429, too many
+    requests, or a 401, the token not accepted, before anything else of the run (7.8).
     Any other answer keeps it. It is thrown away too at the next run of the job after the
     Garmin key is taken out. Without `CREDENTIALS_KEY` it is used for the run that asked for it
     and not stored. The check of 7.8 keeps its own in memory for one run.
@@ -6654,8 +6654,9 @@ while Garmin is asked, and nothing is asked twice in a run.
 | `unreachable` | The list got no answer, or a status from 501 to 599; or a file was not given, whatever else Garmin answered |
 | `other` | The list got any other answer, one that does not fit or is over 12 MB included |
 
-After `rate_limited` and `unauthorized` the kept token is thrown away, so nothing asks Garmin
-before the next day's request. A fault of ours, or a host that cuts the request, leaves the row
+The kept token is thrown away the moment Garmin answers with a limit or a refusal, before the
+numbers and the row's end, so nothing asks Garmin before the next day's request, whatever then
+happens to the run. A fault of ours, or a host that cuts the request, leaves the row
 without an end (R782).
 
 - **A run erases, hides and marks nothing as gone.** What it could not do, a later one finds in

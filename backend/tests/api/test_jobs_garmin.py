@@ -18,6 +18,7 @@ from sqlalchemy.pool import QueuePool
 
 from app.api import jobs
 from app.db.models import Account, GarminConnection, GarminTry
+from app.ingestion import garmin_fetch
 from app.ingestion.garmin import Answer, GarminReads, Outcome, Token, request_token
 from app.ingestion.garmin_fetch import Ended
 from app.ingestion.garmin_token import keep
@@ -351,7 +352,11 @@ def test_whatever_comes_of_the_try_the_job_answers_204_and_asks_once_a_day(
 def test_whatever_garmin_answers_the_job_answers_204(
     service: Service, monkeypatch: pytest.MonkeyPatch, ended: Ended | None
 ) -> None:
-    def fetched(*_: object, **__: object) -> Ended | None:
+    def fetched(*_: object, refused: Callable[[], None], **__: object) -> Ended | None:
+        # As the run does, at the answer itself.
+        if ended in ("rate_limited", "unauthorized"):
+            refused()
+            assert not keeps_a_token(service.engine)
         return ended
 
     monkeypatch.setattr(jobs, "fetch_once", fetched)
@@ -407,6 +412,40 @@ def test_too_many_requests_in_the_middle_of_a_run_asks_nothing_until_the_next_da
     assert service.call(NOW + DAY) == 204
     assert garmin.requests[0] == "token"
     assert taken(service.engine) == {3, 2, 1}
+
+
+def test_a_token_refused_is_thrown_away_and_nothing_is_asked_three_hours_later(
+    service: Service, garmin: Garmin
+) -> None:
+    garmin.fail("list", 401)
+
+    assert service.call() == 204
+
+    assert [row.ended for row in runs(service.engine)] == ["unauthorized"]
+    assert not keeps_a_token(service.engine)
+    garmin.requests.clear()
+    assert service.call(NOW + THREE_HOURS) == 204
+    assert garmin.requests == []
+
+
+def test_a_limit_throws_the_token_away_though_our_numbers_then_break(
+    service: Service, garmin: Garmin, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rides(garmin, 2, 1, newest=NOW - DAY)
+    garmin.fail("file", 429, garmin_id=1)
+
+    def broken(*_: object, **__: object) -> NoReturn:
+        raise ValueError("made up")
+
+    monkeypatch.setattr(garmin_fetch, "after_taking", broken)
+
+    assert service.call() == 500
+
+    assert taken(service.engine) == {2}
+    assert not keeps_a_token(service.engine)
+    garmin.requests.clear()
+    assert service.call(NOW + THREE_HOURS) == 204
+    assert garmin.requests == []
 
 
 # --- its time -------------------------------------------------------------------------------------

@@ -78,20 +78,42 @@ type Run = Callable[..., Ended | None]
 
 
 @pytest.fixture
-def run(engine: Engine, account_id: uuid.UUID, athlete_id: uuid.UUID, garmin: FakeGarmin) -> Run:
+def refusals() -> list[str]:
+    """What a run says when Garmin limits it or refuses its token, and what a test adds to it."""
+    return []
+
+
+@pytest.fixture
+def run(
+    engine: Engine,
+    account_id: uuid.UUID,
+    athlete_id: uuid.UUID,
+    garmin: FakeGarmin,
+    refusals: list[str],
+) -> Run:
     """One run at `now`, `already` seconds after its caller began, on the stand-in's clock."""
+
+    def refused() -> None:
+        # The row of the run is not ended yet.
+        assert runs(engine)[-1].ended is None
+        refusals.append("refused")
 
     def once(now: datetime = NOW, *, already: float = 0.0) -> Ended | None:
         began = garmin.clock()
+        said = refusals.count("refused")
         with garmin.open(TOKEN) as reads:
-            return fetch_once(
+            ended = fetch_once(
                 engine,
                 account_id,
                 athlete_id,
                 reads,
                 now=now,
                 elapsed=lambda: already + garmin.clock() - began,
+                refused=refused,
             )
+        # Once for a limit or a refused token, and never for any other ending, in every test.
+        assert refusals.count("refused") - said == (ended in ("rate_limited", "unauthorized"))
+        return ended
 
     return once
 
@@ -274,7 +296,13 @@ def test_no_connection_is_checked_out_while_garmin_is_asked(
     nights(garmin, TODAY)
 
     ended = fetch_once(
-        engine, account_id, athlete_id, garmin.open(TOKEN), now=NOW, elapsed=garmin.clock
+        engine,
+        account_id,
+        athlete_id,
+        garmin.open(TOKEN),
+        now=NOW,
+        elapsed=garmin.clock,
+        refused=lambda: pytest.fail("nothing was refused"),
     )
 
     assert ended == "done"
@@ -466,6 +494,44 @@ def test_a_list_too_large_ends_the_run_as_other(
 
     assert garmin.requests == ["list"]
     assert unread(engine) == {}
+
+
+# --- a limit, or a token refused ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("call", ["list", "sleep", "hrv", "summaries", "file"])
+@pytest.mark.parametrize(("status", "ended"), [(401, "unauthorized"), (429, "rate_limited")])
+def test_a_limit_or_a_refusal_is_said_at_once_before_anything_of_ours(
+    garmin: FakeGarmin,
+    run: Run,
+    refusals: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+    call: Call,
+    status: int,
+    ended: Ended,
+) -> None:
+    rides(garmin, 2, 1)
+    nights(garmin, TODAY)
+    # At a file, the second: the first was stored and has its numbers to come.
+    garmin.fail(call, status, garmin_id=1 if call == "file" else None)
+    monkeypatch.setattr(garmin_fetch, "after_taking", lambda *_, **__: refusals.append("numbers"))
+
+    assert run() == ended
+
+    assert refusals == (["refused", "numbers"] if call == "file" else ["refused"])
+
+
+@pytest.mark.parametrize("call", ["list", "sleep", "file"])
+@pytest.mark.parametrize("status", [400, 403, 404, 500, 503, None])
+def test_any_other_failure_says_no_refusal(
+    garmin: FakeGarmin, run: Run, refusals: list[str], call: Call, status: int | None
+) -> None:
+    rides(garmin, 1)
+    garmin.fail(call, status)
+
+    run()
+
+    assert refusals == []
 
 
 # --- the daily values -----------------------------------------------------------------------------

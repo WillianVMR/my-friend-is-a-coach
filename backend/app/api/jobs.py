@@ -288,22 +288,24 @@ def _fetch_from_garmin(request: Request, started: float) -> None:
         owner = session.scalars(select(Account).where(Account.owner)).one()
         account_id, athlete_id = owner.id, athlete_id_of_account(session, owner)
 
+    def throw_the_token_away() -> None:
+        # Without it nothing asks Garmin before the next day's request.
+        with Session(engine) as session, session.begin():
+            drop(session, account_id)
+
     token = _garmin_token(request, account_id, now)
     if token is None or athlete_id is None:
         return
     with request.app.state.open_garmin(token.value) as reads:
-        ended = fetch_once(
+        fetch_once(
             engine,
             account_id,
             athlete_id,
             reads,
             now=now,
             elapsed=lambda: monotonic() - started,
+            refused=throw_the_token_away,
         )
-    if ended in ("rate_limited", "unauthorized"):
-        # Without it nothing asks Garmin before the next day's request.
-        with Session(engine) as session, session.begin():
-            drop(session, account_id)
 
 
 def _garmin_token(request: Request, account_id: uuid.UUID, now: datetime) -> Token | None:

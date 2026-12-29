@@ -54,18 +54,21 @@ def fetch_once(
     *,
     now: datetime,
     elapsed: Callable[[], float],
+    refused: Callable[[], None],
 ) -> Ended | None:
     """One run: the list, the daily values, the files, the numbers.
 
     None when a run began less than five minutes ago and has not ended. `elapsed` is the seconds
-    since the caller began, which has its own time to keep to. What is not Garmin's fault leaves
-    here, and the row then stays without an end.
+    since the caller began, which has its own time to keep to. `refused` is called once, when
+    Garmin limits a request or refuses the token, before anything else of ours runs: a fault of
+    ours after it, or a host that cuts the request, must not leave that token to be used again.
+    What is not Garmin's fault leaves here, and the row then stays without an end.
     """
     before = elapsed()
     run_id = _begin(engine, account_id, now)
     if run_id is None:
         return None
-    run = _Run(engine, run_id, account_id, athlete_id, reads, now, elapsed)
+    run = _Run(engine, run_id, account_id, athlete_id, reads, now, elapsed, refused)
 
     def end(ended: Ended, **counts: int) -> Ended:
         ended_at = now + timedelta(seconds=elapsed() - before)
@@ -78,7 +81,7 @@ def fetch_once(
     try:
         listed = reads.activities(first, today)
     except GarminError as error:
-        return end(_code(error.kind))
+        return end(_refusal(run, error) or _code(error.kind))
     found = _sorted(run, listed)
     _write(engine, run_id, **_counts(found))
 
@@ -116,6 +119,7 @@ class _Run:
     reads: GarminReads
     now: datetime
     elapsed: Callable[[], float]
+    refused: Callable[[], None]
 
 
 def _begin(engine: Engine, account_id: uuid.UUID, now: datetime) -> uuid.UUID | None:
@@ -155,6 +159,14 @@ def _code(kind: ErrorKind) -> Ended:
     return "other" if kind == "too_large" else kind
 
 
+def _refusal(run: _Run, error: GarminError) -> Ended | None:
+    """The code of a limit or of a token refused, once the caller was told; None for another."""
+    if error.kind == "rate_limited" or error.kind == "unauthorized":
+        run.refused()
+        return error.kind
+    return None
+
+
 def _fill_the_days(run: _Run, first: date, last: date) -> tuple[Ended | None, Filled]:
     """Fill the daily values that are missing. A code when Garmin wants nothing more asked.
 
@@ -171,9 +183,7 @@ def _fill_the_days(run: _Run, first: date, last: date) -> tuple[Ended | None, Fi
             run.reads.sleep(*span), run.reads.hrv(*span), run.reads.summary_resting(*span)
         )
     except GarminError as error:
-        if error.kind == "rate_limited" or error.kind == "unauthorized":
-            return error.kind, nothing
-        return None, nothing
+        return _refusal(run, error), nothing
     with Session(run.engine) as session, session.begin():
         if not hold_the_sync_lock(session, run.athlete_id):
             return None, nothing
@@ -199,8 +209,8 @@ def _take_the_files(
         try:
             data = run.reads.activity_file(garmin_id, within=FILE_SECONDS)
         except GarminError as error:
-            if error.kind == "rate_limited" or error.kind == "unauthorized":
-                return error.kind, added
+            if (ended := _refusal(run, error)) is not None:
+                return ended, added
             if error.kind != "too_large":
                 _stop_at(run, garmin_id, "not_answered")
                 return "unreachable", added
