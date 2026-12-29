@@ -15,7 +15,12 @@ import {
 import { useWords } from '../../words/useLanguage'
 import styles from './activity.module.css'
 import own from './recording.module.css'
-import { climbsWords, recordingWords, repeatsWords } from './recordingWords'
+import {
+  climbAverageWords,
+  climbsWords,
+  recordingWords,
+  repeatsWords,
+} from './recordingWords'
 
 /**
  * The climbs of the road, one by one (spec 4.1): how long and how steep each
@@ -26,6 +31,7 @@ import { climbsWords, recordingWords, repeatsWords } from './recordingWords'
  */
 export function ClimbsTable({ found }: { found: RecordingClimbs }) {
   const words = useWords(climbsWords)
+  const averages = useWords(climbAverageWords)
   const headingId = useId()
   const { climbs } = found
   const least = [
@@ -34,6 +40,12 @@ export function ClimbsTable({ found }: { found: RecordingClimbs }) {
   ] as const
   const withPower = climbs.some((row) => row.power !== null)
   const withPace = climbs.some((row) => row.pace !== null)
+  const averaged = [
+    averages.gradient,
+    averages.heartRate,
+    ...(withPower ? [averages.power] : []),
+    ...(withPace ? [averages.pace] : []),
+  ]
 
   return (
     <div className={own.repeats}>
@@ -78,6 +90,7 @@ export function ClimbsTable({ found }: { found: RecordingClimbs }) {
           </div>
           <div className={own.notes}>
             {climbs.some((row) => row.flagged) && <p>{words.flaggedNote}</p>}
+            <p>{words.averagesNote(averaged)}</p>
             <p>{words.ruleNote(...least)}</p>
             <p>{words.timeNote}</p>
           </div>

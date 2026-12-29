@@ -868,7 +868,7 @@ const CLIMB_HEADS = [
 ]
 const CLIMB_BOXES =
   'On the altitude chart, the shaded boxes are the climbs: each from its start to its top, as tall as the height gained.'
-const RULE = 'A climb here is 500 m or longer at 3% or steeper.'
+const RULE = 'A climb here is 500 m or longer at an average of 3% or steeper.'
 const ON_THE_CLOCK =
   "The time is on the recording's clock, so a pause on the way up counts."
 const FLAGGED_CLIMB =
@@ -924,7 +924,14 @@ describe('the climbs', () => {
     expect(
       screen.getByRole('heading', { level: 3, name: 'Climbs' }),
     ).toBeInTheDocument()
-    expect(screen.getByText(RULE)).toBeInTheDocument()
+    expect(
+      comesBefore(
+        screen.getByText(
+          'Averages over the climb: gradient, heart rate and power.',
+        ),
+        screen.getByText(RULE),
+      ),
+    ).toBe(true)
     expect(screen.getByText(ON_THE_CLOCK)).toBeInTheDocument()
     expect(screen.queryByText(FLAGGED_CLIMB)).toBeNull()
   })
@@ -941,12 +948,20 @@ describe('the climbs', () => {
     const [heads, row] = cellsOf(await climbsTable())
     expect(heads).toEqual([...CLIMB_HEADS, 'Pace'])
     expect(row!.slice(-2)).toEqual(['156 bpm', '5:52/km'])
+    expect(
+      screen.getByText(
+        'Averages over the climb: gradient, heart rate and pace.',
+      ),
+    ).toBeInTheDocument()
   })
 
   it('have neither column where no climb has a power or a pace', async () => {
     openWith({ ...RIDE, climbs: climbing([{ ...CLIMB, power: null }]) })
 
     expect(cellsOf(await climbsTable())[0]).toEqual(CLIMB_HEADS)
+    expect(
+      screen.getByText('Averages over the climb: gradient and heart rate.'),
+    ).toBeInTheDocument()
   })
 
   it('have the same columns on a phone', async () => {
@@ -964,7 +979,7 @@ describe('the climbs', () => {
 
     expect(
       await screen.findByText(
-        'No climb here of 1.2 km or longer at 4% or steeper.',
+        'No climb here of 1.2 km or longer at an average of 4% or steeper.',
       ),
     ).toBeInTheDocument()
     expect(

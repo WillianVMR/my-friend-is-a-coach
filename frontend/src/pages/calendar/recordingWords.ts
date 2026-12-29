@@ -1,5 +1,5 @@
 import { catalog } from '../../words/catalog'
-import { plural } from '../../words/intl'
+import { listOf, plural } from '../../words/intl'
 
 /** What was recorded of an activity, drawn on its page (spec 4.1). */
 export const recordingWords = catalog({
@@ -216,13 +216,15 @@ export const climbsWords = catalog({
     flagged: 'Flagged',
     flaggedNote:
       'Flagged: a check does not trust part of that climb. Its numbers are as recorded.',
+    averagesNote: (columns: string[]) =>
+      `Averages over the climb: ${listOf(columns)}.`,
     ruleNote: (length: string, gradient: string) =>
-      `A climb here is ${length} or longer at ${gradient} or steeper.`,
+      `A climb here is ${length} or longer at an average of ${gradient} or steeper.`,
     timeNote:
       "The time is on the recording's clock, so a pause on the way up counts.",
     /** In the place of the table. */
     noClimb: (length: string, gradient: string) =>
-      `No climb here of ${length} or longer at ${gradient} or steeper.`,
+      `No climb here of ${length} or longer at an average of ${gradient} or steeper.`,
     /** Under the charts, when boxes are drawn on the altitude. */
     boxes:
       'On the altitude chart, the shaded boxes are the climbs: each from its start to its top, as tall as the height gained.',
@@ -242,14 +244,15 @@ export const climbsWords = catalog({
     flagged: 'Sinalizada',
     flaggedNote:
       'Sinalizada: uma verificação não confia em parte dessa subida. Os números estão como foram registrados.',
+    averagesNote: (columns) => `Médias ao longo da subida: ${listOf(columns)}.`,
     ruleNote: (length, gradient) =>
-      `Aqui, uma subida tem ${length} ou mais, com inclinação de ${gradient} ou mais.`,
+      `Aqui, uma subida tem ${length} ou mais, com inclinação média de ${gradient} ou mais.`,
     timeNote:
       'O tempo é contado do início ao fim da subida no registro, incluindo as pausas no caminho.',
     noClimb: (length, gradient) =>
-      `Nenhuma subida aqui de ${length} ou mais com inclinação de ${gradient} ou mais.`,
+      `Nenhuma subida aqui de ${length} ou mais com inclinação média de ${gradient} ou mais.`,
     boxes:
-      'No gráfico de altitude, as áreas sombreadas são as subidas: cada uma vai do início ao topo, e a altura é o ganho de altitude.',
+      'No gráfico de altitude, as áreas sombreadas são as subidas: cada uma vai do início ao topo, e a altura da área mostra o ganho de altitude.',
   },
   es: {
     climbs: 'Subidas',
@@ -266,13 +269,37 @@ export const climbsWords = catalog({
     flagged: 'Señalada',
     flaggedNote:
       'Señalada: una comprobación no confía en parte de esa subida. Sus números están como se registraron.',
+    averagesNote: (columns) =>
+      `Medias a lo largo de la subida: ${listOf(columns)}.`,
     ruleNote: (length, gradient) =>
-      `Aquí, una subida tiene ${length} o más, con una pendiente del ${gradient} o más.`,
+      `Aquí, una subida tiene ${length} o más, con una pendiente media del ${gradient} o más.`,
     timeNote:
       'El tiempo se cuenta del inicio al fin de la subida en el registro, incluidas las pausas en el camino.',
     noClimb: (length, gradient) =>
-      `Ninguna subida aquí de ${length} o más con una pendiente del ${gradient} o más.`,
+      `Ninguna subida aquí de ${length} o más con una pendiente media del ${gradient} o más.`,
     boxes:
-      'En el gráfico de altitud, las áreas sombreadas son las subidas: cada una va del inicio a la cima y su altura es el desnivel.',
+      'En el gráfico de altitud, las áreas sombreadas son las subidas: cada una va del inicio a la cima, y la altura del área muestra el desnivel.',
+  },
+})
+
+/** The columns of the climbs that are averages, as the note under the table names them. */
+export const climbAverageWords = catalog({
+  en: {
+    gradient: 'gradient',
+    heartRate: 'heart rate',
+    power: 'power',
+    pace: 'pace',
+  },
+  pt: {
+    gradient: 'inclinação',
+    heartRate: 'FC',
+    power: 'potência',
+    pace: 'ritmo',
+  },
+  es: {
+    gradient: 'pendiente',
+    heartRate: 'FC',
+    power: 'potencia',
+    pace: 'ritmo',
   },
 })
