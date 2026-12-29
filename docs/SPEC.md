@@ -168,7 +168,8 @@ planning and checking, writers on Opus in parallel worktrees, one stream each (1
 - **Numbers and dates** are shown in the language's own form, and typed the same way: a
   field in Portuguese or Spanish will read a comma as the decimal mark and refuse a
   point. Units stay metric. A translation never carries a number of its own and never
-  changes a number or a verdict (D1 and D2 stand).
+  changes a number or a verdict (D1 and D2 stand). Since step 10 the numbers on a chart's
+  axis take the language's form too (17).
 - **Who writes the words.** A glossary of the training terms, which the athlete accepts,
   comes before any sentence is translated. No model translates while the application runs.
 - **The order.** The work is built in steps, both languages in each. In production only
@@ -2930,6 +2931,11 @@ there. Step 5 of stage 3 built them (below, 2026-12-07). The Settings screen kee
 listing, under each threshold, the values that held before the one in force (4.4;
 decided by the athlete with the plan of step 5 of stage 3).
 
+**Since step 10 of the languages** (2026-12-29; D23, 16, 17) the whole screen is worded in
+English, Portuguese and Spanish, and so are the numbers on its charts' axes. An activity's name
+is the athlete's own text and stays. In production only English is offered. The words this section quotes
+are the English ones, which that step did not change.
+
 **Built so far** (stage 1):
 
 - Fitness, fatigue and form, with all sports together or one of them and a choice
@@ -3229,7 +3235,8 @@ decided by the athlete with the plan of step 5 of stage 3).
     yet.", and how many still wait. With runs and no fit the lines show, and the server's
     sentence. It loads and fails by itself.
   - Pace curve is written in the three languages, and so are the reading and the fitted curve's
-    words in both sections. The rest of the Power curve section is English inside (R642).
+    words in both sections. The rest of the Power curve section is since step 10 of the languages
+    (R642).
 
 How the screen behaves:
 
@@ -4579,7 +4586,10 @@ unless asked too: `range`, a low and a high for each point, shaded behind the li
 where a point has none; and `dotsAlone` on a series, its values as dots with no line between
 them, under every line. Both charts now measure their width with `useWidth.ts`. Since 2026-12-29 the
 chart of lines can also run over the metres of a road, off unless asked too: its `distance` axis
-(17, step P3b of the page of an activity).
+(17, step P3b of the page of an activity). Since step 10 of the languages, of the same day, a chart
+whose caller gives no `formatTick` keeps d3's own ticks in English, and writes them with the same
+decimals and the language's marks in Portuguese and Spanish (`formatDefaultTick` in
+`frontend/src/format.ts`, 17).
 
 ### 5.3 Repository layout
 
@@ -7758,11 +7768,22 @@ prints counts only, in this order:
    power apart at 3%, 5% and 10%, the variability at 1.03, 1.05 and 1.10.
 4. How far ours lies from theirs, in bands (within 1 point, 2, 5, and more), and how many have
    opposite signs: once under the default limits, and once over the whole recording with no
-   limit, which is nearest to how theirs is made.
+   limit.
+5. How far ours lies from theirs over the recording less a warm-up of 0, 5, 10, 15 or 20
+   minutes and a cool-down of 0, 5 or 10 minutes, with no other limit: for each pair, the
+   rides compared and how many lie within 1 point and within 2.
+6. How many records name both a warm-up and a cool-down of their own, and the bands of part 4
+   for ours over the recording less those two lengths, with no other limit.
 
-**It has not been run yet.** Intervals.icu's value is read from the stored record, under
-`decoupling` and only where it is a JSON number. **Verify:** whether the stored records carry
-that name. The command says how many do, and works with none.
+Intervals.icu's value is read from the stored record, under `decoupling` and only where it is
+a JSON number. The first run confirmed that name (R674). The two lengths of part 6 are read
+the same way, under `icu_warmup_time` and `icu_cooldown_time`, taken as seconds. **Verify:**
+both names are guesses, from memory of their API (R679). The command says how many records
+hold both, prints neither value, and works with none.
+
+**It was run for the first time on 2026-12-29**, with parts 1 to 4 alone. Parts 5 and 6 were
+added after that run and because of it, and have not been run on real training. The counts,
+and what they settle, are in 8.10.
 
 **Measured on 2026-11-30**, on the local copy of a year of trainer rides:
 
@@ -7980,7 +8001,9 @@ order:
    sample stands for the seconds until the next one, and a pause is no time.
 2. **The stretch** is every second after the first 600 *recorded*. A pause in the warm-up does
    not shorten it, so on the recording's own clock the stretch may start later than 600. It
-   goes to the end of the recording. With no second left the ride is too short.
+   goes to the end of the recording, less a cool-down counted in the same recorded seconds,
+   which is 0 by default: only the command of 8.8 asks with another, so the page of an
+   activity leaves nothing out of the end. With no second left the ride is too short.
 3. **A reading.** A second is kept when its power is a number, not negative and no spike
    (7.4), its heart rate is 30 or more, and its place on the clock is known. Zero watts is a
    reading.
@@ -8003,13 +8026,15 @@ within it.
 | Limit | Name | Default |
 |---|---|---|
 | Left out of the start, in seconds recorded | `WARM_UP_SECONDS` | 600 |
+| Left out of the end, in seconds recorded | `COOL_DOWN_SECONDS` | 0 |
 | The fewest seconds kept, so that a half is 20 minutes | `KEPT_SECONDS_MIN` | 2,400 |
 | The largest share of the stretch with no reading | `MISSING_SHARE_MAX` | 0.10 |
 | How far apart the halves' mean power may be, as a share of the first's | `HALVES_APART_MAX` | 0.05 |
 | The highest normalized power over mean power | `VARIABILITY_MAX` | 1.05 |
 
-**No source gives any of the five.** They are defaults, to be settled by the counts of the
-command of 8.8 and then accepted by the athlete. Neither is done yet (R666).
+**No source gives any of the limits.** The cool-down of 0 leaves nothing out. The other five
+are defaults until the athlete accepts each of them, which has not happened (R666). The first
+counts, below, settle none of them.
 
 - **Plain mean power**, not normalized power. It is how Intervals.icu describes its own, so
   ours can be held against theirs; TrainingPeaks uses normalized power. On a stretch this
@@ -8020,6 +8045,54 @@ command of 8.8 and then accepted by the athlete. Neither is done yet (R666).
 - **Worked out when read, stored nowhere.** `MODEL_VERSION` stays as it is and no activity is
   due again, so a changed limit shows at the next read, on past rides too.
 - **Intervals.icu's own value** is read by the command of 8.8 alone, and shown nowhere.
+
+**The first run of the check.** The command of 8.8 was run on 2026-12-29 by another working
+session of this project, called lane A, and not by the athlete. It read the local development
+copy, the first import of four weeks before: 269 activities, of which 134 are rides on the
+trainer with measured power. The athlete was asked that day and let the counts stand, which
+accepts no number.
+
+All 134 rides have a time and a power stream, and 132 hold Intervals.icu's `decoupling` as a
+number. Under the default limits:
+
+| Measured | Holes | Too short | Not steady | No heart rate |
+|---|---|---|---|---|
+| 5 | 3 | 79 | 45 | 2 |
+
+With one limit changed and the others at their defaults, the rides measured:
+
+| Limit | Rides measured at each value |
+|---|---|
+| Left out of the start | 0 min: 5; 5 min: 7; 10 min: 5; 15 min: 4; 20 min: 0 |
+| The least time kept | 30 min: 10; 40 min: 5; 60 min: 1 |
+| The halves' power apart | 3%: 4; 5%: 5; 10%: 7 |
+| The highest variability | 1.03: 0; 1.05: 5; 1.10: 13 |
+
+Ours against Intervals.icu's, in points whatever the sign of the difference:
+
+| Ours | Compared | Within 1 | Over 1 to 2 | Over 2 to 5 | Over 5 | Of opposite signs |
+|---|---|---|---|---|---|---|
+| Under the default limits | 5 | 0 | 1 | 1 | 3 | 2 |
+| Over the whole recording, with no limit | 132 | 17 | 21 | 56 | 38 | 25 |
+
+What these counts settle:
+
+- The name `decoupling` is in the stored record (R674).
+- On this copy Steady work gives a number on 5 of the 134 rides. Most of the others are too
+  short or not steady, and the largest count that one limit changed alone gives is 13.
+
+What they do not settle:
+
+- **The value of any limit.** Five measured rides rank nothing.
+- **Whether our formula is Intervals.icu's.** It is not verified: over the whole recording the
+  two numbers are more than 1 point apart on 115 of the 132 rides compared (R673, R680). The
+  likely cause, which has not been shown, is that Intervals.icu leaves out a warm-up and a
+  cool-down taken from a setting of the athlete's there, while ours leaves out ten minutes at
+  the start and nothing at the end. Users and staff say so on its forum, and no official
+  description was found.
+
+Parts 5 and 6 of the command (8.8) are there to find that out. They need one more run, which
+is the athlete's.
 
 ---
 
@@ -27870,7 +27943,8 @@ On the frontend, `src/words`:
   the English one.
 - **Formats.** `format.ts` and the days along a chart are written by `Intl` in the current
   language, and the English is unchanged. Units are the same in every language. Still in
-  their English form in every language: a pace and the ticks of a chart's values (R441), and
+  their English form in every language: a pace until step 7 and the ticks of a chart's values until
+  step 10 (R441), and
   until step 3 Intervals.icu's name for a kind of activity.
 - **Tests** are in English with only English offered, unless one says otherwise
   (`src/test/language.ts`).
@@ -28642,8 +28716,8 @@ catalogs of `thresholdWords.ts` there. No stylesheet changed.
   `thresholdWords.ts`), with an entry for each form a place needs: under its sport's heading,
   alone ("Bike FTP"), inside a sentence with its article ("the bike's FTP") and after a button's
   verb. No code builds a possessive or an article. The preview of a change on Planning reads it
-  too, in the words it had (R545). The English exports stay while Statistics, the goal and the
-  marker goal's form read them (R572).
+  too, in the words it had (R545). The English exports stayed while Statistics, the goal and the
+  marker goal's form read them; the last went with step 10 (R572).
 - **A section's name comes from its id** (`sectionName`, `namedSection`); `sections.ts` holds ids
   alone. What the sections share, such as Save and "Saved.", is `settingsWords`.
 - **A sentence that code joined from pieces is one entry that takes its values**: a refused and a
@@ -29190,6 +29264,115 @@ What it leaves:
   athlete changes goes into a later step. Spanish still has no reader (R709).
 - The words the step picked that nobody has judged (R716).
 - The notes themselves, which speak of a file's fields to whoever keeps the file (R708).
+
+**Step 10, Statistics and the charts.** Built on 2026-12-29 on `languages/statistics`, cut from
+`main` at `7af1cf38`, on the one branch; `development` as of pull request 143 (`1f041496`) was merged
+in after the fixes (`f0bf3b9f`). Its pull request goes to `development`, by the athlete's decision of
+2026-12-29: the lanes' pull requests go there, and `main` takes one merge for each delivery. No
+migration and no dependency. Risks R717 to R727, in [`docs/risks/languages.md`](risks/languages.md).
+In production only English is offered, so nothing an athlete sees has changed, and English reads as
+before.
+
+It words the older part of the Statistics screen, built before the languages, and writes the numbers
+on a chart's axis in the language's form:
+
+- The page's heading; fitness, fatigue and form; the thresholds over time; the older part of the
+  power curve; the group "Data checks" and its five checks.
+- The sections built since, volume, intensity, sessions done as planned, the pace curve and recovery
+  signals, were worded when they were built.
+
+It leaves, on purpose:
+
+- An activity's name, which is the athlete's own text, and the units, Intervals.icu, FTP, LTHR and CSS.
+- The English that `app.athlete.check` prints, which is the command's.
+- "Show all 1 rides", which stays wrong in English. Portuguese and Spanish have the singular (R721).
+
+**The server changed nothing.** The ten routes of the screen can send 23 sentences, and all were
+entries already, in fields typed `Sentence`.
+
+On the frontend:
+
+- **Eight new words files**, and more entries in `powerCurveWords.ts`. Where an entry of another
+  screen says the same thing with the same agreement, the section reads that one (R719).
+- **The ticks of a chart's values** (R441). A chart whose caller gives no `formatTick` wrote them in
+  d3's English form in every language, "1,000" and "0.5". Now `formatDefaultTick`
+  (`frontend/src/format.ts`) keeps d3's tick to the letter in English, and in Portuguese and Spanish
+  writes the same number of decimals with the language's marks and the minus sign English draws
+  (R717). The room at the left is as it was. The charts themselves hold no word.
+- **No text stands in a module's constant**: nine constants that held English are entries, read when
+  drawn. A sentence built from pieces is whole entries with values, and nothing in `pages/statistics`
+  reads `countOf`.
+- **The names of one chart's lines, and of one set of figures, are keys**, so they must differ from
+  one another in each language. A test in Portuguese and Spanish holds it for every chart and set of
+  figures of the step (R718).
+- **The thresholds over time** read the worded names and sources of Settings' `thresholdWords.ts`; a
+  source that stands alone, in the figures and the table, has entries of its own. The English exports
+  `SPORT_NAMES`, `SPOKEN` and `SOURCES` of that file are gone (R572, R595).
+- **Numbers.** A tolerance, a count and a difference are the server's, and a text writes none of its
+  own. A number with a decimal takes the language's mark. A count that English writes with no mark for
+  the thousands has none in the three languages (R720).
+- **The four "None" of the grade-adjusted pace's table are four entries**: a missing pace difference
+  is "Sem valor" / "Sin valor", and a missing verdict "Sem resultado" / "Sin resultado".
+
+**Tests.** A `*.languages.test.tsx` stands beside each section of the step, and the ticks in
+Portuguese and Spanish are in the languages tests of the charts and of `format.ts`. No English test
+was edited: `StatisticsPage.test.tsx` and `StatisticsThresholds.test.tsx` hold every English text of
+the step, and the charts' English tests d3's ticks. Two tests of another language changed with what
+they describe: that of `thresholdWords.ts` lost the case that kept the three exports English, and
+that of the pace curve finds the power curve's section by its worded name.
+
+**Read back by models.** The step's 172 lines were written out in Portuguese and Spanish without the
+English and read by two readers apart, one for each language, each seeing only its own list. The
+Spanish reader said that the background of its session named some topics in English. A third model set
+both beside the English.
+
+- The meaning was another in one line of Portuguese and in two of Spanish. The readers remarked on 41
+  and 31 lines, of which 17 and 19 were to mend by the third model's view; the rest was taste or the
+  reader's mistake.
+- Changed after it, in both languages unless said, and in no English: the verb of the sentence on
+  whose loads the activities bring, where the total is one; "was flagged" as a state, and "counts that
+  part as no power"; the sentence on whose FTP the chart follows; "nothing is asked of it" in four
+  sentences; of the grade-adjusted pace's opening, the clause on the two distances and the last clause,
+  while its first sentence follows the English and stayed; the sentence on asking Intervals.icu for its
+  curve; "need time to meet"; "run or swim"; and two sentences in Spanish alone.
+- Left as they are: the nine forms of "another FTP (LTHR, threshold pace) of yours", at which both
+  readers stopped. On the screen the sentence before them names the value they are another than (R725).
+- Two points are about the English itself and were not changed (R726).
+- What is still open is in `docs/glossary.md`, section 4.
+
+**The checker's look in the mock**, before the changes after the reading back, which are of words only,
+on invented data with every fold opened.
+
+- `/statistics?sports=confirmed` at 375 px in Portuguese, Spanish and English, and at 1280 px in
+  Portuguese. Nothing makes the page wider than the screen, nothing leaves its frame, and every heading
+  is worded. The ticks read "1.000" in Portuguese, "1000" in Spanish and "1,000" in English, and a
+  Spanish percent has its space. No stylesheet changed.
+- Not looked at: the states the mock has no scene for, which are nothing imported, a daily check with no
+  day, no ride to compare, nothing outside a tolerance, a verdict not met for the rides or the curve, a
+  duration with nothing to compare, two or more rides set aside, and Intervals.icu refusing the curve
+  alone (R722); a slow or failing server; and Spanish at 1280 px.
+
+**How it was checked**
+
+On the step's code before the fixes (`ee99f76d`) the checker ran the frontend's lint, format check, type
+check, whole test suite and build, and all passed. On the head with the fixes after the reading back and
+`development` merged in (`f0bf3b9f`), lint, the format check, the type check and the build passed; the
+whole test suite was run twice on a machine under heavy load from other sessions and did not pass whole
+either time. The first run had three failures: a 5-second timeout in `mock/recording.test.ts`, one in
+`mock/words.test.ts`, and the test of `StatisticsPage.test.tsx` that goes back to the login page, which
+did not find the password field in time. The second run had one, the same timeout in
+`mock/recording.test.ts`. The three files run alone passed. None of the three was edited by this step:
+two of them, `mock/recording.test.ts` and `mock/words.test.ts`, test parts of the application the step
+does not change, and the third tests the page it worded. No English test was edited (R727). By the
+repository's rule the whole run that counts is CI's on the pull request. The backend was not run: the
+step changes nothing in it. No model was called and nothing was sent to Intervals.icu.
+
+What it leaves:
+
+- The athlete had not read the Portuguese of this step, and what the athlete changes goes into a later
+  step (R724). Spanish still has no reader (R443).
+- The states nobody has looked at on a screen in Portuguese or Spanish (R722).
+- The coach's panel (step 11) and the choice of a language (step 14).
 
 ### Garmin as a second source
 
@@ -29845,9 +30028,9 @@ sentences of the server's (`steady.yaml`), and the command `app.athlete.decoupli
 (8.8). No migration, no dependency, nothing stored, `MODEL_VERSION` as it was, nothing
 published changed, and no tool of the coach gains a field. Risks R666 to R678.
 
-- **Not done:** the command was not run, on any database with real training. The five limits
-  are not accepted: the athlete does that after its counts (R666). The athlete has not read
-  the Portuguese or the Spanish (R678).
+- **Not done** in that pull request: the command was not run, on any database with real
+  training (its first run is below). The five limits are not accepted: the athlete does that
+  after its counts (R666). The athlete has not read the Portuguese or the Spanish (R678).
 - **Not built here:** the benchmark session, its series and its chart on Statistics, which are
   later pull requests of the same lane; the same measure for a run; a trend of every steady
   ride.
@@ -29860,6 +30043,15 @@ and the frontend's lint, format check, type check and whole suite. All passed. T
 backend suite was left to CI on the pull request. The checker looked at the section in the
 mock, on invented data, at a wide screen and at phone width, in the three languages: measured,
 fallen and risen, and two of the states not measured.
+
+**The lengths left out, and the first run of the check.** Built on 2026-12-29 on
+`benchmarks/check-lengths`, a small pull request with no migration. The command had been run
+that day for the first time, by another working session and not by the athlete, and its counts
+are recorded in 8.10. They show our number and Intervals.icu's apart on most rides, so the
+rule takes a cool-down to leave out, 0 by default, and the command gains its parts 5 and 6
+(8.8), which look for the seconds theirs may leave out. The page of an activity says exactly
+what it said. The five limits are still not accepted (R666). The next run is the athlete's.
+Risks R679 and R680, in [`risks/fuel-benchmarks.md`](risks/fuel-benchmarks.md).
 
 ### Fuelling
 
@@ -30412,7 +30604,7 @@ here.
 | R438 | Planning draws its sections only once it knows whether a week is generated for this week or the next, since their order depends on it (4.2): with a plan stored, `frontend/src/pages/PlanningPage.tsx` waits for `GET /plan/weeks` after `GET /plan`. With no plan stored it asks no weeks and waits for nothing more | The weekly report, the publish status and the coach's status are asked one round trip later than before, and a slow answer about the weeks holds back the whole page and not its own section alone. On a sleeping server the wait is the wake-up's anyway, which `GET /plan` already waits out. Weeks that cannot be read do not hide the rest: the order with the week first is used, with the error at the top | Open, left as it is: told to the athlete on 2026-12-22, who has not ruled on it. No time was measured against the deployed service |
 | R439 | A sentence no catalog knows leaves in English, and nothing says so while the application runs. So does a text that fits two templates, and a stored sentence whose wording has changed since, unless a catalog keeps the old one (R437); and a value that holds its template's own separator is split at the first match (`app/words/catalog.py`, step 1 of the languages) | An athlete reads English in the middle of another language, or a sentence with its values cut in the wrong place | Open until every area is worded: each step that words one lists its sentences in a test that every one of them is known, as step 2 did with its eighteen, step 3 with its fifty-six, step 4 with its seventy-six, step 5 with its seventy-nine, step 6 with its sixty-eight and step 7 with its forty-eight (17). A sentence no list holds is still not seen |
 | R440 | A field typed `Sentence` must have no default text: the API's schema writes a default as an answer would, and is written once (`app/words/door.py`, step 1 of the languages) | The schema would keep that text in the language of whoever asked for it first | Open: said beside the type, and nothing checks it. No field that has the type has a default text (the table of 16) |
-| R441 | A pace keeps its decimal point in Portuguese and Spanish (`formatPace`), because Settings puts that text into fields and into a request and the server does not read a comma. The ticks of a chart's values are in English form too (step 1 of the languages) | "1:40.5" beside "43,2" on one screen | Closed for the pace by step 7 of the languages on 2026-12-28: `formatPace` shows the language's mark, and a field and a request go through `src/words/typed.ts` (4.4). Open for the ticks of a chart. Until the other languages are switched on only the mock shows them |
+| R441 | A pace keeps its decimal point in Portuguese and Spanish (`formatPace`), because Settings puts that text into fields and into a request and the server does not read a comma. The ticks of a chart's values are in English form too (step 1 of the languages) | "1:40.5" beside "43,2" on one screen | Closed for the pace by step 7 of the languages on 2026-12-28: `formatPace` shows the language's mark, and a field and a request go through `src/words/typed.ts` (4.4). Closed for the ticks of a chart by step 10 on 2026-12-29: they take the language's marks (`formatDefaultTick`, 5.2, 17) |
 | R442 | Portuguese and Spanish dates and the grouping of their numbers are the browser's own (`Intl`), and can differ between browsers and versions (step 1 of the languages) | A date or a number written another way than the tests hold, or too long for its place | The tests hold what their own runtime writes. **Verify** on a real phone's browser before the other languages are switched on |
 | R443 | Every word of Portuguese and Spanish comes from a model's knowledge of the languages. The athlete reads the Portuguese; Spanish has no reader named (step 1 of the languages) | Wrong or odd training words, and Spanish shipped with nobody having read it | Open. The glossary comes before any sentence (D23). **Verify**: the athlete names a reader of Spanish, or accepts that there is none |
 | R444 | Wording at the door tries each template on every text that no entry holds as it stands (step 1 of the languages) | With the real catalogs, some hundreds of templates, a large answer in Portuguese or Spanish could be slow. English tries none | Open, not measured: measure it when the first large area is worded |
@@ -30533,10 +30725,10 @@ here.
 | R566 | An aim is shown only while the plan's methodology file is installed with the same hash (8.1, pull request C of the Statistics lane) | Any change to a shipped file takes the aim off every past week planned with it, for good | By design, the Calendar's rule (4.1): the week says why. The planned time stays, since it is stored with the sessions |
 | R567 | The reason of the last failed sync can be the technical text of a call that failed, such as "/athlete/0/activities: HTTP 503", and leaves as it is stored in every language (`SyncStatus.last_error`, 16, step 7 of the languages) | An athlete reads technical English after "Motivo:" | Open, the athlete's to decide: a fixed sentence in its place would change the English too, and the five assertions that hold it |
 | R568 | The mock cannot word a sentence of the server with two values (R450), so the refusal over deletions shows in English there, and so does any refusal the mock builds from numbers (step 7 of the languages) | A look at the mock does not show those translations | Accepted: only the tests of the routes see them worded |
-| R569 | A typed decimal follows the language for the CSS and a marker goal's pace only (4.4, step 7 of the languages). The other fields that take a decimal read a point in every language | In Portuguese and Spanish the marker goal's form says "1:40.5" in its English hint while its field takes a comma, and the fields of one page take different marks | Closed on Settings by step 8 of the languages on 2026-12-29: the marker goal's hint names the mark its field takes, and an event's distance, a triathlon's legs and the weekly hours follow the language with their hints. Open for Statistics, which reads the English names of the thresholds until step 10 (R572), and for the load of a week's brief, a number field (R592) |
+| R569 | A typed decimal follows the language for the CSS and a marker goal's pace only (4.4, step 7 of the languages). The other fields that take a decimal read a point in every language | In Portuguese and Spanish the marker goal's form says "1:40.5" in its English hint while its field takes a comma, and the fields of one page take different marks | Closed on Settings by step 8 of the languages on 2026-12-29: the marker goal's hint names the mark its field takes, and an event's distance, a triathlon's legs and the weekly hours follow the language with their hints. Statistics has no field that takes a decimal, and reads the worded names of the thresholds since step 10 (R572). Open for the load of a week's brief, a number field (R592) |
 | R570 | The point and the comma change places in the whole text of a field, and the frontend judges nothing (`src/words/typed.ts`, step 7 of the languages) | A point typed in Portuguese or Spanish is refused by the server, whose sentence names the form with a comma only for the CSS (`CSS_FORM`). Since step 8 that holds for an event's distance, a triathlon's legs and the weekly hours too: what cannot be read as a number is sent as 0, and the sentence says the bounds | Accepted: the server alone says what can be, and the hint under the field says how a value is written |
 | R571 | Spanish takes the decimal comma everywhere, since the language is `es`, while a reader in Mexico or Central America types a point (step 7 of the languages) | A half second typed with a point is refused there, and since step 8 so is a decimal of a distance, of a leg or of the weekly hours | Open. Spanish has no reader (R443), and nobody has asked for the other form |
-| R572 | The words of a threshold stand in three places: the catalog of Settings (`thresholdWords.ts`), the Calendar's `missingThresholdWords`, which names the FTP and the CSS without their sport, and the English exports kept for Statistics, the goal and the marker goal's form (step 7 of the languages) | A change to one that forgets another is caught only where a test reads both | Open. Step 8 removed the three only the goal still read, `NAMES`, `UNITS` and `typingHint`. `SPORT_NAMES`, `SPOKEN` and `SOURCES` stay for Statistics until step 10 (R595) |
+| R572 | The words of a threshold stand in three places: the catalog of Settings (`thresholdWords.ts`), the Calendar's `missingThresholdWords`, which names the FTP and the CSS without their sport, and the English exports kept for Statistics, the goal and the marker goal's form (step 7 of the languages) | A change to one that forgets another is caught only where a test reads both | Closed for the English exports: step 8 removed the three only the goal still read, `NAMES`, `UNITS` and `typingHint`, and step 10 on 2026-12-29 the last three, `SPORT_NAMES`, `SPOKEN` and `SOURCES`, with Statistics worded. Open, small, for the words that stay apart from that catalog: the Calendar's `missingThresholdWords`, and a source that stands alone on Statistics (`thresholdSourceAloneWords`) |
 | R573 | Zero takes the singular in Portuguese by the plural rule of all the steps, "0 dia", "0 atividade nova" (R477), and is seen often in Settings, as in an import that finds nothing new (step 7 of the languages) | Most Brazilian readers find it odd | Accepted by the athlete on 2026-12-23 (R477). Asked again with step 7 only because Settings shows it often; no answer means it stays. Changing it changes every step's Portuguese |
 | R574 | Counts in the Intervals.icu section of Settings are bare numbers in every language, "1200" (step 7 of the languages) | A large count has no thousands mark, unlike the other numbers of the application | Accepted: the formatter would put a mark into the English, which does not change |
 | R575 | Long names wrap, and were seen in one browser only: "Frequência cardíaca máxima" in the column of names, and the accepting button over missing activities on two lines on a phone. Of the scenes the mock has a part was looked at (17, step 7 of the languages) | A line that reads or fits badly on a screen would not be known | Open. Of the step's 368 lines the rest were read twice by models, the first time without the English, and never seen on a screen |
@@ -30559,7 +30751,7 @@ here.
 | R592 | The load of a week's brief on Planning stays a number field, so it does not take the language's decimal mark by the application's rule (4.4, step 8 of the languages). The cost the plan of the languages gave for typed decimals said that such fields become text fields, and the step changed no field's type | One field that can hold a decimal does not follow the rule of D23 | Open, the athlete's to decide: it is put to the athlete with the step |
 | R593 | A number field, such as the load of a brief or a share of a split, shows and reads what the browser's own language decides, not the application's (step 8 of the languages) | A browser set to English shows a point inside a Portuguese screen | Open. Of these fields the load alone can hold a decimal (R592) |
 | R594 | "1.000 km" in a refusal is written by hand in Portuguese and in Spanish, while the formatter writes "1000" for a number of four digits in Spanish (step 8 of the languages) | The two forms differ, and a reader in Mexico or Central America reads the point as a decimal mark | Open. Spanish has no reader (R443), and nobody has asked for the other form |
-| R595 | English exports still stand beside the catalogs: `SPORT_NAMES`, `SPOKEN` and `SOURCES` of the thresholds for Statistics, and `WEEKDAY_NAMES`, `BRICK_NAMES` and Planning's `SPORT_NAMES` for the coach's cards alone (step 8 of the languages) | A change to one that forgets the catalog is caught only where a test reads both | Open. They go with steps 10 and 11 of the languages |
+| R595 | English exports still stand beside the catalogs: `SPORT_NAMES`, `SPOKEN` and `SOURCES` of the thresholds for Statistics, and `WEEKDAY_NAMES`, `BRICK_NAMES` and Planning's `SPORT_NAMES` for the coach's cards alone (step 8 of the languages) | A change to one that forgets the catalog is caught only where a test reads both | Closed for the thresholds by step 10 of the languages on 2026-12-29: the three are gone, and Statistics reads the catalog. Open for the coach's cards, whose three go with step 11 |
 | R596 | A line of whole sentences grows by doubling: the opening of the preferences has eight forms in each language, and the line of an earlier goal 108 (step 8 of the languages) | One more preference or clause doubles the entries | Accepted. Past that, the line must be rebuilt from clauses that each stand alone |
 | R597 | Two rules of the stylesheet on `:lang()` change the layout in Portuguese and Spanish only: a window's row takes two lines on a wide screen, and the choices of a brick stand in fewer columns (`settings.module.css`, step 8 of the languages) | They were seen in one browser, and no test has a layout. English cuts its three longest kinds of brick at desktop width, which is from before the languages and was left | Open: the English choices are a follow-up |
 | R598 | The hidden end of a name follows a colon or a comma in Portuguese and Spanish, "Alterar: sábado, 5 de dezembro de 2026" (step 8 of the languages) | It was read as text and by the tests' names, and nobody listened to it with a screen reader | Open |
@@ -30606,7 +30798,7 @@ here.
 | R639 | Why there is no critical speed is said in the proposal's sentences, which end "so there is no pace to propose" (`NO_FIT_SENTENCES`, 8.3, pull request 1 of the curves) | On Statistics, where nothing is proposed, the end reads out of place | Accepted: one sentence for one case, shown as sent. Words of their own would be a second entry for each case |
 | R640 | The pace curve rests on outdoor runs with a recording, and the local copy held 4 of them and no day of its year with a fit (R393; 4.3, pull request 1 of the curves) | The section may show few durations, or none, and no critical speed for a long time | Open: it says why. It fills as outdoor runs come in |
 | R641 | The dots of the fitted curve are what a formula gives, not efforts that were held, and as drawn, faint, its ink lies close to the gray of "All time" (`fittedSeries`, 4.3, pull request 1 of the curves) | A dot may be read as a best effort, or the line as the period's | The shape, the name and a sentence under the chart tell it apart, never the color alone. The chart's own file was left to the lane that owns it |
-| R642 | The Power curve section is English inside but for the reading and the fitted curve's words (4.3, pull request 1 of the curves) | A section in two languages at once, once the languages are offered | Accepted until the languages' step for Statistics. Nothing an athlete sees: only English is offered until the last step |
+| R642 | The Power curve section is English inside but for the reading and the fitted curve's words (4.3, pull request 1 of the curves) | A section in two languages at once, once the languages are offered | Closed on 2026-12-29 by step 10 of the languages, which words the rest of the section (4.3, 17) |
 | R643 | The Portuguese and Spanish of the pace curve, the two readings and the new sentence of the server were not read by the athlete, and Spanish has no reader (R443, pull request 1 of the curves) | Wrong or odd words on the two sections once the languages are offered | Open. The terms are in `docs/glossary.md`, under Statistics |
 | R644 | `conditions_check` matches a field by the letters of its name (7.1, pull request 1 of the curves): `tempo` holds `temp`, and a field the athlete defined at Intervals.icu is listed by the name the athlete gave it. A copy far behind does not say which activities came from a file, whose records hold no such field | A field that is no temperature counts in the lines on temperatures, a name of the athlete's own may be printed, and uploads count among the activities without one | Left as it is: the names are printed for a person to tell them apart, and the output is read by the athlete before it is shared |
 | R645 | In Portuguese "no plano" is said of the flat in the pace curve's first sentence, and "nenhum plano" of a training plan in its last (`paceCurveWords.ts`, pull request 1 of the curves) | The first may be read as a pace of the training plan | Open, for the athlete's read of the Portuguese (R643) |
@@ -30627,15 +30819,15 @@ here.
 | R663 | The athlete has not read the Portuguese of the part Fuel, and Spanish has no reader (R443; step F1) | Wrong or odd words on the page once the languages are offered | Open. The terms are in `docs/glossary.md`, under Sessions and their steps. Nothing an athlete sees: only English is offered until the last step of the languages |
 | R664 | The mock answers `fuel` from a small table of its own (step F1) | The table can drift from the file, and a look at the mock would show amounts the server does not give | Left as it is: everything of the mock is invented. A test holds the examples the two sides share to the rule |
 | R665 | The length is the planned one, and a brick's includes its swim and a leg the athlete skipped (10.7, step F1) | With the ride of a brick skipped, its run alone is still advised as after the ride; a session that runs longer than planned has no other target | Left as it is: the page speaks of the plan. A deleted leg does not count |
-| R666 | Every limit of a steady ride's decoupling is a default no source gives, and none was measured: the 10 minutes left out, the 40 minutes kept, the tenth with no reading, the 5% between the halves and the 1.05 of variability (8.10) | A ride a person would call steady is not measured, or an uneven one is | Open. The athlete runs `python -m app.athlete.decoupling_check` (8.8), which counts what each limit alone changes, and then accepts the limits or changes them |
+| R666 | Every limit of a steady ride's decoupling is a default no source gives, and no count has settled one: the 10 minutes left out, the 40 minutes kept, the tenth with no reading, the 5% between the halves and the 1.05 of variability (8.10) | A ride a person would call steady is not measured, or an uneven one is | Open. `python -m app.athlete.decoupling_check` (8.8) counts what each limit alone changes. Its first run was on 2026-12-29, by another working session of this project and not by the athlete, on the local copy of the first import. The athlete let its counts stand that day, which accepts no number, and the counts (8.10) settle no limit's value. Each limit stays a default until the athlete accepts it or changes it |
 | R667 | The stretch goes to the end of the recording (8.10): nothing finds a cool-down or a hard finish, and only the two limits of steadiness keep them out | A short cool-down or a last effort inside those limits lies in the second half and moves the number | Accepted for this pull request. A benchmark session, when it is built, has a planned steady stretch to measure instead |
 | R668 | Halves up to 5% apart in power count as steady, and heart rate is not in proportion to power: a rider's ratio changes with the power alone (8.10) | A second half ridden a little easier shows a fall, and one ridden a little harder a rise, with no drift of the heart rate. By the writer's arithmetic on a made-up rider, whose heart rate is 60 beats and 0.4 for each watt, going from 200 W to 190 W gives 2.2% | Open. The page shows the power of both halves beside the number. The command counts what 3% in place of 5% would leave out |
 | R669 | Pauses are taken out before the ride is cut into halves (8.10) | The heart rate recovers in a long pause, and the seconds after it count as if the ride had gone on, so the number says less than the ride cost | Accepted. No limit on pauses is written, and the command does not count them |
 | R670 | The heart rate follows power late, and no lag is allowed for (8.10) | A change of power near the middle, or a pause, puts some of one half's heart rate in the other's. Over halves of 20 minutes or more the effect is small, which was not measured | Accepted: a lag would be one more number with no source |
 | R671 | One flagged gap or heart-rate dropout anywhere in the stretch is enough for "Too much of this ride's recording is missing or flagged to measure its steady work.", though up to a tenth of the seconds may have no reading (8.10) | A ride of three hours with one dropout of ten seconds is not measured, and the sentence sounds like more | Open. The command counts the rides with holes, but not how many are so for a flag alone |
 | R672 | Heat, a fan, drinking, caffeine, sleep and a rising body temperature move the heart rate as much as fitness does (4.1, 8.10) | The number is read as fitness, or as its loss, when it was a warm room | By design it is not judged, and it is compared with nothing. The page does not name these causes |
-| R673 | Our number may differ from the one Intervals.icu shows for the same ride: the warm-up we leave out, the limits, and what theirs leaves out by a setting of the athlete's (8.8, 8.10) | Two numbers of one name for one ride, on two sites | By design. The command says how far apart they are, as counts; theirs is shown nowhere here |
-| R674 | **Verify:** the name `decoupling` in Intervals.icu's stored record. It is from their public description, and nobody has seen it on a record of this account (8.8) | The command has nothing to compare, and the lane rests on our formula alone | Settled by the first run of the command, which says how many records hold it as a number. It works with none |
+| R673 | Our number may differ from the one Intervals.icu shows for the same ride: the warm-up we leave out, the limits, and what theirs leaves out by a setting of the athlete's (8.8, 8.10) | Two numbers of one name for one ride, on two sites | By design. The command says how far apart they are, as counts. On its first run, on 2026-12-29, 17 of the 132 rides compared over the whole recording were within 1 point and 38 were more than 5 apart; of the 5 compared under the default limits none was within 1 (8.10). That our formula is theirs is not verified (R680). Theirs is shown nowhere here |
+| R674 | The name `decoupling` in Intervals.icu's stored record was taken from their public description, before anybody had seen it on a record of this account (8.8) | The command would have had nothing to compare, and the lane would have rested on our formula alone | Settled: confirmed by the first run of the command, on 2026-12-29, where 132 of the 134 records hold it as a number (8.10) |
 | R675 | **Verify:** the cost on the free host. Three channels of the whole recording are decoded and laid on seconds at each opening of a trainer ride's page, beside the recording's own read, which decodes them too (8.10, 16) | The page of a long ride is slower, and a sleepy service slower still | Open: nothing was timed. The section is read by itself, so the rest of the page does not wait for it. Anything that is no ride on the trainer is answered before a channel is read |
 | R676 | The page of every activity asks this read, a run's and a swim's too, to be told that there is nothing to say (4.1, 16) | One more request at each opening; and a read that fails says so on a page that would have had no such section | Accepted. The other way is for the page to decide which activities have it, and that is the server's |
 | R677 | A limit changed later changes what past rides say, since nothing is stored (8.10) | A ride whose number the athlete remembers says another, or none | By design, as every number worked out when read |

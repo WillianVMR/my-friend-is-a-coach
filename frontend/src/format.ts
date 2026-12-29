@@ -51,8 +51,10 @@ const withMinus = (text: string) => text.replace('-', '\u2212')
 /** Whether two parts are joined as English joins them, instead of by the language's own pattern. */
 const inEnglish = () => currentLanguage() === 'en'
 
-/** A number with the digits it has, ungrouped, and the language's decimal mark. */
-const asItIs = (value: number) => String(value).replace('.', decimalMark())
+/** A number with the digits it has, ungrouped, and the language's decimal mark: 2, 2.5, 1200. */
+export function formatAsItIs(value: number): string {
+  return String(value).replace('.', decimalMark())
+}
 
 /** The moment a calendar day (YYYY-MM-DD) starts, in UTC, so it never shifts with the viewer's time zone. */
 export function dayToDate(day: string): Date {
@@ -92,6 +94,34 @@ export function formatWhole(value: number): string {
   return withMinus(whole().format(value))
 }
 
+const withDecimals = inEachLanguage((locale) => {
+  const byDecimals = new Map<number, Intl.NumberFormat>()
+  return (decimals: number) => {
+    let format = byDecimals.get(decimals)
+    if (!format) {
+      format = new Intl.NumberFormat(locale, {
+        minimumFractionDigits: decimals,
+        maximumFractionDigits: decimals,
+        signDisplay: 'negative',
+      })
+      byDecimals.set(decimals, format)
+    }
+    return format
+  }
+})
+
+/**
+ * A tick of a chart whose caller writes none: 1,000, 250.5, −0.5. `english`
+ * is the tick as d3 writes it, which knows how many decimals the axis needs.
+ * English keeps it as it is; the others write the same decimals with their own
+ * marks.
+ */
+export function formatDefaultTick(value: number, english: string): string {
+  if (inEnglish()) return english
+  const decimals = english.split('.')[1]?.length ?? 0
+  return withMinus(withDecimals()(decimals).format(value))
+}
+
 /** Power in whole watts: 262 W. */
 export function formatWatts(watts: number): string {
   return `${whole().format(watts)} W`
@@ -109,11 +139,11 @@ export function formatHeartRate(beatsPerMinute: number): string {
 
 /** A length of time the way it is said: 45 s, 1 min 15 s, 20 min, 1 h 15 min, 3 h. */
 export function formatDuration(seconds: number): string {
-  if (seconds < 60) return `${asItIs(seconds)} s`
+  if (seconds < 60) return `${formatAsItIs(seconds)} s`
   if (seconds < 3600) {
     const rest = seconds % 60
     const minutes = `${Math.floor(seconds / 60)} min`
-    return rest === 0 ? minutes : `${minutes} ${asItIs(rest)} s`
+    return rest === 0 ? minutes : `${minutes} ${formatAsItIs(rest)} s`
   }
   const rest = Math.floor((seconds % 3600) / 60)
   const hours = `${Math.floor(seconds / 3600)} h`
@@ -135,7 +165,7 @@ export function formatDurationToTheSecond(seconds: number): string {
   ] as const
   return parts
     .filter(([count]) => count !== 0)
-    .map(([count, unit]) => `${asItIs(count)} ${unit}`)
+    .map(([count, unit]) => `${formatAsItIs(count)} ${unit}`)
     .join(' ')
 }
 

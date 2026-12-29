@@ -113,11 +113,11 @@ Rules for every translator.
 
 | English | Where the app says it | Portuguese (Brazil) | Spanish | Note |
 |---|---|---|---|---|
-| Load | "Load" `P/statistics/FitnessSection.tsx:141` | Carga | Carga | Same word everywhere: planned load, target load, the week's load. |
-| Fitness | "Fitness" `P/statistics/FitnessSection.tsx:126` | Condicionamento | Condición física | **?** PT: some keep "fitness" or say CTL. Never "forma": that is Form. ES: "estado físico" is also used; "estado de forma" would clash with Form. |
-| Fatigue | "Fatigue" `P/statistics/FitnessSection.tsx:131` | Fadiga | Fatiga |  |
-| Form | "Form" `P/statistics/FitnessSection.tsx:136` | Forma | Forma | Fitness less fatigue. Everyday "estar em forma" / "estar en forma" means fitness, so never use "forma" for Fitness. |
-| Ramp | "Ramp" `P/statistics/FitnessSection.tsx:140` | Rampa | Rampa | **?** How much fitness changes in a week. The English "ramp rate" and "taxa de rampa" / "tasa de rampa" are also used. "Progressão" is kept for Progression. |
+| Load | "Load" `P/calendar/summaryWords.ts:13` | Carga | Carga | Same word everywhere: planned load, target load, the week's load. |
+| Fitness | "Fitness" `P/calendar/summaryWords.ts:17` | Condicionamento | Condición física | **?** PT: some keep "fitness" or say CTL. Never "forma": that is Form. ES: "estado físico" is also used; "estado de forma" would clash with Form. |
+| Fatigue | "Fatigue" `P/calendar/summaryWords.ts:18` | Fadiga | Fatiga |  |
+| Form | "Form" `P/calendar/summaryWords.ts:19` | Forma | Forma | Fitness less fatigue. Everyday "estar em forma" / "estar en forma" means fitness, so never use "forma" for Fitness. |
+| Ramp | "Ramp" `P/statistics/fitnessWords.ts:15` | Rampa | Rampa | **?** How much fitness changes in a week. The English "ramp rate" and "taxa de rampa" / "tasa de rampa" are also used. "Progressão" is kept for Progression. |
 | The limit on fitness gain (the ramp limit) | "the limit on fitness gain" `P/planning/planWords.ts:97` | Limite de ganho de condicionamento | Límite de aumento de la condición física | **?** What set a target load. ES: "límite de mejora de la condición física" weighed; fitness here is a number, so it goes up. The English no longer says "ramp" there. |
 | Reference load | "Reference load" `P/planning/madeFromWords.ts:23` | Carga de referência | Carga de referencia |  |
 | Unit of stress | "the training day as the unit of stress" `B/words/catalogs/sources.yaml:133` | Unidade de estresse | Unidad de estrés | "Carga" weighed: it is Load. |
@@ -130,9 +130,13 @@ Rules for every translator.
 | Pace | "Pace" `P/ActivityPage.tsx:287` | Ritmo | Ritmo | **?** PT: runners say "pace" at least as often. "Ritmo" picked because it also serves the swim and "ritmo de prova". |
 | A pace and 10 seconds | "at the fastest 100 m training pace and 10 seconds" `B/words/catalogs/sources.yaml:92` | O ritmo, acrescido de 10 segundos | El ritmo, con 10 segundos añadidos | The pace plus the seconds. "E" / "y" weighed, and "mais" / "más", which stood twice in one line. |
 | Grade-adjusted pace | "Grade-adjusted pace" `P/ActivityPage.tsx:291` | Ritmo ajustado à inclinação | Ritmo ajustado a la pendiente | "GAP" is also said. ES: "ajustado al desnivel" is an option. |
+| Grade factor | "Grade factor" `P/statistics/gradeAdjustedPaceCheckWords.ts:38` | Fator de inclinação | Factor de pendiente | Follows Gradient. |
 | Heart-rate load | "The constant of the heart-rate load" `P/settings/ProfileSection.tsx:208` | Carga por frequência cardíaca | Carga por frecuencia cardíaca | "Carga por ritmo" for load from pace. |
+| From pace, from heart rate (whose load) | "Intervals.icu, from pace" `P/statistics/runsAndSwimsCheckWords.ts:42` | Por ritmo, por frequência cardíaca | Por ritmo, por frecuencia cardíaca | Follows Heart-rate load. "A partir do ritmo" / "a partir del ritmo" weighed. |
 | Weighting (of a heart-rate load) | "also needs your weighting" `P/calendar/uploadWords.ts:8` | Ponderação | Ponderación | Settings' "Heart-rate weighting" is "Ponderação da frequência cardíaca" / "Ponderación de la frecuencia cardíaca". |
 | Our load / Our loads | "Our loads" `P/calendar/Summary.tsx:106` | Nossa carga / Nossas cargas | Nuestra carga / Nuestras cargas | "Our" is the app, against Intervals.icu's number. |
+| Ours (the head of a column) | "Ours" `P/statistics/checksWords.ts:25` | Nosso valor | Nuestro valor | **?** Beside a column named Intervals.icu. "Nosso" / "nuestro" alone weighed (section 4). |
+| Points (of load) | "or … points" `P/statistics/checksWords.ts:44` | Pontos | Puntos | The number is the server's. |
 | Worked out here | "Worked out here" `P/calendar/summaryWords.ts:15` | Calculadas aqui | Calculadas aquí | **?** How many of the week's loads are ours: agrees with "cargas". "Nossas cargas" / "Nuestras cargas" is the row above. |
 | Our arithmetic, our reading | "by our arithmetic" `B/words/catalogs/sources.yaml:125` | Cálculo nosso, leitura nossa | Cálculo nuestro, lectura nuestra | "Our" is the app, as in Our load. |
 | The reader's arithmetic (from a study) | "the reader's arithmetic from its tables" `B/words/catalogs/sources.yaml:151` | Cálculo de quem leu o estudo a partir das tabelas dele | Cálculo de quien leyó el estudio a partir de sus tablas | **?** "Cálculo do leitor" / "cálculo del lector" weighed: on the screen the reader is the athlete (section 4). |
@@ -143,6 +147,7 @@ Rules for every translator.
 | Moving time | "Moving time" `P/calendar/activityPageWords.ts:92` | Tempo em movimento | Tiempo en movimiento |  |
 | Start to finish | "Start to finish" `P/calendar/activityPageWords.ts:93` | Do início ao fim | De principio a fin | **?** The name of a time. "Tempo total" / "Tiempo total" weighed. |
 | Distance | "Distance" `P/calendar/activityPageWords.ts:94` | Distância | Distancia |  |
+| Recorded distance; distance with our factor | "Loads on the recorded distance" `P/statistics/gradeAdjustedPaceCheckWords.ts:19` | Distância registrada; distância ajustada pelo nosso fator | Distancia registrada; distancia ajustada por nuestro factor | The factor is Grade factor. "Distância gravada", "distância com nosso fator" / "distancia grabada", "distancia con nuestro factor" weighed. |
 | Miles | "at least four runs of 18 miles or more" `B/words/catalogs/sources.yaml:107` | Milhas; "1,2 milha" | Millas; "1,2 millas" | PT: the singular below two. |
 | Average heart rate | "Average heart rate" `P/calendar/activityPageWords.ts:97` | Frequência cardíaca média | Frecuencia cardíaca media |  |
 | Average power | "Average power" `P/calendar/activityPageWords.ts:98` | Potência média | Potencia media |  |
@@ -246,7 +251,10 @@ Rules for every translator.
 | So there is no … to propose | "so there is no pace to propose" `B/words/catalogs/proposals.yaml:12` | Por isso não há … para propor | Por eso no hay ningún … que proponer |  |
 | Hold from a day (a threshold) | "cannot hold from a day" `B/words/catalogs/thresholds.yaml:40` | Entrar em vigor em | Entrar en vigor en | **?** "Valer a partir de" / "regir desde" weighed. |
 | Holds from (a field) / What held before | "Holds from" `P/settings/thresholdsSectionWords.tsx:58` | Em vigor a partir de / O que estava em vigor antes | Vigente a partir de / Lo que estaba vigente antes | "Em vigor desde" / "vigente desde" says that it holds already. |
+| Holding since (a value) | "holding since" `P/statistics/thresholdsOverTimeWords.tsx:43` | Em vigor desde | Vigente desde | "Válido desde" weighed in both. |
 | Typed by hand (a value) | "typed by hand" `P/settings/thresholdWords.ts:178` | Valor digitado à mão | Valor introducido a mano | ES: "escrito a mano" weighed. |
+| Source (of a threshold's value) | "Source" `P/statistics/thresholdsOverTimeWords.tsx:32` | Origem | Origen | "Fonte" / "fuente" weighed. |
+| Confirmed on | "Confirmed on" `P/statistics/thresholdsOverTimeWords.tsx:38` | Confirmado em | Confirmado el | The head of a column of days. "Data de confirmação" / "fecha de confirmación" weighed. |
 | Taken over (a value from Intervals.icu) | "Nothing is taken over until you confirm it" `P/settings/thresholdsSectionWords.tsx:63` | Adotado | Se adopta | "Copiado" / "se copia" weighed. |
 | Nothing to take | "There is nothing to take" `P/settings/whatTrainingShowsWords.tsx:416` | Nada para adotar | Nada que adoptar | As Taken over. |
 | Intervals.icu holds | "What Intervals.icu holds" `P/settings/thresholdsSectionWords.tsx:61` | Tem | Tiene | "Guarda" is said of the FTP that Zwift and Intervals.icu each keep. |
@@ -260,7 +268,10 @@ Rules for every translator.
 | Behind it (the efforts, the laps) | "The best efforts behind it" `P/settings/whatTrainingShowsWords.tsx:335` | Em que se baseia | En los que se basa | "Por trás de" / "detrás de" weighed. ES agrees: "en las que se basa" of laps. |
 | Against (a value) | "against your FTP" `P/settings/whatTrainingShowsWords.tsx:121` | A diferença em relação a | La diferencia respecto a | "Frente a" weighed. |
 | In line with (a value) | "in line with" `P/settings/whatTrainingShowsWords.tsx:121` | Condiz com | Concuerda con | "Em linha com" / "en línea con" weighed. |
+| Agrees with (a number of Intervals.icu's) | "Rides that agree with Intervals.icu" `P/statistics/ridesCheckWords.ts:27` | Condiz com | Concuerda con | **?** In every data check. "Coincidir" weighed in both: it would say equal (section 4). |
 | Within 2% | "within 2%" `P/settings/whatTrainingShowsWords.tsx:258` | A diferença não passa de 2% | La diferencia no pasa del 2 % | "Dentro de 2%" / "dentro del 2 %" weighed. |
+| Within (a tolerance, in a data check) | "Within …" `P/statistics/checksWords.ts:32` | Diferença de até … ; "com diferença de até …" | Diferencia de hasta (un) … ; "con una diferencia de hasta (un) …" | "Dentro de" weighed in both. ES: "un" before a percent only. |
+| Outside the tolerance; outside a tolerance | "Rides outside the tolerance" `P/statistics/ridesCheckWords.ts:32` | Fora da tolerância; fora de alguma tolerância | Fuera de la tolerancia; fuera de alguna tolerancia | The second is the grade-adjusted pace's, which has more than one. "Fora do limite" / "fuera del margen" weighed. |
 | In time per kilometre / per 100 m | "in time per kilometre" `P/settings/whatTrainingShowsWords.tsx:418` | No tempo por quilômetro / por 100 m | En el tiempo por kilómetro / por 100 m |  |
 | May bring one / raise it / change it | "and may bring one" `P/settings/whatTrainingShowsWords.tsx:64` | Pode trazer / aumentar / alterar | Puede traer / aumentar / modificar | Each names what it is: "uma estimativa", "o ritmo", "o CSS". ES: "subir" weighed. |
 | Read (runs, swims) | "outdoor runs were read" `P/settings/whatTrainingShowsWords.tsx:299` | Analisadas / Analisados | Analizadas | **?** Of what the application read. "Lidas" / "leídas" was first read as by a person. After the days and before the count, so it agrees with no number. |
@@ -273,12 +284,15 @@ Rules for every translator.
 | Ride (one session) | "Ride" `P/planning/words.ts:66` | Pedal | Bici | **?** PT: "pedalada" also used; plural "pedais". ES has no short everyday noun: "Bici" on a card, "salida en bici" in a sentence (indoors, "sesión en bici", which what the rides show in Settings says of every ride, since only the trainer measures power; of either, beside a run of the same day, "sesión de bici"). A race's ride has a row of its own. |
 | Run (sport and session) | "Run" `P/planning/words.ts:67` | Corrida | Carrera | ES: "carrera" is also a race, so races are "prueba" or "competición" here, and "runs" are "sesiones de carrera"; PT: "treinos de corrida", since "uma semana com corridas" reads as a week with races. ES: where the run owns a number, "la carrera a pie". |
 | Swim (sport and session) | "Swim" `P/planning/words.ts:68` | Natação | Natación | Plural: "treinos de natação" / "sesiones de natación". |
+| Runs and swims (together) | "All runs and swims compared" `P/statistics/runsAndSwimsCheckWords.ts:32` | Treinos de corrida e de natação | Sesiones de carrera y de natación | PT: "corridas e treinos de natação" weighed: two genders. As the names of two groups: "Corridas", "Treinos de natação" (section 4) / "Sesiones de carrera", "Sesiones de natación". |
+| Ride, Run (the head of a column of names) | "Ride" `P/statistics/ridesCheckWords.ts:37` | Pedal, Corrida | Sesión en bici, Sesión de carrera | ES: "Bici", "Carrera" weighed: a sport, or a race. |
 | Cycling / Running / Swimming / Triathlon | "Cycling" `P/settings/goalWords.ts:20` | Ciclismo / Corrida / Natação / Triathlon | Ciclismo / Carrera / Natación / Triatlón | **?** PT: "triatlo" is the dictionary's form in Brazil; "triathlon" is what athletes and federation write. |
 | Easy riding / running / swimming | "Easy riding that brings" `B/planner/model.py:63` | Pedal leve / corrida leve / natação leve | Pedaleo suave / carrera suave / natación suave | Follows Easy session. ES: "bici suave" was the draft's. |
 | Easy spinning (between repeats) | "with easy spinning between" `B/words/catalogs/templates.yaml:122` | Pedal leve | Pedaleo suave | **?** PT: "giro leve" weighed. |
 | On the trainer | "On the trainer" `P/PlannedSessionPage.tsx:99` | No rolo | En rodillo | The turbo trainer, never a person. PT: "no smart trainer" too. ES: "rodillo" is understood widely; some countries say "simulador". |
 | Outdoors | "Outdoors" `P/PlannedSessionPage.tsx:100` | Ao ar livre | Al aire libre | PT: "na rua" is the spoken form. |
 | Outdoor ride | "An outdoor ride has heart rate targets only." `B/words/catalogs/rules.yaml:210` | Pedal ao ar livre | Salida en bici al aire libre | Follows Ride and Outdoors. |
+| Ride with power | "Ride with power" `P/statistics/heartRateCheckWords.ts:49` | Pedal com potência | Sesión en bici con potencia | "Pedal com medidor" / "sesión con medidor" weighed. |
 | On the treadmill | "On the treadmill" `P/PlannedSessionPage.tsx:101` | Na esteira | En cinta | ES: "caminadora" (Mexico), "trotadora" (Chile). "Cinta" is the most widely understood. |
 | In the pool | "In the pool" `P/PlannedSessionPage.tsx:102` | Na piscina | En piscina | ES: "alberca" (Mexico), "pileta" (Argentina); "piscina" is understood in both. |
 | In open water | "In open water" `P/PlannedSessionPage.tsx:103` | Em águas abertas | En aguas abiertas |  |
@@ -400,10 +414,13 @@ Rules for every translator.
 | Broken rule | "A broken rule is a warning" `P/planning/violationWords.ts:14` | Regra quebrada | Regla incumplida | Of a week: "Regras que esta semana quebra" / "Reglas que incumple esta semana". Follows Breaks a rule. |
 | New (of a broken rule) | "New" `P/planning/violationWords.ts:23` | Nova | Nueva | Agrees with "regra" / "regla". Another thing said to be new has its own entry. |
 | None. (of broken rules) | "None." `P/planning/violationWords.ts:21` | Nenhuma. | Ninguna. | Agrees with "regra" / "regla". Of sessions it is an entry of its own: "Nenhum." / "Ninguna.". |
+| None (a pace; a load) | "None" `P/statistics/gradeAdjustedPaceCheckWords.ts:46` | Nenhum; Nenhuma | Ninguno; Ninguna | In a table, in place of what a run does not carry. Agrees with "ritmo" and with "carga". "Sem valor" / "Sin valor" weighed. |
+| None (a pace difference; whether it agrees) | "None" `P/statistics/gradeAdjustedPaceCheckWords.ts:48` | Sem valor; Sem resultado | Sin valor; Sin resultado | "Nenhuma" / "ninguna" of a difference would say that the two are equal. |
 | Work in range | "Work in range" `P/calendar/matchedWords.tsx:35` | Esforço dentro da faixa | Trabajo dentro del rango |  |
 | Not done or not read | "Not done or not read" `P/calendar/matchedWords.tsx:45` | Não feito ou não lido | No hecho o no leído |  |
 | Not measured | "Not measured." `P/calendar/matchedWords.tsx:47` | Não medido | No medido |  |
 | Not checked | "Not checked." `P/calendar/matchedWords.tsx:49` | Não verificado | No comprobado |  |
+| Met / Not met (a data check) | "Met" `P/statistics/checksWords.ts:29` | Cumpre / Não cumpre | Cumple / No cumple | **?** Whether enough agrees. "Atendido" / "cumplido" weighed (section 4). |
 | Held (a ceiling) | "Held." `P/calendar/matchedWords.tsx:50` | Respeitado | Respetado | **?** Agrees with "teto" / "techo". "Mantido" / "Mantenido" weighed. |
 | Over (a ceiling) | "Over." `P/calendar/matchedWords.tsx:51` | Ultrapassado | Superado | **?** PT: it also means out of date. "Acima" / "Por encima" would repeat in the next line. |
 | Held (what a repeat held against its target) | "Held" `P/calendar/recordingWords.ts:114` | Média | Media | The head of a column: the mean of the whole repeat. "Mantido" / "Mantenido" weighed: alone as a column's head it read as a status. Apart from Held of a ceiling, "Respeitado" / "Respetado". |
@@ -683,7 +700,7 @@ Rules for every translator.
 | Coach | "Coach" `P/settings/sections.ts:16` | Treinador | Entrenador | **?** "Coach" is said in both and has no gender by itself; in Brazil it also brings the life coach to mind. The app's name stays in English. |
 | Profile / Preferences | "Preferences" `P/settings/sections.ts:14` | Perfil / Preferências | Perfil / Preferencias |  |
 | History | "History" `P/planning/HistoryPart.tsx:54` | Histórico | Historial |  |
-| Data check | "Data check: rides" `P/statistics/RidesCheckSection.tsx:40` | Conferência dos dados | Comprobación de datos |  |
+| Data check | "Data check: rides" `P/statistics/ridesCheckWords.ts:13` | Conferência dos dados (plural: conferências dos dados) | Comprobación de datos (plural: comprobaciones de datos) | **?** "Verificação" / "verificación" weighed: it is the cross-check of Settings (section 4). |
 | Generate | "Generate" `P/planning/GenerateBlock.tsx:213` | Gerar | Generar |  |
 | Generate again | "Generate again" `P/planning/GenerateBlock.tsx:212` | Gerar de novo | Generar de nuevo | Replaces the whole week. Must stay apart from Make again. |
 | Make again | "Make again" `P/planning/MakeAgain.tsx:39` | Refazer | Rehacer | Keeps what is locked and what was done. |
@@ -711,6 +728,7 @@ Rules for every translator.
 | On this page | "On this page" `S/components/sharedWords.ts:11` | Nesta página | En esta página |  |
 | Chart | "Moment shown in the charts" `P/calendar/recordingWords.ts:21` | Gráfico | Gráfico |  |
 | Untitled | "Untitled" `P/calendar/sharedCalendarWords.ts:11` | Sem título | Sin título | On the page only: the coach is given the English. |
+| Untitled ride, run, swim, activity | "Untitled ride" `P/statistics/checksWords.ts:49` | Pedal, Corrida, Treino de natação, Atividade sem título | Sesión en bici, Sesión de carrera, Sesión de natación, Actividad sin título | "Sem nome" / "sin nombre" weighed. ES: "Carrera sin título" reads as a race. |
 | Change (a session; its length, its level) | "Change length" `P/planning/editorWords.ts:159` | Alterar; Alterar a duração, Alterar o nível | Modificar; Modificar la duración, Modificar el nivel | "Mudar" / "cambiar" weighed. As Changed by hand. The article keeps it from reading as a label. |
 | Move | "Move" `P/planning/editorWords.ts:156` | Mover | Mover | "Mudar de dia" / "cambiar de día" weighed: the start can change alone. |
 | Add a session | "Add a session" `P/planning/editorWords.ts:23` | Adicionar um treino | Añadir una sesión | ES: "agregar" in Latin America. |
@@ -749,19 +767,23 @@ Rules for every translator.
 
 | English | Where the app says it | Portuguese (Brazil) | Spanish | Note |
 |---|---|---|---|---|
+| Thresholds over time | "Thresholds over time" `P/statistics/thresholdsOverTimeWords.tsx:11` | Limiares ao longo do tempo | Umbrales a lo largo del tiempo | The heading. "Histórico de limiares" / "historial de umbrales" weighed. |
 | Volume | "Volume" `P/statistics/volumeWords.ts:6` | Volume | Volumen | The heading: the hours and the load of each week. |
 | Show (hours or load) | "Show" `P/statistics/volumeWords.ts:8` | Mostrar | Mostrar | Before the choice between the two. |
 | Hours | "Hours" `P/statistics/volumeWords.ts:9` | Horas | Horas |  |
 | Strength | "Strength" `P/statistics/volumeWords.ts:14` | Força | Fuerza | A part of the week's volume. The Calendar names the session by its type: Weight training. |
 | Other (any other sport) | "Other" `P/statistics/volumeWords.ts:15` | Outros | Otros | Agrees with "esportes" / "deportes". |
+| Other (an activity) | "Other" `P/statistics/heartRateCheckWords.ts:51` | Outra | Otra | Under Kind, in a data check. Agrees with "atividade" / "actividad". "Outro tipo" / "otro tipo" weighed. |
 | Total | "Total" `P/statistics/volumeWords.ts:16` | Total | Total |  |
 | Period | "Period" `P/statistics/weeksWords.ts:7` | Período | Periodo | ES: "período" is also correct. |
+| All (the whole period) | "All" `P/statistics/fitnessWords.ts:11` | Tudo | Todo | "Todo o histórico" / "todo el historial" weighed. |
 | Bars | "Bars" `P/statistics/weeksWords.ts:13` | Barras | Barras | Before the choice of what a bar stands for. |
 | Each week | "Each week" `P/statistics/weeksWords.ts:14` | Cada semana | Cada semana |  |
 | Four weeks | "Four weeks" `P/statistics/weeksWords.ts:15` | Quatro semanas | Cuatro semanas | A week together with the three before it. |
 | (under way) | "(under way)" `P/statistics/weeksWords.ts:20` | (em andamento) | (en curso) | After the name of the week that holds today. |
 | Week shown | "Week shown" `P/statistics/weeksWords.ts:21` | Semana mostrada | Semana mostrada |  |
 | Back to this week | "Back to this week" `P/statistics/weeksWords.ts:23` | Voltar a esta semana | Volver a esta semana |  |
+| Back to the last day / Back to today | "Back to the last day" `P/statistics/fitnessWords.ts:16` | Voltar ao último dia / Voltar a hoje | Volver al último día / Volver a hoy | "Ir para o último dia" / "ir al último día" weighed. |
 | Show as table | "Show as table" `P/statistics/weeksWords.ts:24` | Mostrar como tabela | Mostrar como tabla |  |
 | Hide the table | "Hide the table" `P/statistics/weeksWords.ts:25` | Ocultar a tabela | Ocultar la tabla |  |
 | Sessions done as planned | "Sessions done as planned" `P/statistics/complianceWords.ts:10` | Treinos feitos como planejado | Sesiones hechas según lo planificado | The heading. Follows Done as planned. |
@@ -806,6 +828,7 @@ Rules for every translator.
 | Sleep | "Sleep" `P/statistics/recoveryWords.ts:16` | Sono | Sueño |  |
 | 3 months | "months" `P/statistics/recoveryWords.ts:17` | meses (um: mês) | meses (uno: mes) | A period, after its number. |
 | Night shown | "Night shown" `P/statistics/recoveryWords.ts:19` | Noite mostrada | Noche mostrada | Follows Week shown. |
+| Day shown | "Day shown" `P/statistics/fitnessWords.ts:12` | Dia mostrado | Día mostrado | Follows Week shown. |
 | Back to the newest night | "Back to the newest night" `P/statistics/recoveryWords.ts:21` | Voltar à noite mais recente | Volver a la noche más reciente |  |
 | Day | "Day" `P/statistics/recoveryWords.ts:22` | Dia | Día | The name of a figure and the head of a column. |
 | 7-day average | "-day average" `P/statistics/recoveryWords.ts:23` | Média de 7 dias | Media de 7 días |  |
@@ -817,6 +840,15 @@ Rules for every translator.
 | By night | "by night" `P/statistics/recoveryWords.ts:34` | por noite | por noche | The table's caption, after the signal's name. |
 | Sleep below your usual (any night) | "Sleep more than 90 minutes below your usual." `B/words/catalogs/statistics.yaml:16` | Sono mais de 90 minutos abaixo do seu habitual. | Sueño más de 90 minutos por debajo de lo habitual en ti. | Readiness says "Last night's sleep" of last night alone. |
 | Not enough nights for an average | "Not enough nights for an average: it needs 4 of the 7 that end with this one." `B/words/catalogs/statistics.yaml:19` | Não há noites suficientes para uma média: são necessárias 4 das 7 que terminam com esta. | No hay noches suficientes para una media: se necesitan 4 de las 7 que terminan con esta. | **?** The ending: this one is the night shown. |
+| The series (the daily loads, in a data check) | "days of the series" `P/statistics/dailyCheckWords.ts:21` | O histórico | El historial | As Series up to. |
+| Start from nothing; need time to meet | "both sides start from nothing and need time to meet" `P/statistics/dailyCheckWords.ts:21` | Partem do zero; precisam de tempo para se aproximar | Parten de cero; necesitan tiempo para acercarse | Of our fitness and Intervals.icu's. "Coincidir" was the first choice in both, changed after the reading back. |
+| The shaded band (a tolerance on a chart) | "The shaded band is the tolerance." `P/statistics/dailyCheckWords.ts:31` | A área sombreada | El área sombreada | As The shaded area. "Faixa" / "franja" weighed. |
+| … from Intervals.icu (how far a day is from its number, for a screen reader) | "fitness …, fatigue … from Intervals.icu" `P/statistics/dailyCheckWords.ts:34` | diferença em relação ao Intervals.icu: condicionamento …, fadiga … | diferencia respecto a Intervals.icu: condición física …, fatiga … | Word for word it would read as Intervals.icu's own number. |
+| Difference (from Intervals.icu's) | "Difference" `P/statistics/checksWords.ts:26` | Diferença | Diferencia | The head of a column: "Diferença de carga" / "Diferencia de carga". "Desvio" / "desviación" weighed. |
+| It is counted, and nothing is asked of it | "it is counted, and nothing is asked of it" `P/statistics/ridesCheckWords.ts:15` | O resultado é contado, sem exigência de um mínimo | El resultado se cuenta, sin exigir un mínimo | Said so after the reading back. |
+| Loads by itself (a part of the screen) | "so this part loads by itself" `P/statistics/ridesCheckWords.ts:41` | Carrega separadamente | Se carga por separado |  |
+| Nothing to compare | "Nothing to compare" `P/statistics/ridesCheckWords.ts:48` | Nada para comparar | Nada que comparar | "Sem comparação" / "sin comparación" weighed. |
+| Counts as no power (a flagged part, in our curve) | "Our curve counts that part as no power" `P/statistics/ridesCheckWords.ts:54` | Conta essa parte como se não houvesse potência | Cuenta esa parte como si no hubiera potencia | Said so after the reading back. The part "está sinalizada" / "está señalada", a state. |
 | Pace curve | "Pace curve" `P/statistics/paceCurveWords.ts:11` | Curva de ritmo | Curva de ritmo | The heading. Follows Power curve. |
 | Hill-corrected | "Hill-corrected" `P/statistics/paceCurveWords.ts:22` | Ajustado à inclinação | Ajustado a la pendiente | **?** Said of the pace. Follows Grade-adjusted pace. |
 | As recorded | "As recorded" `P/statistics/paceCurveWords.ts:23` | Como registrado | Como se registró | The other form: the hills left in. |
@@ -826,8 +858,10 @@ Rules for every translator.
 | The 90 days before | "The 90 days before" `P/statistics/paceCurveWords.ts:29` | 90 dias anteriores | 90 días anteriores |  |
 | All time | "All time" `P/statistics/paceCurveWords.ts:30` | Todo o histórico | Todo el historial |  |
 | No run this long | "No run this long" `P/statistics/paceCurveWords.ts:32` | Nenhuma tão longa | Ninguna tan larga | **?** Short, for a phone: the run is not named, and the feminine agrees with "corrida" / "sesión". |
+| No ride this long | "No ride this long" `P/statistics/powerCurveWords.ts:20` | Nenhum tão longo | Ninguna tan larga | Short, as No run this long. For a screen reader the ride is named: "nenhum pedal tão longo" / "ninguna sesión en bici tan larga". |
 | Duration shown | "Duration shown" `P/statistics/paceCurveWords.ts:34` | Duração mostrada | Duración mostrada | Follows Week shown. |
 | Best pace | "Best pace" `P/statistics/paceCurveWords.ts:36` | Melhor ritmo | Mejor ritmo |  |
+| Best power | "Best power" `P/statistics/powerCurveWords.ts:22` | Melhor potência | Mejor potencia | "Potência máxima" / "potencia máxima" weighed: it is another thing. |
 | Set on (the day of a best) | "Set on" `P/statistics/paceCurveWords.ts:37` | Dia | Día | The head of a column of days. |
 | Critical speed | "critical speed" `P/statistics/paceCurveWords.ts:45` | velocidade crítica | velocidad crítica | Said as a pace. |
 | Critical velocity | "critical velocity 3 to 6% faster than the steady state" `B/words/catalogs/sources.yaml:172` | velocidade crítica | velocidad crítica | A paper's word for Critical speed. |
@@ -1112,3 +1146,16 @@ stands until one is changed. The first three are put to the athlete first.
 78. Portuguese: "o FTP fica em torno da potência" for "FTP is about the power"?
 79. Not of the Portuguese: twelve of the English notes are unclear in themselves (R708). They change
     only with a new version of their file. Is that wanted some day?
+
+Step 10 of the languages, Statistics and the charts, added these. All are open: the athlete had not
+read the step's Portuguese when it was written, and for each the wording in the catalogs stands
+until one is changed. The first three are put to the athlete first.
+
+80. Portuguese: "Conferências dos dados" for the data checks? The blind reader first thought of a talk.
+81. Portuguese: "Cumpre" and "Não cumpre", for whether a data check is met: do they say enough alone?
+82. Portuguese: "Rampa" for Ramp? It is the end of question 6 again.
+83. Portuguese: "Nosso valor" at the head of a column, beside "Intervals.icu": is "our" clearly the
+    application's?
+84. Portuguese: "treino de natação" beside "corrida", as in "Corridas" and "Treinos de natação" for two
+    groups?
+85. Portuguese: "condizer com" for a number that agrees with Intervals.icu's?

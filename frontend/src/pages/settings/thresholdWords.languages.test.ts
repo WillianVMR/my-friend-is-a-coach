@@ -3,9 +3,6 @@ import { thresholdsExample } from '../../test/examples'
 import { speaking } from '../../test/language'
 import { wordsNow } from '../../words/catalog'
 import {
-  SOURCES,
-  SPOKEN,
-  SPORT_NAMES,
   thresholdInLineWords,
   thresholdKey,
   thresholdNameWords,
@@ -153,12 +150,4 @@ describe.each(SAID)('the nine thresholds in $language', (said) => {
     )
     expect(typingHintNow('css', 50, 300)).toBe(said.hints.css)
   })
-})
-
-it('stay English under the names that Statistics reads', () => {
-  speaking('pt')
-
-  expect(SPORT_NAMES).toEqual({ bike: 'Bike', run: 'Run', swim: 'Swim' })
-  expect(SPOKEN.max_hr).toBe('maximum heart rate')
-  expect(SOURCES.manual).toBe('typed by hand')
 })
