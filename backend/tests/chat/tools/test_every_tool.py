@@ -146,6 +146,36 @@ def test_each_tools_arguments_are_closed(name: str) -> None:
         )
 
 
+def described(schema: Any, name: str) -> Iterator[str]:
+    """The description of every property of that name, wherever the schema holds it."""
+    if isinstance(schema, dict):
+        for key, one in schema.get("properties", {}).items():
+            if key == name:
+                yield one["description"]
+        for value in schema.values():
+            yield from described(value, name)
+    elif isinstance(schema, list):
+        for value in schema:
+            yield from described(value, name)
+
+
+@pytest.mark.parametrize(
+    ("tool", "field"),
+    [
+        ("propose_brief", "why"),
+        ("propose_sessions", "why"),
+        ("propose_sessions", "title"),
+        ("propose_sessions", "purpose"),
+        ("propose_changes", "why"),
+    ],
+)
+def test_a_text_the_athlete_reads_is_asked_for_in_their_language(tool: str, field: str) -> None:
+    # Step 12 of the languages: read from the schema a provider is told about.
+    (text,) = described(TOOLS[tool].spec.schema, field)
+
+    assert "in the language the athlete writes in" in text
+
+
 # The arguments a call stored before they were added lacks, each read with its default
 # (R141): the schema sent requires them all the same.
 DEFAULTED = {("propose_sessions", "week"): "generate"}
