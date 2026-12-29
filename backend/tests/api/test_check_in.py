@@ -33,7 +33,7 @@ LATER = NOW + timedelta(hours=2)
 TODAY = date(2026, 12, 1)
 
 NOT_FOUND = {"detail": "No such activity. It may be gone from Intervals.icu"}
-SET_ASIDE = {"detail": SET_ASIDE_SENTENCE}
+SET_ASIDE = {"detail": "This recording is set aside. Answer on the one that counts"}
 
 # An answer with every part of it, and what it is stored as.
 AN_ANSWER = {"rating": {"effort": 8, "feel": "poor", "reasons": ["heat", "tired", "heat"]}}
@@ -239,7 +239,7 @@ def test_a_copy_set_aside_takes_no_answer(two: TwoAccounts) -> None:
 
     page = read(two.owner, copy)
     assert page["state"] == "set_aside"
-    assert page["not_asked"] == f"{SET_ASIDE_SENTENCE}."
+    assert page["not_asked"] == SET_ASIDE_SENTENCE == f"{SET_ASIDE['detail']}."
     assert (page["rating"]["answer"], page["answered_at"], page["changes"]) == (None, None, None)
 
     for refused in (two.owner.put(url(copy), json=AN_ANSWER), two.owner.delete(url(copy))):

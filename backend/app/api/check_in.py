@@ -196,7 +196,9 @@ def _written(
             except rules.NoSuchActivity:
                 raise HTTPException(status.HTTP_404_NOT_FOUND, NOT_FOUND) from None
             except rules.NotNow as refused:
-                raise HTTPException(status.HTTP_409_CONFLICT, refused.sentence) from None
+                raise HTTPException(
+                    status.HTTP_409_CONFLICT, refused.sentence.removesuffix(".")
+                ) from None
             except rules.Refused as refused:
                 raise HTTPException(
                     status.HTTP_422_UNPROCESSABLE_CONTENT, refused.sentence
@@ -219,7 +221,7 @@ def _check_in(
     planned, _ = activity_planned(session, athlete, recording.id, recording.day, today=today)
     return CheckIn(
         state=state,
-        not_asked=f"{rules.SET_ASIDE}." if state == "set_aside" else None,
+        not_asked=rules.SET_ASIDE if state == "set_aside" else None,
         groups=["rating"],
         rating=RatingGroup(
             effort_min=rules.EFFORT_MIN,

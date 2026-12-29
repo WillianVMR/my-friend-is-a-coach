@@ -115,11 +115,12 @@ def test_an_effort_out_of_its_bounds_is_refused_before_nothing_else_answered() -
     assert refused.value.sentence == EFFORT_OUT_OF_RANGE
 
 
-def test_a_refusal_has_no_full_stop_and_what_an_answer_changes_has_one() -> None:
+def test_what_a_page_says_has_its_full_stop_and_what_is_only_refused_has_none() -> None:
     assert EFFORT_OUT_OF_RANGE == "The effort is a whole number from 1 to 10"
-    for sentence in (SET_ASIDE, EFFORT_OUT_OF_RANGE, NOTHING_ANSWERED):
+    for sentence in (EFFORT_OUT_OF_RANGE, NOTHING_ANSWERED):
         assert not sentence.endswith(".")
-    assert KEPT.endswith(".")
+    for sentence in (SET_ASIDE, KEPT):
+        assert sentence.endswith(".")
 
 
 # --- the state --------------------------------------------------------------------------------

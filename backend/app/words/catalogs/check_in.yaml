@@ -1,7 +1,7 @@
 # How a workout went, on its own page: what is refused, and what an answer changes.
 
-# app/athlete/check_in.py: the refusals. The first has its full stop because the page of a
-# copy says it with one; as a refusal it goes without, like the two after it.
+# app/athlete/check_in.py: the refusals. The first has its full stop, since the page of a copy
+# says it too, and the route drops it for the refusal; the two after it have none.
 - en: "This recording is set aside. Answer on the one that counts."
   pt: "Este registro foi deixado de lado. Responda no que conta."
   es: "Este registro se dejó de lado. Responde en el que cuenta."

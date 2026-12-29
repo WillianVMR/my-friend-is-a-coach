@@ -59,16 +59,18 @@ REASONS: tuple[Reason, ...] = (
 # The feels after which the form asks why.
 REASON_AFTER: tuple[Feel, ...] = ("poor", "weak")
 
-# For how many days a workout with no answer is asked about, its own day included. A default
-# no source gives, chosen by the checker.
+# For how many days a workout with no answer is asked about, its own day included. The
+# athlete's pick 5 of the check-in's plan, approved on 2026-12-29; no source gives it.
 ASK_DAYS = 7
 
-# The sports a workout is asked about. Any other takes an answer and is not asked.
+# The sports a workout is asked about. Any other takes an answer and is not asked. The list is
+# the checker's ruling, which the athlete has not reviewed.
 ASKED_SPORTS: tuple[Sport, ...] = ("bike", "run", "swim")
 
-# The fixed sentences of a refusal, in the order they are checked. No full stop: the frontend
-# adds it.
-SET_ASIDE = "This recording is set aside. Answer on the one that counts"
+# The fixed sentences of a refusal, in the order they are checked. The first has its full stop,
+# since the page of a copy says it too; the route drops it for the refusal. The two after it
+# have none: the frontend adds it.
+SET_ASIDE = "This recording is set aside. Answer on the one that counts."
 EFFORT_OUT_OF_RANGE = f"The effort is a whole number from {EFFORT_MIN} to {EFFORT_MAX}"
 NOTHING_ANSWERED = "Answer the effort or how it felt"
 
