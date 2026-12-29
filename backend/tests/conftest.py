@@ -15,7 +15,7 @@ from pydantic_settings import BaseSettings, PydanticBaseSettingsSource
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.engine import make_url
 
-from app.ingestion import fit_check, garmin_check
+from app.ingestion import check, fit_check, garmin_check
 from app.ingestion.garmin import Answer, GarminReads
 from app.ingestion.intervals import IntervalsClient
 from app.main import create_app
@@ -84,6 +84,16 @@ def _no_real_client_for_the_check_of_the_fit_reader(monkeypatch: pytest.MonkeyPa
         pytest.fail("a test of the FIT reader's check tried to connect to the real Intervals.icu")
 
     monkeypatch.setattr(fit_check, "connect_to_intervals", refuse)
+
+
+@pytest.fixture(autouse=True)
+def _no_real_way_out_for_the_check_of_the_connection(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No test may reach Intervals.icu through the check's own way there, with --env-file."""
+
+    def refuse(api_key: str) -> IntervalsClient:
+        pytest.fail("a test of the check tried to connect to the real Intervals.icu")
+
+    monkeypatch.setattr(check, "connect_to_intervals", refuse)
 
 
 @pytest.fixture(autouse=True)

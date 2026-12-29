@@ -182,7 +182,25 @@ function Detail({ session }: { session: PlannedSessionDetail }) {
           </div>
         </dl>
         {session.key && <p className={own.key}>{shared.keySession}</p>}
-        <p className={styles.note}>{session.reason.sentence}</p>
+        {/*
+         * A benchmark ride says what it is in place of its reason, which would
+         * call it easy riding that brings the week to its load; then its two
+         * numbers and why its FTP may not be today's, all the server's.
+         */}
+        {session.benchmark === null ? (
+          <p className={styles.note}>{session.reason.sentence}</p>
+        ) : (
+          <>
+            <p className={styles.note}>{session.benchmark.about}</p>
+            <p className={own.after}>
+              {words.benchmarkAt(
+                formatWatts(session.benchmark.steady_w),
+                formatWatts(session.benchmark.ftp_w),
+              )}
+            </p>
+            <p className={own.after}>{session.benchmark.why_its_ftp}</p>
+          </>
+        )}
         {/*
          * A marker goal's threshold test (step 16 of stage 3, part 2): what to
          * do once it is done, the server's sentence as given, and where the

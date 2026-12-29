@@ -586,6 +586,14 @@ def test_a_template_option_refuses_what_cannot_be() -> None:
         dataclasses.replace(easy_one, levels=2)
     with pytest.raises(ValueError, match="easy template"):
         dataclasses.replace(easy_one, lengths=None)
+    # The benchmark ride has neither, and is known by its id (step B2).
+    ride = TemplateOption(
+        id="benchmark_ride", name="Ride", sport="bike", key=False, levels=None, lengths=None
+    )
+    with pytest.raises(ValueError, match="a benchmark has none"):
+        dataclasses.replace(ride, lengths=(4_500,))
+    with pytest.raises(ValueError, match="have no levels"):
+        dataclasses.replace(ride, levels=1)
     with pytest.raises(ValueError, match="number of levels"):
         dataclasses.replace(key, levels=0)
     with pytest.raises(ValueError, match="lengths are whole"):

@@ -1,4 +1,5 @@
 import { loggedIn } from './backend'
+import { noSeriesRoutes } from './benchmarks'
 import {
   availabilityExample,
   availabilityOverridesExample,
@@ -29,6 +30,7 @@ export const settingsRoutes = () => ({
   'GET /api/v1/intervals/connection': json(intervalsConnectionExample),
   'GET /api/v1/athlete': json(profileExample),
   'GET /api/v1/athlete/thresholds': json(thresholdsExample),
+  ...noSeriesRoutes,
   'GET /api/v1/athlete/threshold-proposals': json(thresholdProposalsExample),
   'GET /api/v1/goals': json(goalsExample),
   'GET /api/v1/availability': json(availabilityExample),

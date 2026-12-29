@@ -19,6 +19,7 @@ import { useWords } from '../../words/useLanguage'
 import { matchClassWords, unpairedWords } from '../calendar/matchingWords'
 import { summaryWords } from '../calendar/summaryWords'
 import { complianceWords } from './complianceWords'
+import { markedLine } from './marked'
 import styles from './statistics.module.css'
 import { weeksWords } from './weeksWords'
 
@@ -181,6 +182,7 @@ function WeekBars({
 
   const week = weeks[shown]!
   const counts = countsOf(week, which, bars)
+  const marked = markedOf(week, bars)
 
   return (
     <>
@@ -202,6 +204,7 @@ function WeekBars({
               {words.unplannedActivities(unplannedOf(week, bars))}
             </p>
           )}
+          {marked !== null && <p className={styles.soft}>{marked}</p>}
         </div>
         {canGoBack && (
           <button type="button" className={styles.quiet} onClick={goHome}>
@@ -267,6 +270,9 @@ function countsOf(
 const unplannedOf = (week: ComplianceWeek, bars: Bars) =>
   (bars === 'week' ? week : week.four_weeks).unplanned
 
+const markedOf = (week: ComplianceWeek, bars: Bars) =>
+  markedLine((bars === 'week' ? week : week.four_weeks).marked)
+
 /** A class by the name the Calendar gives it. */
 function nameOf(one: SessionClass): string {
   if (one === 'open') return wordsNow(complianceWords).open
@@ -293,12 +299,16 @@ function doneOf({ done_as_planned, judged, share }: SessionCounts): string {
 function inWords(week: ComplianceWeek, which: Which, bars: Bars): string {
   const words = wordsNow(complianceWords)
   const counts = countsOf(week, which, bars)
-  if (counts === null) return words.noPlan
-  return [
+  const marked = markedOf(week, bars)
+  if (counts === null) {
+    return marked === null ? words.noPlan : `${words.noPlan} ${marked}`
+  }
+  const said = [
     doneOf(counts),
     ...figuresOf(counts).map((figure) => `${figure.name} ${figure.value}`),
     words.unplannedActivities(unplannedOf(week, bars)),
   ].join(', ')
+  return marked === null ? said : `${said}. ${marked}`
 }
 
 /** The weeks of the chart as a table, newest first. */

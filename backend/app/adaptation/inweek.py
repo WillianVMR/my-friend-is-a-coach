@@ -42,6 +42,7 @@ from app.editing.commands import (
     ReplaceSession,
     SkipSession,
 )
+from app.methodology.benchmark_rides import is_benchmark
 from app.methodology.schema import FillTemplate
 from app.planner.doubles import double_days
 
@@ -267,11 +268,15 @@ def _trained(week: WeekNow, one: Held) -> bool:
 def _closed_day(week: WeekNow) -> _Answer:
     """Ruling 2: a session that stands, from today on, on a day with no window. The week is
     made again around what is kept; a locked or a trained session stays and is named as
-    left. Whether the week can be made again is the editor's to say."""
+    left. Whether the week can be made again is the editor's to say. A benchmark ride is
+    not looked at (step B2): a week made again keeps it, so making it again would leave it
+    where it is."""
     today = week.editing.today
     found: list[Found] = []
     for one in _standing(week):
         if one.session.day < today or week.windows.get(one.session.day):
+            continue
+        if is_benchmark(one.session.template_id) and not (one.locked or _trained(week, one)):
             continue
         if one.locked:
             found.append(Found("locked_on_closed_day", one))
@@ -419,7 +424,8 @@ def _made_up(week: WeekNow, missed: Held, passes: Judge) -> Proposal | None:
     whose only session is an easy one of the same sport, not its sport's long session
     (`is_long`, as the validator and the builder read it), not locked, not trained and
     not the coach's, replaced by it. The long session is never replaced: it matters more
-    than the session made up (a ruling of the checker during step 8 of stage 4). Today
+    than the session made up (a ruling of the checker during step 8 of stage 4). Nor is a
+    benchmark ride (step B2), which only the athlete puts in a week or takes out. Today
     counts only from now on the athlete's clock. The session missed is skipped first, in
     the same change."""
     editing = week.editing
@@ -457,6 +463,7 @@ def _made_up(week: WeekNow, missed: Held, passes: Judge) -> Proposal | None:
                 and not is_long(easy.session, long_ids)
                 and easy.session.sport == session.sport
                 and easy.session.written is None
+                and not is_benchmark(easy.session.template_id)
                 and not easy.locked
                 and not _trained(week, easy)
                 and (day > editing.today or easy.session.start > week.now)

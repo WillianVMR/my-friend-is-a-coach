@@ -99,6 +99,20 @@ def test_get_activity_streams_names_the_streams_it_wants(
     assert dict(request.url.params) == {"types": "watts,heartrate"}
 
 
+def test_get_activity_positions_asks_for_the_time_and_the_positions(
+    client: IntervalsClient, server: FakeIntervals
+) -> None:
+    assert not client.writes_allowed
+    server.reply(payloads.POSITIONS_TWO_LISTS)
+
+    client.get_activity_positions("i100002")
+
+    (request,) = server.requests
+    assert request.method == "GET"
+    assert request.url.path == "/api/v1/activity/i100002/streams"
+    assert dict(request.url.params) == {"types": "time,latlng"}
+
+
 def test_get_activity_streams_without_types_asks_for_whatever_exists(
     client: IntervalsClient, server: FakeIntervals
 ) -> None:
@@ -288,6 +302,41 @@ def test_stream_that_is_not_a_plain_number_series_is_listed_without_data(
 
     assert (position.type, position.data) == ("latlng", None)
     assert heartrate.data == [100, 101]
+
+
+def test_positions_as_two_lists(client: IntervalsClient, server: FakeIntervals) -> None:
+    server.reply(payloads.POSITIONS_TWO_LISTS)
+
+    answer = client.get_activity_positions("i100002")
+
+    assert (answer.shape, answer.has_latlng, answer.time_samples) == ("two lists", True, 5)
+    assert answer.positions == (
+        (0.0001, 0.0011),
+        None,
+        (0.0003, 0.0013),
+        None,
+        (0.0005, 0.0015),
+    )
+
+
+def test_positions_as_pairs(client: IntervalsClient, server: FakeIntervals) -> None:
+    server.reply(payloads.POSITIONS_PAIRS)
+
+    answer = client.get_activity_positions("i100002")
+
+    assert (answer.shape, answer.has_latlng, answer.time_samples) == ("pairs", True, 4)
+    assert answer.positions == ((0.0021, 0.0031), None, None, None)
+
+
+def test_an_error_about_positions_carries_no_body(
+    client: IntervalsClient, server: FakeIntervals
+) -> None:
+    server.reply(payloads.POSITIONS_PAIRS, status=422)
+
+    with pytest.raises(IntervalsRequestError) as error:
+        client.get_activity_positions("i100002")
+
+    assert "0.00" not in describe(error.value)
 
 
 def test_sport_settings(client: IntervalsClient, server: FakeIntervals) -> None:

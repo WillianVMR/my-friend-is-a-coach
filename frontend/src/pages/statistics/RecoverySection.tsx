@@ -174,6 +174,7 @@ function SignalLines({
             ]}
           />
           {note !== null && <p>{note}</p>}
+          {day.after_altitude && <p>{wellness.after_altitude}</p>}
         </div>
         {canGoBack && (
           <button type="button" className={styles.quiet} onClick={goHome}>
@@ -370,6 +371,7 @@ function inWords(
     formatDay(day.day),
     ...numbers,
     ...(note === null ? [] : [note]),
+    ...(day.after_altitude ? [wellness.after_altitude] : []),
   ].join('. ')
 }
 
@@ -408,7 +410,12 @@ function NightTable({
               <td key={name}>{value}</td>
             ))}
             <td className={`${styles.name} ${styles.notes}`}>
-              {noteOf(wellness, day, signal)}
+              {[
+                noteOf(wellness, day, signal),
+                day.after_altitude ? wellness.after_altitude : null,
+              ]
+                .filter((note) => note !== null)
+                .join(' ')}
             </td>
           </tr>
         ))}

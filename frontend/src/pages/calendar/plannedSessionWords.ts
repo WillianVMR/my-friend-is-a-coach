@@ -39,6 +39,9 @@ export const plannedSessionWords = catalog({
     plannedLoad: 'Planned load',
     /** After the server's sentence of what to do after a threshold test. */
     thresholdsIn: (settings: string) => `Thresholds in ${settings}`,
+    /** The watts of a benchmark ride and the FTP they come from, both written, between the server's two sentences. */
+    benchmarkAt: (steady: string, ftp: string) =>
+      `Steady at ${steady}, from an FTP of ${ftp}.`,
     /** What a screen reader calls the group of thresholds, and the line above them. */
     thresholds: 'The thresholds the targets came from',
     targetsFrom: 'Targets worked out from',
@@ -64,6 +67,8 @@ export const plannedSessionWords = catalog({
     length: 'Duração',
     plannedLoad: 'Carga planejada',
     thresholdsIn: (settings) => `Limiares em ${settings}`,
+    benchmarkAt: (steady, ftp) =>
+      `Potência constante de ${steady}, a partir de um FTP de ${ftp}.`,
     thresholds: 'Os limiares dos quais vieram os alvos',
     targetsFrom: 'Alvos calculados a partir de',
     thresholdPace: 'Ritmo de limiar',
@@ -86,6 +91,8 @@ export const plannedSessionWords = catalog({
     length: 'Duración',
     plannedLoad: 'Carga planificada',
     thresholdsIn: (settings) => `Umbrales en ${settings}`,
+    benchmarkAt: (steady, ftp) =>
+      `Potencia constante de ${steady}, a partir de un FTP de ${ftp}.`,
     thresholds: 'Los umbrales de los que salieron los objetivos',
     targetsFrom: 'Objetivos calculados a partir de',
     thresholdPace: 'Ritmo umbral',

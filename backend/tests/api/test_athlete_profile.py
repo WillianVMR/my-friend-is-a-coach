@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.api.athlete import NO_ATHLETE, NOT_A_WEIGHTING
 from app.athlete.compute import MODEL_VERSION
+from app.athlete.conditions import ALTITUDE_FROM_OUT_OF_RANGE, HOT_FROM_OUT_OF_RANGE
 from app.athlete.heart import WEIGHTINGS
 from app.db.base import Base
 from app.db.models import Activity, Athlete, DailyLoad, Threshold, WellnessDay
@@ -25,6 +26,10 @@ from tests.conftest import TEST_PASSWORD, make_settings
 pytestmark = pytest.mark.db
 
 PROFILE = "/api/v1/athlete"
+
+# The two numbers of the conditions, none set.
+NO_LINES: dict[str, Any] = {"hot_from_c": None, "altitude_from_m": None}
+WHOLE: dict[str, Any] = {"sports": ["bike"], "hr_weighting": None, **NO_LINES}
 
 
 @pytest.fixture
@@ -52,7 +57,8 @@ def athlete(engine: Engine) -> Athlete:
 
 
 def put(api: TestClient, sent: dict[str, Any]) -> dict[str, Any]:
-    response = api.put(PROFILE, json=sent)
+    """Save the profile, with no number of the conditions unless `sent` names one."""
+    response = api.put(PROFILE, json={**NO_LINES, **sent})
     assert response.status_code == 200, response.text
     answer: dict[str, Any] = response.json()
     return answer
@@ -82,7 +88,7 @@ def test_both_routes_need_a_login(anonymous: TestClient, athlete: Athlete, engin
 def test_every_answer_is_not_to_be_stored(api: TestClient, athlete: Athlete) -> None:
     for response in (
         api.get(PROFILE),
-        api.put(PROFILE, json={"sports": ["bike", "run"], "hr_weighting": None}),
+        api.put(PROFILE, json={"sports": ["bike", "run"], "hr_weighting": None, **NO_LINES}),
         api.put(PROFILE, json={"sports": []}),
     ):
         assert response.headers["cache-control"] == "no-store"
@@ -92,12 +98,12 @@ def test_before_there_is_an_athlete_the_profile_is_empty(api: TestClient, engine
     response = api.get(PROFILE)
 
     assert response.status_code == 200
-    assert response.json() == {"timezone": None, "sports": [], "hr_weighting": None}
+    assert response.json() == {"timezone": None, "sports": [], "hr_weighting": None, **NO_LINES}
     assert stored(engine) == []
 
 
 def test_before_there_is_an_athlete_nothing_can_be_saved(api: TestClient, engine: Engine) -> None:
-    response = api.put(PROFILE, json={"sports": ["bike", "run"], "hr_weighting": 1.92})
+    response = api.put(PROFILE, json={"sports": ["bike", "run"], "hr_weighting": 1.92, **NO_LINES})
 
     assert (response.status_code, response.json()["detail"]) == (409, NO_ATHLETE)
     assert stored(engine) == []
@@ -126,6 +132,7 @@ def test_the_athlete_practices_the_bike_alone_until_they_say_otherwise(
         "timezone": "Europe/Lisbon",
         "sports": ["bike"],
         "hr_weighting": None,
+        **NO_LINES,
     }
 
 
@@ -134,7 +141,12 @@ def test_the_sports_are_stored_and_answered_in_the_order_bike_run_swim(
 ) -> None:
     after = put(api, {"sports": ["swim", "bike"], "hr_weighting": None})
 
-    assert after == {"timezone": "Europe/Lisbon", "sports": ["bike", "swim"], "hr_weighting": None}
+    assert after == {
+        "timezone": "Europe/Lisbon",
+        "sports": ["bike", "swim"],
+        "hr_weighting": None,
+        **NO_LINES,
+    }
     assert api.get(PROFILE).json() == after
     with Session(engine) as session:
         assert session.get_one(Athlete, athlete.id).sports == ["bike", "swim"]
@@ -202,6 +214,12 @@ def test_a_read_writes_nothing(api: TestClient, athlete: Athlete, engine: Engine
         {"sports": ["bike"], "hr_weighting": "1.92"},
         {"sports": ["bike"], "hr_weighting": "none"},
         {"sports": ["bike"], "hr_weighting": [1.67]},
+        # The two numbers of the conditions are always sent too, as numbers.
+        {**WHOLE, "hot_from_c": "28"},
+        {**WHOLE, "hot_from_c": True},
+        {**WHOLE, "altitude_from_m": [1800]},
+        {name: value for name, value in WHOLE.items() if name != "hot_from_c"},
+        {name: value for name, value in WHOLE.items() if name != "altitude_from_m"},
     ],
 )
 def test_what_the_framework_refuses_is_its_own_list(
@@ -213,6 +231,9 @@ def test_what_the_framework_refuses_is_its_own_list(
 
     assert response.status_code == 422
     assert isinstance(response.json()["detail"], list)
+    # Its own fault, and not only that a number of the conditions is missing.
+    if "hot_from_c" not in sent and "altitude_from_m" not in sent:
+        assert api.put(PROFILE, json={**NO_LINES, **sent}).status_code == 422
     assert every_table(engine) == before
 
 
@@ -229,7 +250,7 @@ def test_the_profile_is_in_the_openapi_document(api: TestClient) -> None:
     assert set(routes["put"]["responses"]) == {"200", "409", "422"}
     sent = described["components"]["schemas"]["ProfileSent"]
     assert (sent["required"], sent["additionalProperties"]) == (
-        ["sports", "hr_weighting"],
+        ["sports", "hr_weighting", "hot_from_c", "altitude_from_m"],
         False,
     )
 
@@ -243,7 +264,12 @@ def test_either_published_weighting_is_stored_and_answered(
 ) -> None:
     after = put(api, {"sports": ["bike"], "hr_weighting": weighting})
 
-    assert after == {"timezone": "Europe/Lisbon", "sports": ["bike"], "hr_weighting": weighting}
+    assert after == {
+        "timezone": "Europe/Lisbon",
+        "sports": ["bike"],
+        "hr_weighting": weighting,
+        **NO_LINES,
+    }
     assert api.get(PROFILE).json() == after
     with Session(engine) as session:
         assert session.get_one(Athlete, athlete.id).hr_weighting == weighting
@@ -296,7 +322,7 @@ def test_a_weighting_refused_says_so_in_a_fixed_sentence(
 ) -> None:
     before = every_table(engine)
 
-    response = api.put(PROFILE, json={"sports": ["bike"], "hr_weighting": 1.8})
+    response = api.put(PROFILE, json={"sports": ["bike"], "hr_weighting": 1.8, **NO_LINES})
 
     assert response.status_code == 422
     (refused,) = response.json()["detail"]
@@ -400,3 +426,118 @@ def test_saving_again_finishes_a_first_save_cut_before_the_rebuilds(
         pytest.approx(half_an_hour_at_175(WEIGHTINGS[0])),
         pytest.approx(half_an_hour_at_175(WEIGHTINGS[0])),
     )
+
+
+# --- the two numbers of the conditions ------------------------------------------------------
+
+
+def lines_stored(engine: Engine, athlete: Athlete) -> tuple[int | None, int | None]:
+    with Session(engine) as session:
+        row = session.get_one(Athlete, athlete.id)
+        return row.hot_from_c, row.altitude_from_m
+
+
+@pytest.mark.parametrize(
+    ("hot", "altitude"), [(-40, 1), (0, 1800), (28.0, 1500.0), (60, 9000), (28, None), (None, 9)]
+)
+def test_the_numbers_are_kept_and_answered_whole(
+    api: TestClient,
+    athlete: Athlete,
+    engine: Engine,
+    hot: float | None,
+    altitude: float | None,
+) -> None:
+    after = put(api, {**WHOLE, "hot_from_c": hot, "altitude_from_m": altitude})
+
+    assert (after["hot_from_c"], after["altitude_from_m"]) == (hot, altitude)
+    assert api.get(PROFILE).json() == after
+    assert lines_stored(engine, athlete) == (hot, altitude)
+    assert put(api, WHOLE)["hot_from_c"] is None
+    assert lines_stored(engine, athlete) == (None, None)
+
+
+def test_the_same_numbers_twice_write_nothing(
+    api: TestClient, athlete: Athlete, engine: Engine
+) -> None:
+    sent = {**WHOLE, "hot_from_c": 28, "altitude_from_m": 1800}
+    first = put(api, sent)
+    before = every_table(engine)
+
+    assert put(api, sent) == first
+    assert every_table(engine) == before
+
+
+@pytest.mark.parametrize(
+    ("hot", "altitude", "sentence"),
+    [
+        *(
+            (typed, "1800", HOT_FROM_OUT_OF_RANGE)
+            for typed in ("-41", "61", "24.5", "NaN", "1e999")
+        ),
+        *((("28"), typed, ALTITUDE_FROM_OUT_OF_RANGE) for typed in ("0", "9001", "-5", "1500.5")),
+        ("28", "9" * 40, ALTITUDE_FROM_OUT_OF_RANGE),
+        # Both wrong: the temperature is said first.
+        ("61", "0", HOT_FROM_OUT_OF_RANGE),
+    ],
+)
+def test_a_number_that_cannot_be_is_refused_and_nothing_of_the_save_is_written(
+    api: TestClient, athlete: Athlete, engine: Engine, hot: str, altitude: str, sentence: str
+) -> None:
+    put(api, {**WHOLE, "hot_from_c": 20, "altitude_from_m": 1000})
+    before = every_table(engine)
+
+    refused = api.put(
+        PROFILE,
+        content=(
+            f'{{"sports": ["run"], "hr_weighting": 1.92, "hot_from_c": {hot},'
+            f' "altitude_from_m": {altitude}}}'
+        ),
+        headers={"Content-Type": "application/json"},
+    )
+
+    assert (refused.status_code, refused.json()) == (422, {"detail": sentence})
+    assert every_table(engine) == before
+
+
+def test_the_refusals_stand_after_the_ones_of_before(
+    api: TestClient, athlete: Athlete, engine: Engine
+) -> None:
+    wrong = {"hot_from_c": 61, "altitude_from_m": 0}
+
+    # The framework's own, of a body it cannot take, is a list.
+    body = api.put(PROFILE, json={"sports": [], "hr_weighting": None, **wrong}).json()
+    assert isinstance(body["detail"], list)
+    with Session(engine) as session, session.begin():
+        session.delete(session.get_one(Athlete, athlete.id))
+    # Then that there is no athlete.
+    refused = api.put(PROFILE, json={**WHOLE, **wrong})
+    assert (refused.status_code, refused.json()) == (409, {"detail": NO_ATHLETE})
+
+
+def test_the_refusals_are_worded_as_they_leave(api: TestClient, athlete: Athlete) -> None:
+    portuguese = {"Accept-Language": "pt"}
+
+    hot = api.put(PROFILE, json={**WHOLE, "hot_from_c": 61}, headers=portuguese).json()
+    high = api.put(PROFILE, json={**WHOLE, "altitude_from_m": 0}, headers=portuguese).json()
+
+    assert hot["detail"] == (
+        "A temperatura a partir da qual um treino conta como treino no calor é um número"
+        " inteiro de -40 a 60"
+    )
+    assert high["detail"] == (
+        "A altitude a partir da qual um treino conta como treino em altitude é um número"
+        " inteiro de 1 a 9000"
+    )
+
+
+def test_the_numbers_change_no_number_of_the_training(
+    api: TestClient, athlete: Athlete, engine: Engine
+) -> None:
+    an_outdoor_ride(engine, athlete)
+    put(api, {**WHOLE, "hr_weighting": 1.92})
+    theirs = ("athlete",)
+    before = {name: rows for name, rows in every_table(engine).items() if name not in theirs}
+
+    put(api, {**WHOLE, "hr_weighting": 1.92, "hot_from_c": -40, "altitude_from_m": 1})
+
+    assert {n: rows for n, rows in every_table(engine).items() if n not in theirs} == before

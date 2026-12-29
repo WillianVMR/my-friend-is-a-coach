@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import type { CoachStatus } from '../api/types'
 import { loggedIn, stubBackend } from '../test/backend'
+import { noSeriesRoutes } from '../test/benchmarks'
 import {
   intervalsConnectionExample,
   availabilityExample,
@@ -40,6 +41,7 @@ function backend(routes: Record<string, () => Response | Promise<Response>>) {
     'GET /api/v1/intervals/connection': json(intervalsConnectionExample),
     'GET /api/v1/athlete': json(profileExample),
     'GET /api/v1/athlete/thresholds': json(thresholdsExample),
+    ...noSeriesRoutes,
     'GET /api/v1/athlete/threshold-proposals': json(thresholdProposalsExample),
     'GET /api/v1/goals': json(goalsExample),
     'GET /api/v1/availability': json(availabilityExample),

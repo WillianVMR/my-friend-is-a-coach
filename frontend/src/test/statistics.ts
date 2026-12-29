@@ -6,6 +6,7 @@ import type { Language } from '../words/language'
 import { loggedIn, stubBackend } from './backend'
 import {
   complianceExample,
+  conditionsLogExample,
   curveCheckExample,
   dataCheckExample,
   distributionExample,
@@ -31,13 +32,16 @@ export const DISTRIBUTION = 'GET /api/v1/stats/distribution?weeks=12'
 /** What the Recovery signals section asks as it opens: three months. */
 export const WELLNESS = 'GET /api/v1/stats/wellness?days=90'
 
+/** What the Heat and altitude section asks as it opens. */
+export const CONDITIONS_LOG = 'GET /api/v1/stats/conditions?weeks=12'
+
 /** What the Pace curve section asks as it opens. */
 export const PACE_CURVE = 'GET /api/v1/stats/pace-curve'
 
 /**
- * The sections of a bar a week on Statistics, the pace curve and the recovery
- * signals, for a test of anything else that opens that screen. They are read as soon as it
- * opens.
+ * The sections of a bar a week on Statistics, the pace curve, the recovery
+ * signals and the log of heat and altitude, for a test of anything else that
+ * opens that screen. They are read as soon as it opens.
  */
 export const weekBarsRoutes = {
   [VOLUME]: () => Response.json(volumeExample),
@@ -45,6 +49,7 @@ export const weekBarsRoutes = {
   [DISTRIBUTION]: () => Response.json(distributionExample),
   [PACE_CURVE]: () => Response.json(paceCurveExample),
   [WELLNESS]: () => Response.json(wellnessExample),
+  [CONDITIONS_LOG]: () => Response.json(conditionsLogExample),
 }
 
 /** All that the Statistics screen asks for, its data checks included, for an account that speaks `language`. */

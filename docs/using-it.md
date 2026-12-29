@@ -164,8 +164,10 @@ know better, type yours under **Temperature you measured, °C**, in whole degree
 in place of the other.
 
 **Mark as hot** and **Mark as at altitude** keep a note on the workout. If you gave heat as a
-reason under **How it went**, it is marked hot already. You can remove a mark, and what you say
-wins. A mark changes no number of your training.
+reason under **How it went**, it is marked hot already. So is a ride or a run outdoors whose
+temperature reaches the number you set under [Profile](#profile), and any workout whose mean altitude
+reaches yours is marked at altitude. You can remove a mark, and what you say wins. A mark changes no
+number of your training. Statistics [lists the workouts marked](#heat-and-altitude-on-statistics).
 
 ## What an activity's recording shows
 
@@ -353,7 +355,10 @@ bike alone is ticked until you change it. Your time zone is shown and not set he
 it comes from Intervals.icu at each sync, so change it there. The **heart-rate weighting** is the constant of the load
 from heart rate: choose one of the two published ones, 1.67 or 1.92, or none, which
 is where it starts. No load from heart rate of ours is worked out until one is
-chosen, and saving works every load out again before the screen says "Saved.". Units are metric. Before anything has come in there is no
+chosen, and saving works every load out again before the screen says "Saved.". **Count a session as
+hot from** and **Count a session as at altitude from** are two numbers of your own, in °C and in
+metres, both empty until you set them: a workout that reaches one is
+[marked](#the-conditions-of-a-workout). They change no number of your training. Units are metric. Before anything has come in there is no
 athlete, and the section says to import the history first.
 
 ## Language
@@ -856,7 +861,7 @@ for a sync: once read, they may bring a reading or change it.
 
 ## Recovery signals on Statistics
 
-**Recovery signals**, between Pace curve and Data checks, shows your nights over time: **HRV**,
+**Recovery signals**, right after Pace curve, shows your nights over time: **HRV**,
 **Resting heart rate** or **Sleep**, one at a time, for the last **3 months**, **6 months** or
 **1 year**. Each dot is a night. The numbers of one night stand above the chart, the newest
 recorded to start with: choose another with a finger, a mouse or the arrow keys. **Show as
@@ -877,6 +882,25 @@ Where a line is missing the text says why: **Not enough data yet** when fewer th
 before have a value, and **Not enough nights for an average** when fewer than 4 of the last 7 do.
 
 All of it is decision support, not a medical judgment. The coach is given none of these values.
+
+## Heat and altitude on Statistics
+
+**Heat and altitude**, between Recovery signals and Data checks, lists the workouts
+[marked](#the-conditions-of-a-workout) hot or at altitude in the last **12 weeks**, **26 weeks** or
+**1 year**, newest first: what marked each, its temperature and whose it is, and its mean altitude.
+Above the list it says how many were marked in the last 14 days and in the last 28. A workout with
+both marks is in both counts, and two workouts on one day count two.
+
+Two numbers of yours, set under [Profile](#profile), mark workouts by themselves: a temperature marks
+rides and runs outdoors, and an altitude marks any workout outdoors. Change one and past workouts are
+marked by the new number; what you marked or removed by hand stays.
+
+**Volume**, **Intensity** and **Sessions done as planned** say under a week's numbers how many of its
+workouts are marked. Intensity adds, by heart rate, that heart rate reads higher in heat and at
+altitude. **Recovery signals** says when the day before a night held a workout marked at altitude.
+
+It is a record. It changes none of those numbers, sets no target and gives no advice on training in
+heat or at altitude, and the coach is not told of it.
 
 ## Readiness
 

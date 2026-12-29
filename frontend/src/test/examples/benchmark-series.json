@@ -1,0 +1,29 @@
+{
+  "benchmark": { "id": "benchmark_ride", "name": "Benchmark ride" },
+  "open": {
+    "id": "01932c4e-7a10-7c3e-8f21-5b6d0a9e4c12",
+    "started_on": "2026-10-12",
+    "ended_on": null,
+    "ftp_w": 250,
+    "steady_w": 175,
+    "ftp_moved": true,
+    "ride_changed": false,
+    "takes_a_ride": true,
+    "note": "Your FTP has changed since this series was started. The series keeps its watts; start a new one only if you want to compare from today's FTP."
+  },
+  "earlier": [
+    {
+      "id": "0190d5b2-3f44-7a91-b7c6-2e8f1d0a6b35",
+      "started_on": "2026-06-01",
+      "ended_on": "2026-10-12",
+      "ftp_w": 230,
+      "steady_w": 161,
+      "ftp_moved": true,
+      "ride_changed": false,
+      "takes_a_ride": false,
+      "note": null
+    }
+  ],
+  "can_start": true,
+  "no_ftp": null
+}

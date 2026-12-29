@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { loggedIn, loggedOut, noContent, stubBackend } from './test/backend'
+import { noSeriesRoutes } from './test/benchmarks'
 import { itIs } from './test/clock'
 import {
   intervalsConnectionExample,
@@ -50,6 +51,7 @@ const SETTINGS = {
     Response.json(intervalsConnectionExample),
   'GET /api/v1/athlete': () => Response.json(profileExample),
   'GET /api/v1/athlete/thresholds': () => Response.json(thresholdsExample),
+  ...noSeriesRoutes,
   'GET /api/v1/athlete/threshold-proposals': () =>
     Response.json(thresholdProposalsExample),
   'GET /api/v1/goals': () => Response.json(goalsExample),

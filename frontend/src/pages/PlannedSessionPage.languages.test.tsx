@@ -4,7 +4,10 @@ import type { PlannedSessionDetail, SessionStep } from '../api/types'
 import { loggedIn, stubBackend } from '../test/backend'
 import { checkInRoute } from '../test/checkIn'
 import { coachOffRoutes } from '../test/coach'
-import { planSessionExample } from '../test/examples'
+import {
+  planSessionBenchmarkExample,
+  planSessionExample,
+} from '../test/examples'
 import { accountLanguageRoutes, speaking } from '../test/language'
 import { figures } from '../test/read'
 import { renderApp } from '../test/render'
@@ -76,6 +79,7 @@ const SAID = [
       'Não feito',
     ],
     thresholdsIn: 'Limiares em Configurações',
+    benchmarkAt: 'Potência constante de 161 W, a partir de um FTP de 230 W.',
   },
   {
     language: 'es',
@@ -133,6 +137,7 @@ const SAID = [
       'No hecha',
     ],
     thresholdsIn: 'Umbrales en Configuración',
+    benchmarkAt: 'Potencia constante de 161 W, a partir de un FTP de 230 W.',
   },
 ] as const
 
@@ -336,6 +341,12 @@ describe.each(SAID)('the page of a planned session in $language', (said) => {
     expect(
       screen.getByRole('link', { name: said.thresholdsIn }),
     ).toHaveAttribute('href', '/settings#thresholds')
+  })
+
+  it('says a benchmark ride’s watts and the FTP they come from', async () => {
+    await open({ benchmark: planSessionBenchmarkExample.benchmark })
+
+    expect(screen.getByText(said.benchmarkAt)).toBeInTheDocument()
   })
 
   it('names the page when the session cannot be shown', async () => {

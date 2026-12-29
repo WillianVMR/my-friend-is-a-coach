@@ -8,6 +8,7 @@ import type {
   Availability,
   AvailabilityOverrides,
   Backfill,
+  BenchmarkSeriesState,
   Calendar,
   CheckIn,
   CoachDoneEvent,
@@ -19,6 +20,7 @@ import type {
   CommandsApplied,
   CommandsPreview,
   Compliance,
+  ConditionsLog,
   ConversationDetail,
   Conversations,
   CssFromTest,
@@ -81,6 +83,7 @@ import intervalsThresholds from './examples/athlete-thresholds-intervals.json'
 import thresholds from './examples/athlete-thresholds.json'
 import availabilityOverrides from './examples/availability-overrides.json'
 import availability from './examples/availability.json'
+import benchmarkSeries from './examples/benchmark-series.json'
 import calendar from './examples/calendar.json'
 import changes from './examples/changes.json'
 import coachConversationBriefWarned from './examples/coach-conversation-brief-warned.json'
@@ -105,6 +108,7 @@ import language from './examples/language.json'
 import methodologies from './examples/methodologies.json'
 import methodology from './examples/methodology.json'
 import planBrief from './examples/plan-brief.json'
+import planSessionBenchmark from './examples/plan-session-benchmark.json'
 import planSessionRun from './examples/plan-session-run.json'
 import planSessionWritten from './examples/plan-session-written.json'
 import planSession from './examples/plan-session.json'
@@ -119,6 +123,7 @@ import publishStatus from './examples/publish-status.json'
 import raceDay10k from './examples/race-day-10k.json'
 import raceDayHalf from './examples/race-day-half.json'
 import compliance from './examples/stats-compliance.json'
+import conditionsLog from './examples/stats-conditions.json'
 import curveCheck from './examples/stats-data-check-power-curve.json'
 import dataCheck from './examples/stats-data-check.json'
 import distribution from './examples/stats-distribution.json'
@@ -163,6 +168,7 @@ const checkedDataCheck: AsJson<DataCheck> = dataCheck
 const checkedCurveCheck: AsJson<PowerCurveCheck> = curveCheck
 const checkedVolume: AsJson<Volume> = volume
 const checkedCompliance: AsJson<Compliance> = compliance
+const checkedConditionsLog: AsJson<ConditionsLog> = conditionsLog
 const checkedDistribution: AsJson<Distribution> = distribution
 const checkedWellness: AsJson<WellnessTrend> = wellness
 const checkedSyncStatus: AsJson<SyncStatus> = syncStatus
@@ -204,6 +210,9 @@ const checkedPlanWeeksWritten: AsJson<PlanWeeks> = planWeeksWritten
 const checkedPlanSessionWritten: AsJson<PlannedSessionDetail> =
   planSessionWritten
 const checkedPlanSessionRun: AsJson<PlannedSessionDetail> = planSessionRun
+const checkedPlanSessionBenchmark: AsJson<PlannedSessionDetail> =
+  planSessionBenchmark
+const checkedBenchmarkSeries: AsJson<BenchmarkSeriesState> = benchmarkSeries
 const checkedPlanBrief: AsJson<WeekBriefOptions> = planBrief
 const checkedPublishStatus: AsJson<PublishStatus> = publishStatus
 const checkedPublishRun: AsJson<PublishRun> = publishRun
@@ -257,6 +266,11 @@ export const complianceExample = checkedCompliance as Compliance
  * plan and its aim with a run not counted by pace, and the one under way, thin by power and pace.
  */
 export const distributionExample = checkedDistribution as Distribution
+/**
+ * Four marked workouts: a ride hot by the athlete's number, a run hot by its check-in and at
+ * altitude by the number, a swim hot by hand, and a hike at altitude by hand.
+ */
+export const conditionsLogExample = checkedConditionsLog as ConditionsLog
 /**
  * Fourteen days up to today: the first two with too few values for a line, a night flagged
  * for its sleep, HRV flagged for a week with a day of no record in it, and resting heart
@@ -368,3 +382,9 @@ export const raceDayHalfExample = checkedRaceDayHalf as RaceDay
 export const raceDay10kExample = checkedRaceDay10k as RaceDay
 /** An account that chose Portuguese. */
 export const accountLanguageExample = checkedLanguage as AccountLanguage
+/** A benchmark ride added to a week, on its series' FTP and not the plan's. */
+export const planSessionBenchmarkExample =
+  checkedPlanSessionBenchmark as PlannedSessionDetail
+/** A series that is open, the FTP having moved since, and one that ended before it. */
+export const benchmarkSeriesExample =
+  checkedBenchmarkSeries as BenchmarkSeriesState

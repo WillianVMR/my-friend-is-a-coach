@@ -4,7 +4,8 @@ on them (spec 4.1).
 What is shown is decided here and nowhere else (`conditions_of`): one temperature with whose
 it is, one mean altitude, and two marks, hot and at altitude, each with what put it there. A
 mark is a record. It changes no number: no load, no daily series, no matching and no plan
-reads one, so a write rebuilds nothing.
+reads one, so a write rebuilds nothing. A mark comes from the athlete's hand, from heat in the
+check-in, or from a number the athlete set in the profile (`Lines`), in that order.
 
 What the athlete says belongs to the workout, as a check-in does (`app.athlete.check_in`). A
 row belongs to the recording it was said of. What was said of a workout is the row of the
@@ -29,11 +30,17 @@ from sqlalchemy.orm import Session
 from app.athlete.check_in import NotNow, Recording, Refused, recording_of
 from app.athlete.inputs import lock_athlete
 from app.db.models import Activity, ActivityConditions, Athlete
+from app.ingestion.sport import Sport
 
 # What a typed temperature may be, in degrees Celsius. No source gives these bounds: they are a
 # default, wide enough for any training outdoors, that catches a slip of the keyboard.
 TEMPERATURE_MIN = -40
 TEMPERATURE_MAX = 60
+
+# What the athlete's number for altitude may be, in metres. A default no source gives: from the
+# first metre to above any road. The number for heat has the bounds of a typed temperature.
+ALTITUDE_FROM_MIN = 1
+ALTITUDE_FROM_MAX = 9000
 
 # The fixed sentences of a refusal, in the order they are checked. The first has its full stop,
 # which the route drops; the second has none: the frontend adds it.
@@ -42,11 +49,26 @@ TEMPERATURE_OUT_OF_RANGE = (
     f"A temperature is a whole number from {TEMPERATURE_MIN} to {TEMPERATURE_MAX}"
 )
 
+# Of the athlete's two numbers, in the order they are checked. Neither has a full stop.
+HOT_FROM_OUT_OF_RANGE = (
+    "The temperature a session counts as hot from is a whole number from"
+    f" {TEMPERATURE_MIN} to {TEMPERATURE_MAX}"
+)
+ALTITUDE_FROM_OUT_OF_RANGE = (
+    "The altitude a session counts as at altitude from is a whole number from"
+    f" {ALTITUDE_FROM_MIN} to {ALTITUDE_FROM_MAX}"
+)
+
 # Whose a temperature is: the athlete typed it, the weather record's, or the device's.
 TemperatureSource = Literal["typed", "weather", "device"]
 
-# What put a mark there: the athlete's hand, or heat among the reasons of the check-in.
-MarkedBy = Literal["hand", "check_in"]
+# What put a mark there: the athlete's hand, heat among the reasons of the check-in, or the
+# number the athlete set in the profile.
+MarkedBy = Literal["hand", "check_in", "number"]
+
+# The sports a temperature marks hot by itself, outdoors. Any other is marked by hand or by its
+# check-in alone.
+HOT_BY_NUMBER: tuple[Sport, ...] = ("bike", "run")
 
 
 @dataclass(frozen=True)
@@ -58,6 +80,19 @@ class Stored:
     average_altitude: float | None
     # None where it is not known.
     indoor: bool | None
+
+
+@dataclass(frozen=True)
+class Lines:
+    """The athlete's two numbers, each None while it is not set."""
+
+    # A session counts as hot from this temperature up, in whole degrees Celsius.
+    hot_from_c: int | None
+    # And as at altitude from this mean altitude up, in whole metres.
+    altitude_from_m: int | None
+
+
+NO_LINES = Lines(hot_from_c=None, altitude_from_m=None)
 
 
 @dataclass(frozen=True)
@@ -124,31 +159,67 @@ def check(said: Said, *, counts: bool) -> None:
     if not counts:
         raise NotNow(SET_ASIDE)
     typed = said.temperature_c
-    # What is no number, or is infinite, fails the bounds before it is asked to be whole.
-    if typed is not None and not (
-        TEMPERATURE_MIN <= typed <= TEMPERATURE_MAX and typed == int(typed)
-    ):
+    if typed is not None and not _whole_within(typed, TEMPERATURE_MIN, TEMPERATURE_MAX):
         raise Refused(TEMPERATURE_OUT_OF_RANGE)
 
 
-def conditions_of(stored: Stored, said: Said, *, heat_in_check_in: bool) -> Conditions:
+def check_lines(hot_from_c: float | None, altitude_from_m: float | None) -> Lines:
+    """The athlete's two numbers as they are stored. Raises Refused with the first sentence that
+    applies: the temperature's, then the altitude's."""
+    if hot_from_c is not None and not _whole_within(hot_from_c, TEMPERATURE_MIN, TEMPERATURE_MAX):
+        raise Refused(HOT_FROM_OUT_OF_RANGE)
+    if altitude_from_m is not None and not _whole_within(
+        altitude_from_m, ALTITUDE_FROM_MIN, ALTITUDE_FROM_MAX
+    ):
+        raise Refused(ALTITUDE_FROM_OUT_OF_RANGE)
+    return Lines(
+        hot_from_c=None if hot_from_c is None else int(hot_from_c),
+        altitude_from_m=None if altitude_from_m is None else int(altitude_from_m),
+    )
+
+
+def _whole_within(value: float, lowest: int, highest: int) -> bool:
+    # What is no number, or is infinite, fails the bounds before it is asked to be whole.
+    return lowest <= value <= highest and value == int(value)
+
+
+def lines_of(athlete: Athlete) -> Lines:
+    return Lines(hot_from_c=athlete.hot_from_c, altitude_from_m=athlete.altitude_from_m)
+
+
+def conditions_of(
+    stored: Stored, said: Said, *, heat_in_check_in: bool, lines: Lines, sport: Sport
+) -> Conditions:
     """What is shown of a workout's conditions.
 
     `heat_in_check_in` says whether heat is among the reasons of its check-in, which marks it
     hot unless the hand said otherwise. Of an activity known to be indoors neither the
     weather's temperature nor the altitude is read: the weather is outside, and the altitude
-    is a virtual course's."""
+    is a virtual course's.
+
+    Where neither the hand nor the check-in speaks, `lines` marks by the numbers shown: hot,
+    a ride or a run not known to be indoors; at altitude, any sport."""
     outdoors = stored.indoor is not True
     temperature, source = _temperature(stored, said, outdoors=outdoors)
-    altitude = stored.average_altitude if outdoors else None
+    altitude = (
+        whole(stored.average_altitude) if outdoors and stored.average_altitude is not None else None
+    )
+    hot_by_number = outdoors and sport in HOT_BY_NUMBER and _reaches(temperature, lines.hot_from_c)
+    high_by_number = _reaches(altitude, lines.altitude_from_m)
     return Conditions(
         temperature_c=temperature,
         temperature_source=source,
-        altitude_m=None if altitude is None else whole(altitude),
-        hot=_mark(said.hot, "check_in" if heat_in_check_in else None),
-        at_altitude=_mark(said.at_altitude, None),
+        altitude_m=altitude,
+        hot=_mark(
+            said.hot, "check_in" if heat_in_check_in else "number" if hot_by_number else None
+        ),
+        at_altitude=_mark(said.at_altitude, "number" if high_by_number else None),
         said=said,
     )
+
+
+def _reaches(shown: int | None, line: int | None) -> bool:
+    return shown is not None and line is not None and shown >= line
 
 
 def _temperature(

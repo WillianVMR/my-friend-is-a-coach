@@ -32,6 +32,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.adaptation.reads import matches
+from app.athlete import benchmark_series
 from app.athlete.availability import overrides_between, stored_limits, stored_week
 from app.athlete.inputs import Refused, lock_athlete
 from app.athlete.preferences import Preferences, stored_preferences
@@ -62,6 +63,7 @@ from app.editing.stored import (
     held_to_json,
     violation_to_json,
 )
+from app.methodology.benchmark_rides import Benchmark, LoadedBenchmarks
 from app.methodology.loader import LoadedMethodology
 from app.methodology.schema import PhaseName, Sport
 from app.methodology.threshold_tests import LoadedThresholdTests, ThresholdTest
@@ -294,6 +296,7 @@ def _editing(
     thresholds: Snapshot | None = None,
     tests: LoadedThresholdTests | None = None,
     trained: frozenset[uuid.UUID] = frozenset(),
+    benchmark: tuple[Benchmark, int] | None = None,
 ) -> Editing:
     """What the commands are applied in, for the plan's generated week, its changes given
     oldest first: their snapshot is the week's thresholds (`_week_thresholds`), a test a
@@ -313,6 +316,7 @@ def _editing(
         tests=tests,
         distance=distance_planned(plan.parameters),
         trained=trained,
+        benchmark=benchmark,
     )
 
 
@@ -555,6 +559,8 @@ def read_week(
     tests: LoadedThresholdTests,
     now: datetime,
     week_start: date,
+    *,
+    benchmarks: LoadedBenchmarks | None = None,
 ) -> WeekToEdit:
     """The week from `week_start` as an edit reads it (`WeekToEdit`).
 
@@ -575,6 +581,13 @@ def read_week(
     sessions paired with an activity today (`trained_of`), read here once, so that a
     preview, an apply and the coach's `propose_sessions` all judge the coach's draft
     with them (R265).
+
+    `benchmarks`, the installed benchmark rides, are given for an edit by hand alone: with
+    them it holds the ride the athlete's open series takes and that series' FTP
+    (`benchmark_series.ride_offered`), when the plan's sports hold its own (step B2).
+    Without them, as the coach and the engine read the week, a replace and an add name no
+    benchmark. A week that holds one is edited whatever that file is now: a stored
+    benchmark needs it for nothing.
     """
     plan = _plan_of(session, athlete, week_start)
     methodology = _methodology(plan, installed, tests)
@@ -599,6 +612,9 @@ def read_week(
         ),
         tests=tests,
         trained=trained_of(session, athlete, week_of(week_row.week_start), today),
+        benchmark=None
+        if benchmarks is None or benchmarks.ride.sport not in sports
+        else benchmark_series.ride_offered(session, athlete.id, benchmarks),
     )
     return WeekToEdit(
         plan=plan,
@@ -641,13 +657,16 @@ def preview_change(
     now: datetime,
     week_start: date,
     commands: Sequence[Command],
+    *,
+    benchmarks: LoadedBenchmarks | None = None,
 ) -> Previewed:
     """The preview of the commands on the week from `week_start`, and its token.
 
     Takes no lock and writes nothing. Raises `Refused` as `read_week` does, and
     `CommandsRefused` when the commands cannot be applied.
     """
-    return _previewed(read_week(session, athlete, installed, tests, now, week_start), commands)
+    week = read_week(session, athlete, installed, tests, now, week_start, benchmarks=benchmarks)
+    return _previewed(week, commands)
 
 
 def apply_change(
@@ -659,6 +678,8 @@ def apply_change(
     week_start: date,
     commands: Sequence[Command],
     sent_token: str,
+    *,
+    benchmarks: LoadedBenchmarks | None = None,
 ) -> PlanChange:
     """Apply the commands to the week from `week_start` and store the change; the change.
 
@@ -683,7 +704,8 @@ def apply_change(
     newest = newest_change(session, plan)
     if newest is not None and newest.token == sent_token and newest.commands == stored:
         return newest
-    found = _previewed(read_week(session, athlete, installed, tests, now, week_start), commands)
+    week = read_week(session, athlete, installed, tests, now, week_start, benchmarks=benchmarks)
+    found = _previewed(week, commands)
     if found.token != sent_token:
         raise Refused(NOT_AS_PREVIEWED)
     return _stored(session, athlete, plan, now, found, stored, drafted_by=None, why=None)

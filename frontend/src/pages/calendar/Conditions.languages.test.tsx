@@ -108,3 +108,29 @@ it.each([
     expect(said.slice(0, 3)).toEqual(sentences)
   },
 )
+
+it.each([
+  [
+    'pt',
+    'Condições',
+    'Marcado como treino no calor: a temperatura atinge o valor que você definiu em Configurações.',
+    'Marcado como treino em altitude: a altitude média atinge o valor que você definiu em Configurações.',
+  ],
+  [
+    'es',
+    'Condiciones',
+    'Marcado como entrenamiento con calor: la temperatura alcanza el valor que definiste en Configuración.',
+    'Marcado como entrenamiento en altitud: la altitud media alcanza el valor que definiste en Configuración.',
+  ],
+] as const)(
+  "says the marks of the athlete's two numbers in %s",
+  async (language, name, ...sentences) => {
+    const mark = { marked: true, by: 'number', removed: false } as const
+    const { said } = await part(language, name, {
+      ...activityConditionsExample,
+      hot: mark,
+      at_altitude: mark,
+    })
+    expect(said.slice(1, 3)).toEqual(sentences)
+  },
+)
