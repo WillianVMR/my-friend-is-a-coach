@@ -29476,7 +29476,19 @@ English and read by two readers apart, one for each language. A third model set 
 - Not looked at: an API key refused, a provider overloaded or out of reach and the refusals of a week the
   coach wrote, for which the mock has no scene; Spanish at 1280 px; and English (R740).
 
-How it was checked: to be written.
+**How it was checked**
+
+On the head with the changes after the reading back and step 10's branch merged in (`55774d4f`), before
+the documents, the checker ran, and all passed: in the backend the lint, the format check and the type
+check, the export of the server's words, which changed nothing, the tests of the words, of the coach's
+package and of the coach's routes with the examples' test, and the same files once more with no database
+reachable; in the frontend the lint, the format check, the type check, the whole test suite and the
+build. The whole backend suite was not run locally, by the repository's rule: the run that counts is
+CI's on the pull request. Before those changes the frontend's whole suite had passed on the step's own
+head too (`a57ff7d6`); the writer's run before that had one timeout, in the test of `mock/words.test.ts`
+that pairs every entry, which is why that test has a limit of its own now. No real-call check was owed,
+since nothing under `backend/app/chat` changed, and none was run. No model was called and nothing was
+sent to Intervals.icu.
 
 What it leaves:
 
