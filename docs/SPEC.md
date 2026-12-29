@@ -30680,9 +30680,18 @@ line on Settings (4.4, 16) and `GARMIN_KEY_ENDS` (5.6), all under 7.8. Risks R78
   three dates alone can lie within 27 hours. A good file waits one run for each bad one ahead of
   it, where the plan said two runs at most. The status says whether its counts are known
   (`counts_known`, 16).
-- **Before it is merged:** the pull request is not opened before the owner has read the counts of
-  the Garmin check (7.8) run after 2026-12-31. They say whether Intervals.icu still passes
-  Garmin's workouts whole (R786).
+- **The check of 7.8 after 2026-12-31 is still owed.** It says whether Intervals.icu still passes
+  Garmin's workouts whole (R493, R786).
+  - The athlete decided on 2026-12-29 that the pull request opens without that run. The risk stays
+    open and **Verify** until the athlete has run the check after 2026-12-31 and its counts are
+    read.
+  - What it would cost meanwhile: if Intervals.icu passes a Garmin workout as a summary with no
+    recording, that workout counts as here already, Garmin's file of it is not fetched, and it
+    stays without its samples, and perhaps without a load, though Garmin has its file. Nothing is
+    lost or erased, and nothing shows twice because of it.
+  - If the run shows such workouts, the rule of `wanted` changes then. The fetch then brings the
+    files of the last 14 days (`LOOK_BACK_DAYS`), and a workout older than that by then needs its
+    file uploaded by hand (7.7).
 - **For the athlete:** set `GARMIN_KEY_ENDS` on Render, and `CREDENTIALS_KEY` if it is not set
   (`docs/deploy.md`), and hide what should not have come back (R790).
 - **It is done when** both sources have run side by side for two weeks; every workout Garmin listed
@@ -32170,7 +32179,7 @@ here.
 | R483 | `GET /stats/volume` reads every activity that counts of the weeks asked and the three before them, 55 weeks at the most, inside the request, a few columns of each (16, pull request A of the Statistics lane) | On the server the longest period may answer slowly | Open. Not measured on the server's size |
 | R484 | The width of a chart is measured in two places: `useWidth.ts`, which `BarChart` uses, and a copy inside `LineChart.tsx`, left alone because the work on the page of an activity changes that file (pull request A of the Statistics lane) | A fix to one may miss the other | Closed on 2026-12-28 by pull request D of the Statistics lane: `LineChart.tsx` imports `useWidth.ts`, and its own copy is gone |
 | R485 | The Portuguese and Spanish of Volume and Sessions done as planned were not read by the athlete before they were built, and Spanish has no reader (R443, pull request A of the Statistics lane) | Wrong or odd words on the two sections once the languages are offered | Open. The terms are in `docs/glossary.md`, under Statistics, the least sure marked. Both languages are offered since step 14 of the languages (17) |
-| R493 | A workout Intervals.icu passes as a summary with no recording counts as here already, and Garmin's file of it would not be fetched (7.8, step G5 of the Garmin connection) | The workout would stay without samples, and perhaps without a load, though Garmin has its file | Open. **Verify**: nobody knows what Intervals.icu sends once Garmin's data stops (R20). If such workouts appear, the rule of `wanted` changes before the fetch goes live |
+| R493 | A workout Intervals.icu passes as a summary with no recording counts as here already, and Garmin's file of it would not be fetched (7.8, step G5 of the Garmin connection) | The workout would stay without samples, and perhaps without a load, though Garmin has its file. Nothing is lost or erased, and nothing shows twice because of it | Open. **Verify** until the athlete has run the check of 7.8 after 2026-12-31 and its counts are read. Nobody knows what Intervals.icu sends once Garmin's data stops (R20). The athlete decided on 2026-12-29 that the pull request opens without that run. If the run shows such workouts, the rule of `wanted` changes then: the fetch brings the files of the last 14 days (`LOOK_BACK_DAYS`), and a workout older than that by then needs its file uploaded by hand (7.7) (R786) |
 | R494 | A workout deleted at Garmin stays here, and one deleted at Intervals.icu would come back from Garmin (7.8, step G5 of the Garmin connection) | A workout the athlete meant to be rid of still counts in the load and the fitness | Accepted by the athlete with the plan: Garmin lists no deletions, and one deleted at Intervals.icu looks like one it stopped passing on. To be rid of it, hide it on its page |
 | R495 | Whether a workout of Garmin's is here already ignores the sport (7.8, step G5 of the Garmin connection) | A strength session on the watch, during a ride that is here and covers the same time, would not be fetched | Accepted with the plan as rare. The file can be uploaded (7.7) |
 | R496 | A workout that starts within 5 minutes of a stored one, and shares some time with it, counts as here whatever the lengths (7.8, step G5 of the Garmin connection) | A short recording that starts together with a longer one already here would not be fetched | Accepted by the athlete on 2026-12-23, and a test states it. Without the rule, 4 of 93 workouts of the check would have been downloaded though they were here. The file can be uploaded (7.7) |
