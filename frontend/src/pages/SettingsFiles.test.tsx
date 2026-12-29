@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import type { FileStored } from '../api/types'
 import { loggedIn, stubBackend } from '../test/backend'
+import { noSeriesRoutes } from '../test/benchmarks'
 import {
   availabilityExample,
   availabilityOverridesExample,
@@ -45,6 +46,7 @@ async function open(answer: () => Response | Promise<Response> = json(ADDED)) {
     'GET /api/v1/intervals/connection': json(intervalsConnectionExample),
     'GET /api/v1/athlete': json(profileExample),
     'GET /api/v1/athlete/thresholds': json(thresholdsExample),
+    ...noSeriesRoutes,
     [PROPOSALS]: json(thresholdProposalsExample),
     'GET /api/v1/goals': json(goalsExample),
     'GET /api/v1/availability': json(availabilityExample),

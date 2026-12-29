@@ -33,8 +33,9 @@ const SPORT_ORDER = ['bike', 'run', 'swim'] as const
 const WEIGHTINGS: (HrWeighting | null)[] = [1.67, 1.92, null]
 
 /**
- * The athlete's profile (spec 3.1 and 4.4): the sports practiced and the
- * heart-rate weighting, set here, and the time zone, shown as the sync copied
+ * The athlete's profile (spec 3.1 and 4.4): the sports practiced, the
+ * heart-rate weighting and the two numbers that mark a workout hot and at
+ * altitude, set here, and the time zone, shown as the sync copied
  * it from Intervals.icu and changed there (decided by the athlete on
  * 2026-12-05, step 1 of stage 3; the weighting on 2026-12-07, step 4).
  *
@@ -74,7 +75,13 @@ export function ProfileSection() {
   )
 }
 
-/** The sports and the weighting as stored, in the fields they are changed in, and the time zone. */
+/** A stored number as its field holds it; none is an empty field. */
+const asField = (value: number | null) => (value === null ? '' : String(value))
+
+/** What stands in a field as it is sent: an empty one is none. */
+const fromField = (text: string) => (text === '' ? null : Number(text))
+
+/** What is stored, in the fields it is changed in, and the time zone. */
 function Standing({
   profile,
   heading,
@@ -90,21 +97,30 @@ function Standing({
   const saveButton = useRef<HTMLButtonElement>(null)
   const whyId = useId()
   const weightingId = useId()
+  const hotId = useId()
+  const altitudeId = useId()
+  const numbersId = useId()
   const [readFrom, setReadFrom] = useState(profile)
   const [chosen, setChosen] = useState<PracticedSport[]>(profile.sports)
   const [weighting, setWeighting] = useState<HrWeighting | null>(
     profile.hr_weighting,
+  )
+  const [hotFrom, setHotFrom] = useState(asField(profile.hot_from_c))
+  const [altitudeFrom, setAltitudeFrom] = useState(
+    asField(profile.altitude_from_m),
   )
   const [sending, setSending] = useState(false)
   const [failure, setFailure] = useState<unknown>(null)
   const [done, setDone] = useState(false)
   const returnFocus = useReturnFocus(profileKey, profile)
 
-  // A new answer, after a save or a sync, is what the boxes start from again.
+  // A new answer, after a save or a sync, is what the fields start from again.
   if (profile !== readFrom) {
     setReadFrom(profile)
     setChosen(profile.sports)
     setWeighting(profile.hr_weighting)
+    setHotFrom(asField(profile.hot_from_c))
+    setAltitudeFrom(asField(profile.altitude_from_m))
   }
 
   const none = chosen.length === 0
@@ -128,11 +144,14 @@ function Standing({
       const now = await saveProfile({
         sports: chosen,
         hr_weighting: weighting,
+        hot_from_c: fromField(hotFrom),
+        altitude_from_m: fromField(altitudeFrom),
       })
       // Show what the server answers: the profile as it then stands.
       client.setQueryData<Profile>(profileKey, now)
       // The server worked the loads out again with the weighting, and the
-      // daily series after them, before it answered.
+      // daily series after them, before it answered. The two numbers mark
+      // workouts, which Statistics and the page of one say.
       askLoadsAgain(client)
       setDone(true)
     } catch (error) {
@@ -149,9 +168,12 @@ function Standing({
 
   return (
     <>
+      {/* The server says whether a number can be, in its own sentence, so no
+          limit stands on the two fields. The browser alone holds back a text it
+          cannot read as a number, which would go as an empty field and erase
+          the number stored. */}
       <form
         className={styles.confirming}
-        noValidate
         onSubmit={(event) => void save(event)}
       >
         <fieldset className={`${styles.priorities} ${styles.whole}`}>
@@ -200,6 +222,41 @@ function Standing({
         </fieldset>
         <p id={weightingId} className={`${styles.aside} ${styles.whole}`}>
           {words.weightingHelp}
+        </p>
+        <div className={styles.field}>
+          <label htmlFor={hotId}>{words.hotFrom}</label>
+          <input
+            id={hotId}
+            className={styles.input}
+            type="number"
+            step="any"
+            value={hotFrom}
+            disabled={sending}
+            aria-describedby={numbersId}
+            onChange={(event) => {
+              setHotFrom(event.target.value)
+              setDone(false)
+            }}
+          />
+        </div>
+        <div className={styles.field}>
+          <label htmlFor={altitudeId}>{words.altitudeFrom}</label>
+          <input
+            id={altitudeId}
+            className={styles.input}
+            type="number"
+            step="any"
+            value={altitudeFrom}
+            disabled={sending}
+            aria-describedby={numbersId}
+            onChange={(event) => {
+              setAltitudeFrom(event.target.value)
+              setDone(false)
+            }}
+          />
+        </div>
+        <p id={numbersId} className={`${styles.aside} ${styles.whole}`}>
+          {words.numbersHelp}
         </p>
         <div className={styles.confirmingButtons}>
           <button

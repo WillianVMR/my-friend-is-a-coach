@@ -17,6 +17,7 @@ import { formatDay, formatHours, formatNumber, formatWhole } from '../../format'
 import { wordsNow } from '../../words/catalog'
 import { useWords } from '../../words/useLanguage'
 import { summaryWords } from '../calendar/summaryWords'
+import { markedLine } from './marked'
 import styles from './statistics.module.css'
 import { volumeWords } from './volumeWords'
 import { weeksWords } from './weeksWords'
@@ -211,17 +212,21 @@ function WeekBars({
     withUnderWay(week, weekOf(formatDay(week.first_day)))
   const figuresOf = (week: VolumeWeek) =>
     amountsOf(week, volume.sports, measure, bars)
+  const marked = markedOf(weeks[shown]!, bars)
 
   return (
     <>
       <div className={styles.readout}>
-        <Figures
-          label={shared.weekShown}
-          figures={[
-            { name: shared.week, value: dayOf(weeks[shown]!) },
-            ...figuresOf(weeks[shown]!),
-          ]}
-        />
+        <div className={styles.volume}>
+          <Figures
+            label={shared.weekShown}
+            figures={[
+              { name: shared.week, value: dayOf(weeks[shown]!) },
+              ...figuresOf(weeks[shown]!),
+            ]}
+          />
+          {marked !== null && <p className={styles.soft}>{marked}</p>}
+        </div>
         {canGoBack && (
           <button type="button" className={styles.quiet} onClick={goHome}>
             {shared.backToThisWeek}
@@ -242,12 +247,14 @@ function WeekBars({
         }))}
         shown={shown}
         onChoose={choose}
-        describe={(index) =>
-          `${nameOf(weeks[index]!)}: ` +
-          figuresOf(weeks[index]!)
+        describe={(index) => {
+          const week = weeks[index]!
+          const marks = markedOf(week, bars)
+          const figures = figuresOf(week)
             .map((figure) => `${figure.name} ${figure.value}`)
             .join(', ')
-        }
+          return `${nameOf(week)}: ${figures}${marks === null ? '' : `. ${marks}`}`
+        }}
         formatTick={tick}
         tickValues={tickValues}
       />
@@ -282,6 +289,16 @@ function WeekBars({
 /** A week's name, marked when the server says it is the one under way. */
 function withUnderWay(week: VolumeWeek, name: string): string {
   return week.under_way ? wordsNow(weeksWords).underWay(name) : name
+}
+
+/**
+ * The sessions marked in what a bar stands for. The four weeks' are together,
+ * beside figures that are an average, so the line says so.
+ */
+function markedOf(week: VolumeWeek, bars: Bars): string | null {
+  if (bars === 'week') return markedLine(week.marked)
+  const line = markedLine(week.four_weeks.marked)
+  return line === null ? null : wordsNow(weeksWords).markedInFourWeeks(line)
 }
 
 /** What a sport adds up to in a week, or its average of four, as the server gives it. */

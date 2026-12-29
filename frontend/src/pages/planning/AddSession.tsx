@@ -24,7 +24,7 @@ import { useEditor } from './weekEditor'
  * "Add a session" under a week that takes one (the server's `adds`), and its
  * form once pressed: a day, a start and a template, then a level for a
  * template with levels or a length for an easy one, from the template's own
- * lengths (step 12 of stage 3). Nothing is offered that the options do not
+ * lengths, and neither for the benchmark ride (step 12 of stage 3). Nothing is offered that the options do not
  * list.
  */
 export function AddSession() {

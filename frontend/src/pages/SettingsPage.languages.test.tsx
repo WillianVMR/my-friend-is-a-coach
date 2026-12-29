@@ -235,6 +235,8 @@ describe.each(SAID)('Settings in $language', (said) => {
     expect(calls.find((call) => call.method === 'PUT')?.body).toEqual({
       sports: ['bike', 'run'],
       hr_weighting: 1.92,
+      hot_from_c: null,
+      altitude_from_m: null,
     })
   })
 
@@ -259,6 +261,8 @@ describe.each(SAID)('Settings in $language', (said) => {
         timezone: null,
         sports: [],
         hr_weighting: null,
+        hot_from_c: null,
+        altitude_from_m: null,
       } satisfies Profile),
     })
 

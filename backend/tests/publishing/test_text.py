@@ -16,6 +16,7 @@ from datetime import date, time
 
 import pytest
 
+from app.methodology.benchmark_rides import shipped
 from app.methodology.loader import INSTALLED_DIR, LoadedMethodology, load_file
 from app.methodology.schema import FillTemplate, KeyTemplate
 from app.planner.model import (
@@ -29,7 +30,7 @@ from app.planner.model import (
     StepKind,
     flat_steps,
 )
-from app.planner.sessions import fill_session, key_session, test_session
+from app.planner.sessions import benchmark_session, fill_session, key_session, test_session
 from app.publishing.text import percents, workout_text
 from tests.methodology.documents import three_sports, write
 from tests.strategies import shipped_threshold_tests
@@ -1042,6 +1043,22 @@ TEST_TEXTS: dict[str, str] = {
         "- 100mtr 1:48/100m-1:54/100m Pace",
     ),
 }
+
+
+def test_the_shipped_benchmark_ride_is_written_in_watts() -> None:
+    # Its series' FTP is 250 W: 0.50 and 0.60 are 125 and 150 W, 0.70 is 175 W, and 0.45
+    # and 0.55 are 112.5 and 137.5 W, the halves going up, 113 and 138.
+    on_the_series = dataclasses.replace(RUN_AND_SWIM, ftp=250.0)
+    session = benchmark_session(shipped().ride, on_the_series, day=DAY, start=START)
+
+    assert workout_text(session) == lines(
+        "Warm-up", "- 10m 125-150w", "", "- 1h 175w", "", "Cool-down", "- 5m 113-138w"
+    )
+    # The same steps in a session of any other template are written as percentages.
+    other = dataclasses.replace(session, template_id="bike_endurance_trainer")
+    assert workout_text(other) == lines(
+        "Warm-up", "- 10m 50-60%", "", "- 1h 70%", "", "Cool-down", "- 5m 45-55%"
+    )
 
 
 def test_every_shipped_threshold_test_has_its_text_here() -> None:

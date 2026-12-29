@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 from pydantic import SecretStr
 
-from app.ingestion import fit_check, garmin_check
+from app.ingestion import fit_check, garmin_check, rating_check
 from app.main import create_app
 from app.publishing import look, probe
 from tests.conftest import make_settings
@@ -52,13 +52,14 @@ def database_modules_loaded_by_importing(module: str) -> str:
 
 
 # Widened by step 21 of stage 3: the look at the calendar (`app/publishing/look.py`) is
-# held to everything the probe is held to here, but writing.
-COMMANDS_RUN_BY_HAND = ("probe", "look")
+# held to everything the probe is held to here, but writing. Widened by pull request 3 of the
+# check-in: so is the check of Intervals.icu's rating (`app/ingestion/rating_check.py`).
+COMMANDS_RUN_BY_HAND = ("publishing.probe", "publishing.look", "ingestion.rating_check")
 
 
 @pytest.mark.parametrize("command", COMMANDS_RUN_BY_HAND)
 def test_importing_the_probe_loads_no_database_code(command: str) -> None:
-    assert database_modules_loaded_by_importing(f"app.publishing.{command}") == ""
+    assert database_modules_loaded_by_importing(f"app.{command}") == ""
 
 
 def test_the_check_above_sees_database_code_where_there_is_some() -> None:
@@ -79,9 +80,9 @@ def test_the_probe_of_race_legs_opens_no_database() -> None:
         assert name not in source, name
 
 
-@pytest.mark.parametrize("command", [*COMMANDS_RUN_BY_HAND, "race_probe"])
+@pytest.mark.parametrize("command", [*COMMANDS_RUN_BY_HAND, "publishing.race_probe"])
 def test_the_probe_builds_none_of_the_applications_settings(command: str) -> None:
-    source = (APP_DIR / "publishing" / f"{command}.py").read_text()
+    source = (APP_DIR / f"{command.replace('.', '/')}.py").read_text()
 
     assert "get_settings" not in source
     assert "Settings(" not in source
@@ -199,6 +200,9 @@ def test_no_test_of_the_probe_can_build_a_real_client(monkeypatch: pytest.Monkey
     # The look goes the probe's way to the real service, so the same refusal holds it.
     with pytest.raises(pytest.fail.Exception):
         look.main([], out=io.StringIO())
+    # So does the check of Intervals.icu's rating.
+    with pytest.raises(pytest.fail.Exception):
+        rating_check.main([], out=io.StringIO())
     # The check of the FIT reader has a way of its own, refused in every test
     # (`tests/conftest.py`).
     with pytest.raises(pytest.fail.Exception):

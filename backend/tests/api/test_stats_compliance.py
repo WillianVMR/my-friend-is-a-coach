@@ -12,6 +12,7 @@ from tests.api import test_calendar, test_matched
 from tests.api.made_up_plans import edited, store_plan
 from tests.api.test_calendar import CALENDAR
 from tests.api.test_matched import made, ride
+from tests.api.test_stats_volume import NONE_MARKED
 
 pytestmark = pytest.mark.db
 
@@ -100,7 +101,7 @@ def test_a_year_on_a_short_history(api: TestClient, engine: Engine, athlete: Ath
 
     assert len(weeks) == 52
     assert weeks[0]["first_day"] == "2025-12-08"
-    nothing = {"sessions": None, "key": None, "unplanned": 0}
+    nothing = {"sessions": None, "key": None, "unplanned": 0, "marked": NONE_MARKED}
     for week in weeks[:50]:
         assert {name: week[name] for name in nothing} == nothing
         assert week["four_weeks"] == nothing
@@ -153,7 +154,8 @@ def test_a_week_with_no_plan_answers_null(
         "sessions": None,
         "key": None,
         "unplanned": 0,
-        "four_weeks": {"sessions": None, "key": None, "unplanned": 0},
+        "marked": NONE_MARKED,
+        "four_weeks": {"sessions": None, "key": None, "unplanned": 0, "marked": NONE_MARKED},
     }
 
 
@@ -245,4 +247,5 @@ def test_four_weeks_reach_before_the_first_week_answered(
         "sessions": counts(0.75, planned=4, done_as_planned=3, missed=1, judged=4),
         "key": NOTHING,
         "unplanned": 1,
+        "marked": NONE_MARKED,
     }

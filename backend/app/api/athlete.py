@@ -1,8 +1,9 @@
 """The athlete's profile and thresholds (spec 3.1, 16).
 
 The profile is the time zone, shown as the sync copied it from Intervals.icu,
-and the sports practiced and the weighting of the heart-rate load, which the
-athlete sets here (`app.athlete.profile`).
+and the sports practiced, the weighting of the heart-rate load and the two numbers
+a session counts as hot and as at altitude from, which the athlete sets here
+(`app.athlete.profile`).
 
 The thresholds: what holds, confirming one, what Intervals.icu holds. A
 threshold never changes without the athlete confirming it. So there is one
@@ -24,7 +25,15 @@ from datetime import date, datetime
 from typing import Annotated, Literal, Self
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictFloat,
+    StrictInt,
+    field_validator,
+    model_validator,
+)
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
@@ -32,6 +41,7 @@ from app.api.intervals import CANNOT_ASK, athlete_id_of, intervals_client, work_
 from app.athlete import critical_speed, css_laps, profile
 from app.athlete.activity_load import rebuild_activity_loads
 from app.athlete.availability import Sport
+from app.athlete.check_in import Refused as LineRefused
 from app.athlete.curve import BestEffort
 from app.athlete.daily import rebuild_daily_load
 from app.athlete.ftp import (
@@ -101,14 +111,20 @@ class Profile(BaseModel):
     # 1.67 and 1.92, or null, as it starts, and always before the first sync.
     # Until it is set no heart-rate load of ours is worked out (spec 8.5).
     hr_weighting: float | None
+    # A session counts as hot from this temperature up, in whole degrees Celsius, and as at
+    # altitude from this mean altitude up, in whole metres. Null, as they start, marks none
+    # by itself (`app.athlete.conditions`).
+    hot_from_c: int | None
+    altitude_from_m: int | None
 
 
 class ProfileSent(BaseModel):
-    """The sports practiced and the heart-rate weighting, both always sent.
+    """The sports practiced, the heart-rate weighting and the two numbers of the
+    conditions, all always sent.
 
     A time zone or any other field is refused. A save is the whole of what the
-    athlete sets here, as the sports always were: leaving the weighting out is
-    refused, and null is the choice of none.
+    athlete sets here, as the sports always were: leaving the weighting or a
+    number out is refused, and null is the choice of none.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -118,6 +134,10 @@ class ProfileSent(BaseModel):
     # One of the two published constants, or null for none. A number, never
     # text: strict.
     hr_weighting: float | None = Field(strict=True, allow_inf_nan=False)
+    # Any number is taken here and judged by the rules, so one that is not whole is refused
+    # in their words.
+    hot_from_c: StrictInt | StrictFloat | None
+    altitude_from_m: StrictInt | StrictFloat | None
 
     @field_validator("sports")
     @classmethod
@@ -486,16 +506,18 @@ def get_profile(
         422: {
             "description": (
                 "The sports are not one to three of bike, run and swim, each once, or the"
-                " weighting is not 1.67, 1.92 or null"
+                " weighting is not 1.67, 1.92 or null, or a number of the conditions is not a"
+                " whole one within its bounds"
             )
         },
     },
 )
 def save_profile(said: ProfileSent, request: Request) -> Profile:
-    """Store the sports practiced and the heart-rate weighting. Answers with the profile.
+    """Store the sports practiced, the heart-rate weighting and the two numbers of the
+    conditions. Answers with the profile.
 
     A save is just the new set of sports, stored in the order bike, run, swim,
-    and the weighting sent, and takes effect at once. Only what differs is
+    and the weighting and numbers sent, and takes effect at once. Only what differs is
     written, so the same profile twice, the sports in any order, writes nothing
     and this is safe to send again. The time zone is not taken: it is changed
     in Intervals.icu (decided by the athlete on 2026-12-05, step 1 of stage 3).
@@ -505,7 +527,9 @@ def save_profile(said: ProfileSent, request: Request) -> Profile:
     out again, then the daily series. This happens on every save, so sending
     it again finishes a first attempt that was cut after the weighting was
     stored; a rebuild writes only what differs. The answer says nothing of
-    the loads.
+    the loads. No load reads the numbers of the conditions, which only mark a
+    session. One that cannot be is refused with a fixed sentence, having
+    written nothing of the profile.
     """
     engine: Engine = request.app.state.engine
     athlete_id = athlete_id_of(request)
@@ -516,6 +540,14 @@ def save_profile(said: ProfileSent, request: Request) -> Profile:
                 raise HTTPException(status.HTTP_409_CONFLICT, NO_ATHLETE)
             profile.save_sports(session, athlete, said.sports)
             profile.save_hr_weighting(session, athlete, said.hr_weighting)
+            try:
+                profile.save_conditions_lines(
+                    session, athlete, said.hot_from_c, said.altitude_from_m
+                )
+            except LineRefused as refused:
+                raise HTTPException(
+                    status.HTTP_422_UNPROCESSABLE_CONTENT, refused.sentence
+                ) from None
         answer = read_profile(athlete)
     # As a confirmed threshold does: both wait for a rebuild that is running,
     # so neither is skipped.
@@ -527,11 +559,15 @@ def save_profile(said: ProfileSent, request: Request) -> Profile:
 def read_profile(athlete: Athlete | None) -> Profile:
     """The profile as `GET /athlete` answers it; the coach's tools read it too."""
     if athlete is None:
-        return Profile(timezone=None, sports=[], hr_weighting=None)
+        return Profile(
+            timezone=None, sports=[], hr_weighting=None, hot_from_c=None, altitude_from_m=None
+        )
     return Profile(
         timezone=athlete.timezone,
         sports=profile.sports_of(athlete),
         hr_weighting=athlete.hr_weighting,
+        hot_from_c=athlete.hot_from_c,
+        altitude_from_m=athlete.altitude_from_m,
     )
 
 
