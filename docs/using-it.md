@@ -207,6 +207,27 @@ when a workout was cut short. **Flagged** means that a check does not trust part
 repeat: its numbers are still as recorded. When the work cannot be measured, as in a swim,
 one sentence says why in place of the table.
 
+## Steady work
+
+The page of a ride on the trainer has one part more, **Steady work**, under the recording. In a
+long ride at an even power the heart rate slowly climbs. This part says by how much your power
+for each heartbeat changed between the first half and the second, as in "Power to heart rate
+fell by 3.2% from the first half to the second." This is called decoupling. Under it are the
+stretch of the recording it was measured on, and the average power and heart rate of each half.
+
+The first 10 minutes recorded are left out as a warm-up. The rest is measured to the end, so a
+cool-down counts too.
+
+The number is given and not judged. Heat, a fan, how much you drank or a coffee can move it as
+much as fitness does, so compare only rides done in the same way. It may also differ from the
+one Intervals.icu shows, which is made a little differently.
+
+One sentence says why when it is not measured: the ride has no measured power or no heart rate,
+its recording is not there yet, too much of the recording is missing or flagged, there are
+under 40 minutes after the warm-up, or the power was not steady enough, as in intervals.
+
+A ride outdoors, a run and a swim have no such part.
+
 ## What a recording cannot be trusted on
 
 A device can record what did not happen. After a sync, three checks run on the
@@ -287,6 +308,17 @@ rate outside a tolerance. Unlike the
 command it shows the numbers themselves, because it shows them only to you, behind
 the login. Its part on the power curve asks Intervals.icu when you open the checks,
 so it needs your API key and says so when Intervals.icu cannot be reached.
+
+The decoupling of steady rides on the trainer has a comparison of its own:
+
+```bash
+docker compose exec backend python -m app.athlete.decoupling_check
+```
+
+It prints counts only: how many rides are measured and why the others are not, how many each
+limit would let in or leave out, and how far ours is from the value Intervals.icu keeps with
+the ride, where it keeps one. It never prints a date, a name, a watt, a heart rate or the
+number of one ride. It asks Intervals.icu nothing and writes nothing.
 
 ## Profile
 

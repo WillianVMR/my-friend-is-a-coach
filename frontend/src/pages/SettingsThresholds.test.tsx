@@ -8,6 +8,7 @@ import type {
   ThresholdsConfirmed,
 } from '../api/types'
 import { timing } from '../api/wake'
+import { besideAnActivity } from '../test/activityPage'
 import { loggedIn, stubBackend, type RecordedCall } from '../test/backend'
 import { itIs } from '../test/clock'
 import {
@@ -33,7 +34,6 @@ import {
   thresholdsConfirmedExample,
   thresholdsExample,
 } from '../test/examples'
-import { recordingRoute } from '../test/recording'
 import { renderApp } from '../test/render'
 import { weekBarsRoutes } from '../test/statistics'
 
@@ -1008,7 +1008,7 @@ describe('the other screens after a confirmation', () => {
     'GET /api/v1/stats/data-check/power-curve': json(curveCheckExample),
     [`GET ${MONTH}`]: json(calendarExample),
     [`GET ${RIDE}`]: json(activityExample),
-    ...recordingRoute(activityExample.id),
+    ...besideAnActivity(activityExample.id),
   }
   /** What the server answers to an LTHR of 168 bpm from today. */
   const newLthr = answer(

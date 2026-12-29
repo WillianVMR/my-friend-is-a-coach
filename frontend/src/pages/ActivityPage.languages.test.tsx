@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { ActivityDetail } from '../api/types'
+import { besideAnActivity } from '../test/activityPage'
 import { loggedIn, stubBackend } from '../test/backend'
 import { coachOffRoutes } from '../test/coach'
 import {
@@ -12,7 +13,6 @@ import {
 } from '../test/examples'
 import { accountLanguageRoutes, speaking } from '../test/language'
 import { figures } from '../test/read'
-import { recordingRoute } from '../test/recording'
 import { renderApp } from '../test/render'
 
 /**
@@ -190,7 +190,7 @@ describe.each(SAID)('the page of an activity in $language', (said) => {
     backend({
       [`GET /api/v1/activities/${activityExample.id}`]: () =>
         Response.json({ ...activity, ...changes }),
-      ...recordingRoute(activity.id),
+      ...besideAnActivity(activity.id),
       ...routes,
     })
 

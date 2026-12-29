@@ -211,6 +211,11 @@ export function formatPercent(percentage: number): string {
   return `${whole().format(percentage)}${percentSign()}`
 }
 
+/** A percentage the server gives to one decimal, always with it: 3.2 as 3.2%, 2 as 2.0%. */
+export function formatPercentToTenth(percentage: number): string {
+  return `${formatNumber(percentage)}${percentSign()}`
+}
+
 /** A share as a percentage without its sign: 0.97 as 97. */
 const percentNumber = (share: number) =>
   percent()

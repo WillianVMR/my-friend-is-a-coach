@@ -7,6 +7,7 @@ import {
   formatKilometres,
   formatMetres,
   formatPace,
+  formatPercentToTenth,
   formatRange,
   formatSecondsChangeRange,
   formatShareChange,
@@ -71,6 +72,14 @@ describe('a share with its direction', () => {
 
   it('writes no decimal where there is none', () => {
     expect(formatShareChange(0.1)).toBe('+10%')
+  })
+})
+
+describe('a percentage to one decimal, as the server gives it', () => {
+  it('keeps its decimal when that is 0', () => {
+    expect(formatPercentToTenth(3.2)).toBe('3.2%')
+    expect(formatPercentToTenth(2)).toBe('2.0%')
+    expect(formatPercentToTenth(0)).toBe('0.0%')
   })
 })
 

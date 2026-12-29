@@ -1890,6 +1890,31 @@
     "es": "No hay noches suficientes para una media: se necesitan 4 de las 7 que terminan con esta."
   },
   {
+    "en": "This ride has no measured power, so its steady work is not measured.",
+    "pt": "Este pedal não tem potência medida, por isso o trabalho constante dele não é medido.",
+    "es": "Esta sesión en bici no tiene potencia medida, por eso su trabajo constante no se mide."
+  },
+  {
+    "en": "This ride has no heart rate, so its steady work is not measured.",
+    "pt": "Este pedal não tem frequência cardíaca, por isso o trabalho constante dele não é medido.",
+    "es": "Esta sesión en bici no tiene frecuencia cardíaca, por eso su trabajo constante no se mide."
+  },
+  {
+    "en": "Too much of this ride's recording is missing or flagged to measure its steady work.",
+    "pt": "Falta ou está sinalizada uma parte grande demais do registro deste pedal para medir o trabalho constante dele.",
+    "es": "Falta o está señalada una parte demasiado grande del registro de esta sesión en bici para medir su trabajo constante."
+  },
+  {
+    "en": "The steady part of this ride is too short to measure.",
+    "pt": "A parte constante deste pedal é curta demais para ser medida.",
+    "es": "La parte constante de esta sesión en bici es demasiado corta para medirla."
+  },
+  {
+    "en": "The power of this ride was not steady enough to measure.",
+    "pt": "A potência deste pedal não foi constante o bastante para medir.",
+    "es": "La potencia de esta sesión en bici no fue lo bastante constante para medir."
+  },
+  {
     "en": "{gone} of the {stored} activities stored for this period are missing from Intervals.icu. Nothing was changed.",
     "pt": "Atividades salvas deste período que faltam no Intervals.icu: {gone} de {stored}. Nada foi alterado.",
     "es": "Actividades guardadas de este período que faltan en Intervals.icu: {gone} de {stored}. No se modificó nada."

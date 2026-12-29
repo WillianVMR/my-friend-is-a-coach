@@ -66,6 +66,7 @@ from app.api import (
     stats_pace_curve,
     stats_weeks,
     stats_wellness,
+    steady,
     sync,
 )
 from app.api.coach_stream import Interrupted, Outcome
@@ -154,6 +155,8 @@ MODELS: dict[str, type[BaseModel]] = {
     "activity-file.json": activities.ActivityDetail,
     # The recording of a ride outdoors, as its page draws it (step 1 of the activity page).
     "activity-recording.json": recording.Recording,
+    # The steady work of a ride on the trainer, on its page (decoupling).
+    "activity-steady.json": steady.SteadyWork,
     # A ride fetched from Garmin, which Intervals.icu has not.
     "activity-garmin.json": activities.ActivityDetail,
     "athlete.json": athlete.Profile,
@@ -293,6 +296,19 @@ def test_the_recordings_example_has_the_work_its_own_points_hold() -> None:
     ]
     assert drawn["work"]["hr_end_seconds"] == HR_END_SECONDS
     assert drawn["work"]["hr_rise_min_seconds"] == HR_RISE_MIN_SECONDS
+
+
+def test_the_steady_works_example_says_what_its_halves_hold() -> None:
+    """As if its whole watts and beats were the means themselves."""
+    example = json.loads((_examples() / "activity-steady.json").read_text())
+    first, second = (
+        example[half]["power_watts"] / example[half]["heart_rate_bpm"]
+        for half in ("first", "second")
+    )
+
+    assert example["decoupling_percent"] == round((first - second) / first * 100, 1)
+    assert example["direction"] == "fell"
+    assert example["change_percent"] == example["decoupling_percent"]
 
 
 def test_the_distributions_example_adds_up() -> None:
@@ -435,6 +451,7 @@ def test_the_pace_curves_example_has_the_fit_of_its_own_efforts() -> None:
         activities,
         activity_files,
         recording,
+        steady,
         athlete,
         goals,
         availability,

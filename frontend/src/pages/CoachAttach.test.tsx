@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { clientIds } from '../api/coach'
 import type { ConversationDetail, ShownAbout, ShownMessage } from '../api/types'
+import { besideAnActivity } from '../test/activityPage'
 import {
   held,
   loggedIn,
@@ -23,7 +24,6 @@ import {
   planWeeksExample,
   publishStatusExample,
 } from '../test/examples'
-import { recordingRoute } from '../test/recording'
 import { renderApp } from '../test/render'
 import { onAPhone } from '../test/viewport'
 
@@ -118,7 +118,7 @@ function backend(routes: Record<string, Handler> = {}) {
     ...noReportRoutes,
     [PLANNED]: json(planSessionExample),
     [ACTIVITY]: json(activityExample),
-    ...recordingRoute(activityExample.id),
+    ...besideAnActivity(activityExample.id),
     [LIST]: json(LISTED),
     [ONE]: json(coachConversationExample),
     ...routes,
@@ -530,7 +530,7 @@ describe('the chips of a sent message', () => {
         id: activity.id,
         name: activity.title,
       }),
-      ...recordingRoute(activity.id),
+      ...besideAnActivity(activity.id),
     })
     renderApp(`/calendar/activity/${activityExample.id}`)
     await user.click(await screen.findByRole('button', { name: 'Coach' }))

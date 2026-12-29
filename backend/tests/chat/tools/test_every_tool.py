@@ -21,6 +21,7 @@ from app.api.stats_pace_curve import (
     WindowPaceCurve,
 )
 from app.api.stats_wellness import BandedDay, SleepDay, WellnessTrend
+from app.api.steady import SteadyHalf, SteadyWork
 from app.chat.contract import closed_schema
 from app.chat.tools import TOOLS
 from app.methodology.loader import Installed
@@ -256,6 +257,18 @@ def test_no_tool_has_a_field_of_the_power_and_pace_curves() -> None:
         "efforts",
         "fitted",
     }
+
+
+def test_no_tool_has_a_field_of_a_rides_steady_work() -> None:
+    """The page of an activity answers a ride's decoupling (`GET /activities/{id}/steady`).
+    The coach is not given it: naming it in a tool is the athlete's decision."""
+    theirs = set(models_below(SteadyWork))
+    assert theirs == {SteadyWork, SteadyHalf}
+
+    for name, tool in TOOLS.items():
+        assert not theirs & set(models_below(typing.get_type_hints(tool.run)["return"])), name
+    named = {path.rsplit(".", 1)[-1] for path in every_field()}
+    assert not named & {"decoupling_percent", "change_percent"}
 
 
 def unit_of(path: str) -> str | None:

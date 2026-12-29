@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { createQueryClient } from '../api/queryClient'
 import type { ActivityDetail } from '../api/types'
 import { AppRoutes } from '../AppRoutes'
+import { besideAnActivity } from '../test/activityPage'
 import { loggedIn, noContent, stubBackend } from '../test/backend'
 import { itIs } from '../test/clock'
 import { coachOffRoutes } from '../test/coach'
@@ -25,7 +26,6 @@ import {
   thresholdProposalsExample,
   thresholdsExample,
 } from '../test/examples'
-import { recordingRoute } from '../test/recording'
 import { renderApp } from '../test/render'
 import { LanguageProvider } from '../words/LanguageProvider'
 
@@ -55,7 +55,7 @@ const backend = (changes: Partial<ActivityDetail> = {}, routes: Routes = {}) =>
     'GET /api/v1/auth/me': loggedIn,
     ...coachOffRoutes,
     [READ]: json({ ...activityFileExample, ...changes }),
-    ...recordingRoute(ID),
+    ...besideAnActivity(ID),
     [MONTH]: json(calendarExample),
     ...routes,
   })
@@ -278,7 +278,7 @@ describe('removing an upload', () => {
           ...activityFileExample,
           id: activityExample.id,
         }),
-        ...recordingRoute(activityExample.id),
+        ...besideAnActivity(activityExample.id),
         [`DELETE ${listed}`]: noContent,
       },
     )

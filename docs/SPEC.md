@@ -1565,6 +1565,22 @@ panel over the month, and the Calendar stays marked in the navigation.
       the heading, then "Not measured." and the server's sentence of why (16).
     - Not built: the table for a session that is not key, and a link to it from the page
       of the planned session (17).
+- **Steady work** (since 2026-12-29; 8.10) is a section after Recording and before what a
+  stream check flagged. It says how far power over heart rate fell, or rose, in a ride on the
+  trainer. It is read by itself (`GET /activities/{id}/steady`, 16), and the page works out
+  nothing and compares nothing: which way it went is the server's.
+  - **Measured**, it says "Power to heart rate fell by 3.2% from the first half to the
+    second.", or "rose by", to one decimal. Under it: "Decoupling: how much the power you held
+    for each heartbeat changed between the two halves of the steady part. A rise in heart
+    rate at the same power shows as a fall."; "Measured from 0:10:00 to 1:10:00 of the
+    recording.", on its own clock, pauses included; and a table, "The two halves of the
+    steady part", with the average power and the average heart rate of the first and the
+    second. It is not judged: no limit, no color, no word of good or bad (8.10).
+  - **Not measured**, it is the heading and the server's one sentence of why (16).
+  - **Any other activity**, an outdoor ride, a run or a swim among them, has no such section,
+    not even its heading. Nor is there anything while the answer is waited for. A read that
+    fails says what went wrong and offers to try again, under the heading, whatever the
+    activity (R676).
 - **What a stream check flagged** (7.4) is listed under the numbers, where there
   is something: each stretch says what was wrong, from when to when, and what it
   was left out of.
@@ -5747,6 +5763,8 @@ with Intervals.icu's. If they do not, that points to both being counted there.
       Since step 4 of stage 3 the heart-rate load reads heart rate, with rules of
       its own: a sample missing or below 30 counts nothing there, flagged or not
       (8.5). A flagged dropout still only marks (a ruling of step 4 of stage 3).
+      Since 2026-12-29 a flagged dropout or gap in the steady stretch of a ride leaves its
+      decoupling unmeasured (8.10). It still changes no number.
     - On the data of 2026-12-01 the checks mark three activities and change no
       number.
   - **Where they are kept:** `activity_flag` (6), one row for each stretch,
@@ -7559,6 +7577,30 @@ comparison is not an automated test against a stored extract. It has two parts:
 
 Any formula variant chosen to close a gap is recorded in the code next to the formula.
 
+**The decoupling of a steady ride** (8.10) is held against Intervals.icu's by a command of its
+own, `python -m app.athlete.decoupling_check`, and by neither the data check nor a screen. It
+sets no tolerance: theirs may be made another way, and ours is never replaced by it. The
+command is read-only, a person runs it, and it works on a database as far behind as migration
+0006: it names only columns every revision since then has, and finds the gaps and the
+heart-rate dropouts itself, from the stored streams, with the stream checks' own functions,
+since the table of the flags is younger. It names the database it reads, host and name, then
+prints counts only, in this order:
+
+1. The rides on the trainer with measured power that count; how many of them have a time and a
+   power stream; and how many hold Intervals.icu's own value.
+2. What the rides with streams come to under the default limits: measured, holes, too short,
+   not steady, no heart rate.
+3. How many are measured with one limit changed and the others at their defaults: the warm-up
+   at 0, 5, 10, 15 and 20 minutes, the least time kept at 30, 40 and 60 minutes, the halves'
+   power apart at 3%, 5% and 10%, the variability at 1.03, 1.05 and 1.10.
+4. How far ours lies from theirs, in bands (within 1 point, 2, 5, and more), and how many have
+   opposite signs: once under the default limits, and once over the whole recording with no
+   limit, which is nearest to how theirs is made.
+
+**It has not been run yet.** Intervals.icu's value is read from the stored record, under
+`decoupling` and only where it is a JSON number. **Verify:** whether the stored records carry
+that name. The command says how many do, and works with none.
+
 **Measured on 2026-11-30**, on the local copy of a year of trainer rides:
 
 | Quantity | Rides within tolerance |
@@ -7759,6 +7801,62 @@ added up when the week is read, from the same activities that count and with the
 choice of load, so a week's load is the sum of the days behind its fitness. The time
 of an activity is its moving time, as in the load (8.5), and the time from start to
 finish where a device gave no moving time.
+
+### 8.10 Decoupling of a steady ride
+
+At one steady power the heart rate tends to climb as a ride goes on. Decoupling says by how
+much: how far power over heart rate fell from the first half of a steady stretch to the
+second, in percent. It is measured for a ride on the trainer with measured power, and said on
+that ride's page alone (4.1). An outdoor ride has no measured power (D3), nor has a run or a
+swim, which have no such measure yet.
+
+The rule is `assess` in `app/athlete/decoupling.py`, a pure function with no rounding. In this
+order:
+
+1. **The recording is laid on seconds** by the rule of 13.1, called and not written again: a
+   sample stands for the seconds until the next one, and a pause is no time.
+2. **The stretch** is every second after the first 600 *recorded*. A pause in the warm-up does
+   not shorten it, so on the recording's own clock the stretch may start later than 600. It
+   goes to the end of the recording. With no second left the ride is too short.
+3. **A reading.** A second is kept when its power is a number, not negative and no spike
+   (7.4), its heart rate is 30 or more, and its place on the clock is known. Zero watts is a
+   reading.
+4. **Holes:** more than 10% of the stretch's seconds are not kept, or a flagged gap or
+   heart-rate dropout (7.4) shares a moment with the stretch, however short it is. A flagged
+   power spike is only seconds with no reading.
+5. **Too short:** fewer than 2,400 seconds are kept.
+6. **The halves** are the first and the last half of the seconds kept, in order. An odd count
+   leaves the middle one out. Each half has its mean power, its mean heart rate, and the first
+   over the second, its ratio.
+7. **Not steady:** the first half has no power; or the halves' mean power is more than 5% of
+   the first half's apart; or the normalized power of the seconds kept is more than 1.05 times
+   their mean.
+8. **Decoupling** is (first ratio - second ratio) / first ratio x 100. Above zero, the heart
+   rate rose against the same work.
+
+The first of holes, too short and not steady that holds is the one said. A value on a limit is
+within it.
+
+| Limit | Name | Default |
+|---|---|---|
+| Left out of the start, in seconds recorded | `WARM_UP_SECONDS` | 600 |
+| The fewest seconds kept, so that a half is 20 minutes | `KEPT_SECONDS_MIN` | 2,400 |
+| The largest share of the stretch with no reading | `MISSING_SHARE_MAX` | 0.10 |
+| How far apart the halves' mean power may be, as a share of the first's | `HALVES_APART_MAX` | 0.05 |
+| The highest normalized power over mean power | `VARIABILITY_MAX` | 1.05 |
+
+**No source gives any of the five.** They are defaults, to be settled by the counts of the
+command of 8.8 and then accepted by the athlete. Neither is done yet (R666).
+
+- **Plain mean power**, not normalized power. It is how Intervals.icu describes its own, so
+  ours can be held against theirs; TrainingPeaks uses normalized power. On a stretch this
+  steady the two nearly agree.
+- **No line at 5%, no band and no verdict.** The well-known 5% is coaching practice, and its
+  author gives it as that: no study that derives it was found. So the number is shown with one
+  sentence of what it is, and compared with nothing.
+- **Worked out when read, stored nowhere.** `MODEL_VERSION` stays as it is and no activity is
+  due again, so a changed limit shows at the next read, on past rides too.
+- **Intervals.icu's own value** is read by the command of 8.8 alone, and shown nowhere.
 
 ---
 
@@ -18728,6 +18826,7 @@ would have to change the same number; the table is the list:
 | `RaceLegToPublish.cannot_sentence`, `PublishStatus.cannot_sentence` (step 4) | `api/publish.py` | `GET /publish/status` |
 | `EditViolation.sentence` (step 5) | `api/planned.py` | `GET /plan/weeks`, `GET /calendar`, `POST /commands/preview`, `POST /commands/apply`, `POST /adaptation/week/preview`, `POST /adaptation/week/apply`, `GET /changes`, and a conversation of the coach, in its drafts of changes |
 | `Recording.sentence` (step P1 of the page of an activity) | `api/recording.py` | `GET /activities/{id}/recording` |
+| `SteadyWork.sentence` (since 2026-12-29) | `api/steady.py` | `GET /activities/{id}/steady` |
 | `WeekFound.sentence`, `WeekProposal.sentence`, `WeekAdaptation.nothing`, `WeekAdaptation.again` (step 6) | `api/adapt_week.py` | `POST /adaptation/week/preview` |
 | `BasisChange.sentence`, `TemplateChange.sentence`, `ProposalChange.sentence`, `RunProposalChange.sentence`, `SwimProposalChange.sentence`, `AdaptationReportAnswer.what_counts` (step 6) | `api/adaptation.py` | `GET /adaptation/report`, `GET /adaptation/planning`, `POST /adaptation/run` |
 | `PlanningNothing.sentence`, `PlanningNext.sentence` (step 6) | `api/adaptation.py` | `GET /adaptation/planning` |
@@ -18854,7 +18953,7 @@ error." A test over the application's own catalogs holds it
 | Plan | `GET /plan` (what Generate would make now, what is missing, and the newest plan), `POST /plan/generate`, `GET /plan/weeks?from=&to=` (the weeks generated). Built in step 11 of stage 2. `GET /plan/sessions/{id}` (one planned session, its steps and its workout text), built in step 12. `GET /plan/brief?week_start=` (what a brief of the week Generate makes may hold, and what the methodology fills), built in the week brief of stage 3 |
 | Sessions | `GET /sessions/{id}`. Not built: one planned session is read at `GET /plan/sessions/{id}` (Plan) |
 | Commands | `POST /commands/preview` (the week before and after a list of commands, and the token; writes nothing), `POST /commands/apply` (stores the change), `GET /commands/options?week_start=` (what an edit of a generated week may hold now; writes nothing), `GET /changes?week_start=` (the history of a generated week; writes nothing). The first two are built in step 11 of stage 3, the options in step 12, the history in step 13. A revert is the eleventh command, `revert_change`, sent through the preview and the apply: the `POST /changes/{id}/revert` once listed here is not built and will not be, since a revert is a command like the others and gets the same preview, token and stored change (a ruling approved with the plan of step 13 of stage 3). Since step 14 of stage 3 "Make again" and "Apply thresholds" are the commands `regenerate_week` and `apply_threshold`, through the same two routes, with no route of their own |
-| Activities | `GET /activities/{id}` (the detail of one activity), `POST /activities/{id}/dedup` (the athlete's word on its copies). Since 2026-12-23, `GET /activities/{id}/recording` (what was recorded of it, thinned for its charts, and since 2026-12-28 the planned work found on it; writes nothing). Since step G4 of the Garmin connection, `POST /activities/files` (store what a FIT file recorded, 7.7) and `DELETE /activities/{id}` (remove an upload; since step G5 also hide a workout from Garmin, 7.8). A list of activities is what `GET /calendar` gives |
+| Activities | `GET /activities/{id}` (the detail of one activity), `POST /activities/{id}/dedup` (the athlete's word on its copies). Since 2026-12-23, `GET /activities/{id}/recording` (what was recorded of it, thinned for its charts, and since 2026-12-28 the planned work found on it; writes nothing). Since 2026-12-29, `GET /activities/{id}/steady` (how far power over heart rate fell in a steady ride on the trainer; writes nothing). Since step G4 of the Garmin connection, `POST /activities/files` (store what a FIT file recorded, 7.7) and `DELETE /activities/{id}` (remove an upload; since step G5 also hide a workout from Garmin, 7.8). A list of activities is what `GET /calendar` gives |
 | Calendar | `GET /calendar?from=&to=` (planned, completed, matches, week summaries; since step 12 of stage 2 the planned sessions and the completed activities, and week summaries of both sides; the matches since step 2 of stage 4; readiness on today since step 4 of stage 4) |
 | Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods, and since 2026-12-29 the critical power of the last 90 days), `/stats/pace-curve` (the outdoor runs' best pace per duration over the same periods, hill-corrected and as recorded, and the critical speed of the last 90 days, built on 2026-12-29, 17), `/stats/thresholds` (not built: since step 5 of stage 3 the screen's thresholds over time read `GET /athlete/thresholds`, 4.3), `/stats/volume?weeks=` (the hours and load of each week by sport, beside what was planned) and `/stats/compliance?weeks=` (the planned sessions of each week counted by the class the matching gives them), both built on 2026-12-23 (17), with `weeks` from 1 to 52, 12 when not said, `/stats/distribution?weeks=` (the time done in each zone in each week, counted in two ways, beside the planned time and the aim, built on 2026-12-28, 17, with the same `weeks`), `/stats/wellness?days=` (HRV, resting heart rate and sleep on each day, with the lines readiness judges them by, built on 2026-12-28, 17, with `days` from 1 to 366, 90 when not said), `/stats/data-check` (days and rides, from stored data, with loads worked out with Intervals.icu's FTP when read, and `rides_on_another_ftp`, 8.8; since step 3 of stage 3 also `runs_and_swims`: the tolerance, `runs` and `swims` each as compared and agreeing, `on_another_threshold`, and every run and swim compared, newest first, with its day, name, Intervals.icu id, sport, our load on Intervals.icu's threshold, `intervals_pace_load`, the difference and whether it agrees, and no `met`, 8.8; since step 4 of stage 3 also `heart_rate`: `weighting_set`, the tolerance, `rides_with_power`, `outdoor_rides`, `runs`, `swims` and `others` each as compared and agreeing, `on_other_heart_rates`, and every activity compared, newest first, with its day, name, Intervals.icu id, group, our heart-rate load on Intervals.icu's heart rates, `intervals_hr_load`, the difference and whether it agrees, and no `met`; with no weighting set the counts are none and the list is empty, and the weighting itself is never in it, 8.8; since step A1 of stage 5 also `grade_adjusted_pace`: `pace_tolerance_share`, `load_tolerance_share`, `load_tolerance_points`, `paces`, `loads_on_recorded_distance` and `loads_on_graded_distance` each as compared and agreeing, and every run compared, newest first, with its day, name, Intervals.icu id, `grade_factor`, `grade_adjusted_pace`, `intervals_grade_adjusted_pace`, `pace_difference` and `pace_agrees` (null without a `gap`), `intervals_pace_load`, and each load of ours with whether it agrees (null without a load from pace), and no `met`, 8.8), `/stats/data-check/power-curve` (asks Intervals.icu; since 2026-12-22 the screen asks this route and `/stats/data-check` only once its group of data checks is opened, 4.3; 409, 502 or 503 when it cannot; it also lists the rides set aside for flagged power, 8.8) |
 | Intervals.icu key | `GET /intervals/connection`, `PUT /intervals/key`, `DELETE /intervals/key` (step D2 of stage 5; the session's account's, below) |
@@ -19057,6 +19156,40 @@ them. The session is the one the detail's `planned` names, on the route's clock 
 The channels are read once, for the charts and the work alike. One that is not as long as
 the time channel counts as not stored. The route runs 11 statements for a key session's
 activity, against 7 before: the matching's three and the row of the session paired.
+
+**`GET /activities/{id}/steady`** (since 2026-12-29; 4.1, 8.10) answers how far power over heart
+rate fell in a steady ride on the trainer, or why that is not measured. It reads stored rows,
+writes nothing and asks Intervals.icu nothing. It is held to the session's athlete, and
+answers 404 with the detail's sentence wherever the detail does; a copy set aside is found.
+
+- `state` is `none`, `not_measured` or `measured`, decided in that order. `none` is for
+  anything but a bike ride recorded indoors.
+- `sentence` is why it is not measured, and null in the two other states. The first of these
+  that holds:
+
+  | When | Name | Sentence |
+  |---|---|---|
+  | The power was not measured (D3) | `NO_MEASURED_POWER` | "This ride has no measured power, so its steady work is not measured." |
+  | Intervals.icu did not give the recording | `REFUSED`, the recording's | "Intervals.icu did not give this activity's recording." |
+  | The recording is still to be fetched, or due again because the ride changed, and then the old one is not read | `WORK_UNMEASURED["not_fetched"]`, 13.1's | "The activity's recording is not fetched yet." |
+  | No time or no power is stored, or the two are not as long as each other | `NO_RECORDING`, the recording's | "This activity has no recording." |
+  | No heart rate is stored as long as the time, or none of it is 30 or more | `NO_HEART_RATE` | "This ride has no heart rate, so its steady work is not measured." |
+  | Holes (8.10) | `HOLES` | "Too much of this ride's recording is missing or flagged to measure its steady work." |
+  | Too short | `TOO_SHORT` | "The steady part of this ride is too short to measure." |
+  | Not steady | `NOT_STEADY` | "The power of this ride was not steady enough to measure." |
+
+Every other field is null unless `state` is `measured`:
+
+- `decoupling_percent`: to one decimal, below zero when the ratio rose.
+- `direction`, `fell` or `rose`, and `change_percent`, the same number without its sign. Both
+  follow the rounded number, so one that rounds to 0 is a fall of 0. The page says these two.
+- `starts_seconds` and `ends_seconds`: where the stretch starts and ends on the recording's
+  clock, pauses included, in whole seconds.
+- `first` and `second`: `power_watts` and `heart_rate_bpm`, the means of each half in whole
+  numbers.
+
+The rounding is the route's, and comes last. The flagged stretches it reads are the detail's.
+No tool of the coach reads this route or names a field of it (15.3), which a test holds.
 
 **`POST /activities/{id}/dedup`** takes `{"choice": "counts" | "alone" | "rules"}`
 (7.3): this recording counts, it is no copy of anything, or what was said is taken
@@ -28640,6 +28773,31 @@ the route, which needs a decision of the athlete's first, because positions are 
 the table for a session that is not key; and a link to the repeats from the page of the
 planned session.
 
+**Steady work, the decoupling of a steady ride.** Built on 2026-12-29 on
+`benchmarks/decoupling`, the first pull request of the lane of the benchmark sessions, whose
+plan the athlete approved that day. It adds the rule (`app/athlete/decoupling.py`, 8.10), the
+read (`app/api/steady.py`, 16), the section Steady work of the page
+(`src/pages/calendar/SteadyWork.tsx`, 4.1) with its words in the three languages, five new
+sentences of the server's (`steady.yaml`), and the command `app.athlete.decoupling_check`
+(8.8). No migration, no dependency, nothing stored, `MODEL_VERSION` as it was, nothing
+published changed, and no tool of the coach gains a field. Risks R666 to R678.
+
+- **Not done:** the command was not run, on any database with real training. The five limits
+  are not accepted: the athlete does that after its counts (R666). The athlete has not read
+  the Portuguese or the Spanish (R678).
+- **Not built here:** the benchmark session, its series and its chart on Statistics, which are
+  later pull requests of the same lane; the same measure for a run; a trend of every steady
+  ride.
+
+**Checks**, by the checker on 2026-12-29, before the push. The backend's lint, format check and
+strict type check; the tests of the files touched and of what reads them: the rule and its
+properties, the command, the route, the examples, the walk of every route's athlete, the
+coach's tools and the words; the new backend test files once more with no database to reach;
+and the frontend's lint, format check, type check and whole suite. All passed. The whole
+backend suite was left to CI on the pull request. The checker looked at the section in the
+mock, on invented data, at a wide screen and at phone width, in the three languages: measured,
+fallen and risen, and two of the states not measured.
+
 ---
 
 ## 18. Risks and open items
@@ -29187,3 +29345,16 @@ planned session.
 | R645 | In Portuguese "no plano" is said of the flat in the pace curve's first sentence, and "nenhum plano" of a training plan in its last (`paceCurveWords.ts`, pull request 1 of the curves) | The first may be read as a pace of the training plan | Open, for the athlete's read of the Portuguese (R643) |
 | R646 | Which fields of Intervals.icu's record hold a temperature or a mean altitude is not known (7.1, 17, pull request 1 of the curves) | The order of the sources, and what pull requests 2 and 3 store, rest on names nobody has seen in a record | **Verify**, by the athlete's run of `conditions_check`. Neither pull request starts before it |
 | R647 | A run with no altitude profile is in neither form of the pace curve, as recorded included, since both are of the runs the proposal reads (8.3, pull request 1 of the curves) | A fast run on a flat road with a watch that records no altitude is missing, and the athlete's best may not be there | By design: the two forms compare the same runs. The section says that it counts outdoor runs with an altitude profile |
+| R666 | Every limit of a steady ride's decoupling is a default no source gives, and none was measured: the 10 minutes left out, the 40 minutes kept, the tenth with no reading, the 5% between the halves and the 1.05 of variability (8.10) | A ride a person would call steady is not measured, or an uneven one is | Open. The athlete runs `python -m app.athlete.decoupling_check` (8.8), which counts what each limit alone changes, and then accepts the limits or changes them |
+| R667 | The stretch goes to the end of the recording (8.10): nothing finds a cool-down or a hard finish, and only the two limits of steadiness keep them out | A short cool-down or a last effort inside those limits lies in the second half and moves the number | Accepted for this pull request. A benchmark session, when it is built, has a planned steady stretch to measure instead |
+| R668 | Halves up to 5% apart in power count as steady, and heart rate is not in proportion to power: a rider's ratio changes with the power alone (8.10) | A second half ridden a little easier shows a fall, and one ridden a little harder a rise, with no drift of the heart rate. By the writer's arithmetic on a made-up rider, whose heart rate is 60 beats and 0.4 for each watt, going from 200 W to 190 W gives 2.2% | Open. The page shows the power of both halves beside the number. The command counts what 3% in place of 5% would leave out |
+| R669 | Pauses are taken out before the ride is cut into halves (8.10) | The heart rate recovers in a long pause, and the seconds after it count as if the ride had gone on, so the number says less than the ride cost | Accepted. No limit on pauses is written, and the command does not count them |
+| R670 | The heart rate follows power late, and no lag is allowed for (8.10) | A change of power near the middle, or a pause, puts some of one half's heart rate in the other's. Over halves of 20 minutes or more the effect is small, which was not measured | Accepted: a lag would be one more number with no source |
+| R671 | One flagged gap or heart-rate dropout anywhere in the stretch is enough for "Too much of this ride's recording is missing or flagged to measure its steady work.", though up to a tenth of the seconds may have no reading (8.10) | A ride of three hours with one dropout of ten seconds is not measured, and the sentence sounds like more | Open. The command counts the rides with holes, but not how many are so for a flag alone |
+| R672 | Heat, a fan, drinking, caffeine, sleep and a rising body temperature move the heart rate as much as fitness does (4.1, 8.10) | The number is read as fitness, or as its loss, when it was a warm room | By design it is not judged, and it is compared with nothing. The page does not name these causes |
+| R673 | Our number may differ from the one Intervals.icu shows for the same ride: the warm-up we leave out, the limits, and what theirs leaves out by a setting of the athlete's (8.8, 8.10) | Two numbers of one name for one ride, on two sites | By design. The command says how far apart they are, as counts; theirs is shown nowhere here |
+| R674 | **Verify:** the name `decoupling` in Intervals.icu's stored record. It is from their public description, and nobody has seen it on a record of this account (8.8) | The command has nothing to compare, and the lane rests on our formula alone | Settled by the first run of the command, which says how many records hold it as a number. It works with none |
+| R675 | **Verify:** the cost on the free host. Three channels of the whole recording are decoded and laid on seconds at each opening of a trainer ride's page, beside the recording's own read, which decodes them too (8.10, 16) | The page of a long ride is slower, and a sleepy service slower still | Open: nothing was timed. The section is read by itself, so the rest of the page does not wait for it. Anything that is no ride on the trainer is answered before a channel is read |
+| R676 | The page of every activity asks this read, a run's and a swim's too, to be told that there is nothing to say (4.1, 16) | One more request at each opening; and a read that fails says so on a page that would have had no such section | Accepted. The other way is for the page to decide which activities have it, and that is the server's |
+| R677 | A limit changed later changes what past rides say, since nothing is stored (8.10) | A ride whose number the athlete remembers says another, or none | By design, as every number worked out when read |
+| R678 | The athlete has not read the Portuguese or the Spanish of Steady work and of its five sentences, and Spanish has no reader (R443, 17) | Wrong or odd words on the page once the languages are offered | Open. The terms are in `docs/glossary.md`. Nothing an athlete sees: only English is offered until the last step |
