@@ -6,9 +6,10 @@
 - `DELETE /activities/{id}/check-in`: remove it. Safe to send twice.
 
 The rules are `app.athlete.check_in`'s. The three stand apart from the detail of an activity
-(`app.api.activities`), which a tool of the coach reads: no answer is sent to the coach's
-provider, which learns only from a weekly report that a session was rated 9 or 10. An answer
-is health data, so no refusal shows one, FastAPI's own 422 of a body that is not one included.
+(`app.api.activities`). Of an answer, the coach's provider is sent the effort, the feel and the
+reasons of one workout, by the tool `get_activity`, and learns from a weekly report that a
+session was rated 9 or 10; what was taken is never sent. An answer is health data, so no
+refusal shows one, FastAPI's own 422 of a body that is not one included.
 
 What was taken is said beside the target of the planned session the workout carried out (spec
 10.7), and nothing judges one by the other.

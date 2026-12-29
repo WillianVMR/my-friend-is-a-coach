@@ -66,6 +66,8 @@ def test_a_ride_is_its_page(engine: Engine, installed: Installed, rows: Rows) ->
         # No plan generated its week: nothing planned it, and it is not unplanned.
         "planned": None,
         "unplanned": False,
+        # The athlete said nothing of it (`test_check_in.py`).
+        "check_in": None,
     }
 
 
@@ -119,6 +121,8 @@ def as_the_tool(page: dict[str, Any]) -> dict[str, Any]:
         ],
         "planned": coach_planned(page["planned"]),
         "unplanned": page["unplanned"],
+        # On its page it is a read of its own (`test_check_in.py`); none was answered here.
+        "check_in": None,
     }
 
 
