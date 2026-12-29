@@ -44,8 +44,8 @@ def outing(number: int, **record: Any) -> dict[str, Any]:
 # which the oldest is not asked.
 LISTED = [
     outing(1),
-    outing(2),
-    outing(3, source="OAUTH_CLIENT"),
+    outing(2, source="OAUTH_CLIENT"),
+    outing(3),
     outing(4),
     outing(5, type="Run"),
     outing(6, type="OpenWaterSwim"),
@@ -83,7 +83,11 @@ def test_the_probe_says_in_which_shape_the_positions_come(
         "  sources of those asked: GARMIN_CONNECT 4, OAUTH_CLIENT 1",
         "Answered 5, refused 0",
         "Answers with a latlng stream: 4 of 5",
+        # The newest four are Garmin's: two lists, pairs, two lists, another shape. The
+        # oldest asked is the other service's and came with no positions.
+        "  by source: GARMIN_CONNECT 4 of 4, OAUTH_CLIENT 0 of 1",
         "Shapes of the positions: two lists 2, pairs 1, other 1, none 1",
+        "  in two lists or in pairs, by source: GARMIN_CONNECT 3 of 4, OAUTH_CLIENT 0 of 1",
         "Of the 3 answers in two lists or in pairs:",
         # 5 of 5 and 4 of 4, then 2 positions for 3 samples.
         "  as many positions as time samples: 2 of 3",
@@ -123,11 +127,14 @@ def test_an_error_on_one_activity_is_counted_by_its_kind_and_passed(
     lines = run(client)
 
     assert len(server.requests) == 5
-    assert lines[3:6] == [
+    # The three that were refused are not counted by source either.
+    assert lines[3:8] == [
         "Answered 1, refused 3 (IntervalsRequestError HTTP 404 1, "
         "IntervalsUnavailable HTTP 503 1, IntervalsUnexpectedResponse 1)",
         "Answers with a latlng stream: 1 of 1",
+        "  by source: GARMIN_CONNECT 1 of 1",
         "Shapes of the positions: two lists 1, pairs 0, other 0, none 0",
+        "  in two lists or in pairs, by source: GARMIN_CONNECT 1 of 1",
     ]
 
 
@@ -142,7 +149,9 @@ def test_with_no_activity_to_ask_nothing_more_is_asked(
         "  sources of those asked: none",
         "Answered 0, refused 0",
         "Answers with a latlng stream: 0 of 0",
+        "  by source: none",
         "Shapes of the positions: two lists 0, pairs 0, other 0, none 0",
+        "  in two lists or in pairs, by source: none",
         "Of the 0 answers in two lists or in pairs:",
         "  as many positions as time samples: 0 of 0",
         "  points: 0, of which 0 empty",

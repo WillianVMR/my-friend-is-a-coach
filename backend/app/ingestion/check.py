@@ -28,10 +28,10 @@ metres. It touches no database and sends nothing but reads.
 With --positions it is the probe of an activity's positions instead (P4a): it reads
 the activities of the last 90 days and asks the positions of the newest 5 outdoors
 with a distance, one call each, to learn whether Intervals.icu gives a stream of type
-latlng to a personal key, in which shape, whether it lines up with the time, and how
-many of its points are empty. It prints counts, names of services, of types and of
-keys only: never a coordinate or anything worked out from one, nor an id, a name, a
-date or a time.
+latlng to a personal key, for recordings of which service, in which shape, whether it
+lines up with the time, and how many of its points are empty. It prints counts, names
+of services, of types and of keys only: never a coordinate or anything worked out from
+one, nor an id, a name, a date or a time.
 
 It answers 0 when it ran through, 1 when Intervals.icu failed, and 2 when --env-file
 gave no key.
@@ -699,14 +699,17 @@ def run_positions(client: IntervalsClient, *, today: date, out: TextIO) -> None:
     )
     asked = outdoors[:MOST_POSITIONS_ASKED]
 
-    answered: list[ActivityPositions] = []
+    by_source: list[tuple[str, ActivityPositions]] = []
     refused: Counter[str] = Counter()
     for activity in asked:
         path = f"/activity/{activity.id}/streams"
         try:
-            answered.append(client.get_activity_positions(activity.id))
+            answer = client.get_activity_positions(activity.id)
         except IntervalsError as error:
             refused[error_kind(error, path)] += 1
+        else:
+            by_source.append((plain_value(activity.source), answer))
+    answered = [answer for _, answer in by_source]
 
     print(f"Positions of activities outdoors, the last {POSITIONS_DAYS} days", file=out)
     print(
@@ -721,11 +724,17 @@ def run_positions(client: IntervalsClient, *, today: date, out: TextIO) -> None:
     print(
         f"Answers with a latlng stream: {_of(answer.has_latlng for answer in answered)}", file=out
     )
+    print(
+        f"  by source: {_of_each((source, answer.has_latlng) for source, answer in by_source)}",
+        file=out,
+    )
     shapes = Counter(answer.shape for answer in answered)
     print(
         "Shapes of the positions: " + ", ".join(f"{shape} {shapes[shape]}" for shape in SHAPES),
         file=out,
     )
+    readable = _of_each((source, answer.shape in KNOWN_SHAPES) for source, answer in by_source)
+    print(f"  in two lists or in pairs, by source: {readable}", file=out)
 
     known = [answer for answer in answered if answer.shape in KNOWN_SHAPES]
     print(f"Of the {len(known)} answers in two lists or in pairs:", file=out)
@@ -750,6 +759,14 @@ def run_positions(client: IntervalsClient, *, today: date, out: TextIO) -> None:
         keys = Counter(name for answer in others for name in answer.other_keys)
         print(f"Another shape, its types: {counted(types) or 'none'}", file=out)
         print(f"  its keys: {counted(keys) or 'none'}", file=out)
+
+
+def _of_each(facts: Iterable[tuple[str, bool]]) -> str:
+    """Yes on how many of how many, for each name, the names in alphabetical order."""
+    named: dict[str, list[bool]] = {}
+    for name, fact in facts:
+        named.setdefault(name, []).append(fact)
+    return ", ".join(f"{name} {_of(named[name])}" for name in sorted(named)) or "none"
 
 
 def main(argv: Sequence[str] | None = None, *, connect: Connect | None = None) -> int:
