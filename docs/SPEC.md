@@ -28339,7 +28339,18 @@ No migration, no pass, no change of the formula version, no new dependency. No r
 estimates or of the pace's proposal changed. The coach is given none of it, which a test holds, and
 no tool changed. Risks R636 to R647.
 
-Checked on 2026-12-29: CHECKS_TO_FILL
+Checked on 2026-12-29, by the checker's own runs, under the rule of that day
+(`docs/development.md`, "Before a push"): no whole backend suite before the push, which is CI's
+on the pull request. On `776e0a8d`, the last commit that changed the backend: the tests of the files
+touched and of what reads them, the two proposals' own tests among them, unedited, and
+`tests/words`, with a database and, for the test files added or changed, with none reachable;
+ruff, format and mypy. On `f02df8fa`, the last commit that changed the frontend: its whole
+suite, lint, format, type check and build. The checker looked at both sections in the mock at
+desktop width in English and at phone width in Portuguese, the pace curve with a fit and with
+too few efforts; "As recorded", Spanish and the states of loading and failing were looked at by
+the builder or are held by tests alone. Not run: `conditions_check` against anything but a test
+database, any command against real training, and the real-call check of the coach, since no
+tool, schema or prompt changed.
 
 ### The page of an activity
 
