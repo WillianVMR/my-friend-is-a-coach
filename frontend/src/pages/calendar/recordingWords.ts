@@ -9,6 +9,9 @@ export const recordingWords = catalog({
     pace: 'Pace',
     heartRate: 'Heart rate',
     altitude: 'Altitude',
+    /** The altitude over the road's distance, a chart of its own. */
+    profile: 'Altitude profile',
+    gradient: 'Gradient',
     distance: 'Distance',
     /** Beside a point's average. `value` is already formatted: a power or a heart rate. */
     highest: (value: string) => `highest ${value}`,
@@ -28,6 +31,12 @@ export const recordingWords = catalog({
       `Each point of the charts stands for ${seconds} ${plural(seconds, { one: 'second', other: 'seconds' })}: its average, and as the fainter line the fastest pace and the highest heart rate.`,
     breaks: 'A break in a line is a pause or a stretch with no reading.',
     hatched: 'Hatched stretches are flagged in the recording, listed below.',
+    /** Under the charts, when the profile is among them. */
+    profileNote:
+      "The altitude profile runs over distance, so its slope is the road's own. The altitude chart above it runs over time.",
+    /** `length` comes formatted: the metres the server read the gradient over. */
+    gradientNote: (length: string) =>
+      `The gradient of a moment is read over the ${length} of road around it.`,
     showTable: 'Show as table',
     hideTable: 'Hide the table',
     pointByPoint: 'The recording, point by point',
@@ -44,6 +53,8 @@ export const recordingWords = catalog({
     pace: 'Ritmo',
     heartRate: 'Frequência cardíaca',
     altitude: 'Altitude',
+    profile: 'Perfil de altitude',
+    gradient: 'Inclinação',
     distance: 'Distância',
     highest: (value) => `máxima ${value}`,
     fastest: (value) => `mais rápido ${value}`,
@@ -59,6 +70,10 @@ export const recordingWords = catalog({
     breaks: 'Uma interrupção na linha é uma pausa ou um trecho sem leitura.',
     hatched:
       'Os trechos hachurados estão sinalizados no registro, listados abaixo.',
+    profileNote:
+      'O perfil de altitude segue a distância, por isso a inclinação da linha é a do próprio percurso. O gráfico de altitude acima dele segue o tempo.',
+    gradientNote: (length) =>
+      `A inclinação de cada momento é medida nos ${length} de percurso ao redor daquele ponto.`,
     showTable: 'Mostrar como tabela',
     hideTable: 'Ocultar a tabela',
     pointByPoint: 'O registro, ponto a ponto',
@@ -74,6 +89,8 @@ export const recordingWords = catalog({
     pace: 'Ritmo',
     heartRate: 'Frecuencia cardíaca',
     altitude: 'Altitud',
+    profile: 'Perfil de altitud',
+    gradient: 'Pendiente',
     distance: 'Distancia',
     highest: (value) => `máxima ${value}`,
     fastest: (value) => `más rápido ${value}`,
@@ -89,6 +106,10 @@ export const recordingWords = catalog({
     breaks: 'Un corte en la línea es una pausa o un tramo sin lectura.',
     hatched:
       'Los tramos rayados están señalados en el registro, listados abajo.',
+    profileNote:
+      'El perfil de altitud sigue la distancia, por eso la pendiente de la línea es la del propio recorrido. El gráfico de altitud de encima sigue el tiempo.',
+    gradientNote: (length) =>
+      `La pendiente de cada momento se mide en los ${length} de recorrido alrededor de ese punto.`,
     showTable: 'Mostrar como tabla',
     hideTable: 'Ocultar la tabla',
     pointByPoint: 'El registro, punto a punto',
@@ -227,7 +248,7 @@ export const climbsWords = catalog({
       `No climb here of ${length} or longer at an average of ${gradient} or steeper.`,
     /** Under the charts, when boxes are drawn on the altitude. */
     boxes:
-      'On the altitude chart, the shaded boxes are the climbs: each from its start to its top, as tall as the height gained.',
+      'On the altitude charts, the shaded boxes are the climbs: each from its start to its top, as tall as the height gained.',
   },
   pt: {
     climbs: 'Subidas',
@@ -252,7 +273,7 @@ export const climbsWords = catalog({
     noClimb: (length, gradient) =>
       `Nenhuma subida aqui de ${length} ou mais com inclinação média de ${gradient} ou mais.`,
     boxes:
-      'No gráfico de altitude, as áreas sombreadas são as subidas: cada uma vai do início ao topo, e a altura da área mostra o ganho de altitude.',
+      'Nos gráficos de altitude, as áreas sombreadas são as subidas: cada uma vai do início ao topo, e a altura da área mostra o ganho de altitude.',
   },
   es: {
     climbs: 'Subidas',
@@ -278,7 +299,7 @@ export const climbsWords = catalog({
     noClimb: (length, gradient) =>
       `Ninguna subida aquí de ${length} o más con una pendiente media del ${gradient} o más.`,
     boxes:
-      'En el gráfico de altitud, las áreas sombreadas son las subidas: cada una va del inicio a la cima, y la altura del área muestra el desnivel.',
+      'En los gráficos de altitud, las áreas sombreadas son las subidas: cada una va del inicio a la cima, y la altura del área muestra el desnivel.',
   },
 })
 

@@ -24,21 +24,29 @@ const SAID = [
   {
     language: 'pt',
     recording: 'Registro',
-    captions: ['Potência (W)', 'Frequência cardíaca (bpm)', 'Altitude (m)'],
+    captions: [
+      'Potência (W)',
+      'Frequência cardíaca (bpm)',
+      'Altitude (m)',
+      'Perfil de altitude (m)',
+    ],
     moment: 'Aos 0:00:00',
     numbers: {
       Potência: '182 W máxima 182 W',
       'Frequência cardíaca': '118 bpm máxima 118 bpm',
       Altitude: '742 m',
+      Inclinação: '0%',
       Distância: '0,0 km',
     },
     slider: 'Momento mostrado nos gráficos',
     readOut:
-      'Aos 0:00:45: potência sem leitura; frequência cardíaca 130 bpm, máxima 130 bpm; altitude 747 m; distância 0,1 km',
+      'Aos 0:00:45: potência sem leitura; frequência cardíaca 130 bpm, máxima 130 bpm; altitude 762 m; inclinação 5%; distância 0,5 km',
     notes: [
       'Cada ponto dos gráficos representa 5 segundos: a média e, na linha mais clara, o valor mais alto.',
       'Uma interrupção na linha é uma pausa ou um trecho sem leitura.',
       'Os trechos hachurados estão sinalizados no registro, listados abaixo.',
+      'O perfil de altitude segue a distância, por isso a inclinação da linha é a do próprio percurso. O gráfico de altitude acima dele segue o tempo.',
+      'A inclinação de cada momento é medida nos 100 m de percurso ao redor daquele ponto.',
     ],
     show: 'Mostrar como tabela',
     hide: 'Ocultar a tabela',
@@ -50,6 +58,7 @@ const SAID = [
       'FC',
       'FC máxima',
       'Altitude',
+      'Inclinação',
       'Distância',
     ],
     run: [
@@ -62,21 +71,29 @@ const SAID = [
   {
     language: 'es',
     recording: 'Registro',
-    captions: ['Potencia (W)', 'Frecuencia cardíaca (bpm)', 'Altitud (m)'],
+    captions: [
+      'Potencia (W)',
+      'Frecuencia cardíaca (bpm)',
+      'Altitud (m)',
+      'Perfil de altitud (m)',
+    ],
     moment: 'A los 0:00:00',
     numbers: {
       Potencia: '182 W máxima 182 W',
       'Frecuencia cardíaca': '118 bpm máxima 118 bpm',
       Altitud: '742 m',
+      Pendiente: '0\u00a0%',
       Distancia: '0,0 km',
     },
     slider: 'Momento mostrado en los gráficos',
     readOut:
-      'A los 0:00:45: potencia sin lectura; frecuencia cardíaca 130 bpm, máxima 130 bpm; altitud 747 m; distancia 0,1 km',
+      'A los 0:00:45: potencia sin lectura; frecuencia cardíaca 130 bpm, máxima 130 bpm; altitud 762 m; pendiente 5\u00a0%; distancia 0,5 km',
     notes: [
       'Cada punto de los gráficos representa 5 segundos: la media y, en la línea más clara, el valor más alto.',
       'Un corte en la línea es una pausa o un tramo sin lectura.',
       'Los tramos rayados están señalados en el registro, listados abajo.',
+      'El perfil de altitud sigue la distancia, por eso la pendiente de la línea es la del propio recorrido. El gráfico de altitud de encima sigue el tiempo.',
+      'La pendiente de cada momento se mide en los 100 m de recorrido alrededor de ese punto.',
     ],
     show: 'Mostrar como tabla',
     hide: 'Ocultar la tabla',
@@ -88,6 +105,7 @@ const SAID = [
       'FC',
       'FC máxima',
       'Altitud',
+      'Pendiente',
       'Distancia',
     ],
     run: [
@@ -254,7 +272,7 @@ const CLIMBS = [
     ],
     row: '1 Sinalizada 0:00:02–0:00:11 2,1 km 26 m 5,6% 9 s 1.050 m/h 126 bpm 759 W',
     notes: [
-      'No gráfico de altitude, as áreas sombreadas são as subidas: cada uma vai do início ao topo, e a altura da área mostra o ganho de altitude.',
+      'Nos gráficos de altitude, as áreas sombreadas são as subidas: cada uma vai do início ao topo, e a altura da área mostra o ganho de altitude.',
       'Sinalizada: uma verificação não confia em parte dessa subida. Os números estão como foram registrados.',
       'Médias ao longo da subida: inclinação, FC e potência.',
       'Aqui, uma subida tem 500 m ou mais, com inclinação média de 3% ou mais.',
@@ -282,7 +300,7 @@ const CLIMBS = [
     ],
     row: '1 Señalada 0:00:02–0:00:11 2,1 km 26 m 5,6\u00a0% 9 s 1050 m/h 126 bpm 759 W',
     notes: [
-      'En el gráfico de altitud, las áreas sombreadas son las subidas: cada una va del inicio a la cima, y la altura del área muestra el desnivel.',
+      'En los gráficos de altitud, las áreas sombreadas son las subidas: cada una va del inicio a la cima, y la altura del área muestra el desnivel.',
       'Señalada: una comprobación no confía en parte de esa subida. Sus números están como se registraron.',
       'Medias a lo largo de la subida: pendiente, FC y potencia.',
       'Aquí, una subida tiene 500 m o más, con una pendiente media del 3 % o más.',
