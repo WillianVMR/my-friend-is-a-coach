@@ -14,29 +14,35 @@ import { Figures } from '../../components/Figures'
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
 import { formatChange, formatDay, formatNumber } from '../../format'
+import { frameWords } from '../../layout/frameWords'
+import { wordsNow } from '../../words/catalog'
+import { useWords } from '../../words/useLanguage'
+import { calendarPageWords } from '../calendar/calendarPageWords'
+import { summaryWords } from '../calendar/summaryWords'
+import { distributionWords } from './distributionWords'
+import { fitnessWords } from './fitnessWords'
+import { recoveryWords } from './recoveryWords'
 import styles from './statistics.module.css'
+import { volumeWords } from './volumeWords'
+import { weeksWords } from './weeksWords'
 
 /** The series in the order they are offered: the order of a triathlon. */
-const SPORTS: { value: SeriesName; label: string }[] = [
-  { value: 'all', label: 'All' },
-  { value: 'swim', label: 'Swim' },
-  { value: 'bike', label: 'Bike' },
-  { value: 'run', label: 'Run' },
-  { value: 'other', label: 'Other' },
-]
+const SPORTS: SeriesName[] = ['all', 'swim', 'bike', 'run', 'other']
 
 /** How many of the last days a period shows; null shows every day. */
 const PERIODS = [
-  { value: 'quarter', label: '3 months', days: 91 },
-  { value: 'half', label: '6 months', days: 182 },
-  { value: 'year', label: '1 year', days: 365 },
-  { value: 'all', label: 'All', days: null },
+  { value: 'quarter', days: 91 },
+  { value: 'half', days: 182 },
+  { value: 'year', days: 365 },
+  { value: 'all', days: null },
 ] as const
 
 type Period = (typeof PERIODS)[number]['value']
 
 /** Fitness, fatigue and form over time (spec 4.3 and 8.6). */
 export function FitnessSection() {
+  const words = useWords(fitnessWords)
+  const { nothingYet } = useWords(volumeWords)
   const headingId = useId()
   const [sport, setSport] = useState<SeriesName>('all')
   // While another sport is on its way, the one on screen stays.
@@ -49,7 +55,7 @@ export function FitnessSection() {
       className={styles.section}
     >
       <h2 id={headingId} className={styles.heading}>
-        Fitness, fatigue and form
+        {words.heading}
       </h2>
       {series.isPending ? (
         <Pending />
@@ -60,9 +66,7 @@ export function FitnessSection() {
           onRetry={() => void series.refetch()}
         />
       ) : series.data.days.length === 0 ? (
-        <p className={styles.empty}>
-          Nothing to show yet. Import your history from Intervals.icu first.
-        </p>
+        <p className={styles.empty}>{nothingYet}</p>
       ) : (
         <Series
           // A different series starts again from its last day.
@@ -88,6 +92,14 @@ function Series({
   onSport: (sport: SeriesName) => void
   waiting: boolean
 }) {
+  const words = useWords(fitnessWords)
+  const names = useWords(summaryWords)
+  const sports = useWords(volumeWords)
+  const shared = useWords(weeksWords)
+  const { sport: sportLabel, allSports } = useWords(distributionWords)
+  const { day: dayLabel, months } = useWords(recoveryWords)
+  const { syncOn } = useWords(calendarPageWords)
+  const { settings } = useWords(frameWords)
   const [period, setPeriod] = useState<Period>('half')
   const [tableOpen, setTableOpen] = useState(false)
   const tableId = useId()
@@ -96,74 +108,88 @@ function Series({
   const days = length === null ? series.days : series.days.slice(-length)
   const { shown, canGoBack, choose, goHome } = useShown(days.length)
   const day = days[shown]!
+  const periodNames: Record<Period, string> = {
+    quarter: months(3),
+    half: months(6),
+    year: shared.years(1),
+    all: words.wholePeriod,
+  }
 
   return (
     <div className={waiting ? styles.waiting : undefined}>
       <div className={styles.controls}>
         <Choice
-          label="Sport"
+          label={sportLabel}
           value={sport}
           onChange={onSport}
-          options={SPORTS.filter((one) => series.sports.includes(one.value))}
+          options={SPORTS.filter((one) => series.sports.includes(one)).map(
+            (one) => ({
+              value: one,
+              label: one === 'all' ? allSports : sports[one],
+            }),
+          )}
         />
         <Choice
-          label="Period"
+          label={shared.period}
           value={period}
           onChange={(value) => {
             setPeriod(value)
             goHome()
           }}
-          options={PERIODS.map(({ value, label }) => ({ value, label }))}
+          options={PERIODS.map(({ value }) => ({
+            value,
+            label: periodNames[value],
+          }))}
         />
       </div>
 
       <div className={styles.readout}>
         <Figures
-          label="Day shown"
+          label={words.dayShown}
           figures={[
-            { name: 'Day', value: formatDay(day.day) },
+            { name: dayLabel, value: formatDay(day.day) },
             {
-              name: 'Fitness',
+              name: names.fitness,
               value: formatNumber(day.fitness),
               color: 'var(--series-1)',
             },
             {
-              name: 'Fatigue',
+              name: names.fatigue,
               value: formatNumber(day.fatigue),
               color: 'var(--series-2)',
             },
             {
-              name: 'Form',
+              name: names.form,
               value: formatNumber(day.form),
               color: 'var(--series-3)',
             },
-            { name: 'Ramp', value: formatChange(day.ramp) },
-            { name: 'Load', value: formatNumber(day.load) },
+            { name: words.ramp, value: formatChange(day.ramp) },
+            { name: names.load, value: formatNumber(day.load) },
           ]}
         />
         {canGoBack && (
           <button type="button" className={styles.quiet} onClick={goHome}>
-            Back to the last day
+            {words.backToLastDay}
           </button>
         )}
       </div>
 
       <LineChart
-        label="Day shown in the chart"
+        label={words.dayShownInChart}
         axis={{ kind: 'days', days: days.map((one) => one.day) }}
         series={[
           {
-            name: 'Fitness',
+            name: names.fitness,
             color: 'var(--series-1)',
             values: days.map((one) => one.fitness),
           },
           {
-            name: 'Fatigue',
+            name: names.fatigue,
             color: 'var(--series-2)',
             values: days.map((one) => one.fatigue),
           },
           {
-            name: 'Form',
+            name: names.form,
             color: 'var(--series-3)',
             values: days.map((one) => one.form),
           },
@@ -175,8 +201,8 @@ function Series({
 
       {series.last_day && (
         <p className={styles.note}>
-          Up to {formatDay(series.last_day)}, the day of the last sync.{' '}
-          <Link to="/settings#intervals">Sync on the Settings screen</Link>
+          {words.upTo(formatDay(series.last_day))}{' '}
+          <Link to="/settings#intervals">{syncOn(settings)}</Link>
         </p>
       )}
 
@@ -187,7 +213,7 @@ function Series({
         aria-controls={tableId}
         onClick={() => setTableOpen(!tableOpen)}
       >
-        {tableOpen ? 'Hide the table' : 'Show as table'}
+        {tableOpen ? shared.hideTable : shared.showTable}
       </button>
       <div id={tableId} className={styles.tableFrame}>
         {tableOpen && <DayTable days={days} />}
@@ -197,25 +223,30 @@ function Series({
 }
 
 function inWords(day: LoadDay): string {
-  return (
-    `${formatDay(day.day)}: fitness ${formatNumber(day.fitness)}, ` +
-    `fatigue ${formatNumber(day.fatigue)}, form ${formatNumber(day.form)}`
+  return wordsNow(fitnessWords).spoken(
+    formatDay(day.day),
+    formatNumber(day.fitness),
+    formatNumber(day.fatigue),
+    formatNumber(day.form),
   )
 }
 
 /** The days of the chart as a table, newest first. */
 function DayTable({ days }: { days: LoadDay[] }) {
+  const words = useWords(fitnessWords)
+  const names = useWords(summaryWords)
+  const { day: dayLabel } = useWords(recoveryWords)
   return (
     <table className={styles.table}>
-      <caption>Fitness, fatigue and form by day</caption>
+      <caption>{words.caption}</caption>
       <thead>
         <tr>
-          <th scope="col">Day</th>
-          <th scope="col">Fitness</th>
-          <th scope="col">Fatigue</th>
-          <th scope="col">Form</th>
-          <th scope="col">Ramp</th>
-          <th scope="col">Load</th>
+          <th scope="col">{dayLabel}</th>
+          <th scope="col">{names.fitness}</th>
+          <th scope="col">{names.fatigue}</th>
+          <th scope="col">{names.form}</th>
+          <th scope="col">{words.ramp}</th>
+          <th scope="col">{names.load}</th>
         </tr>
       </thead>
       <tbody>

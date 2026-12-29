@@ -360,8 +360,8 @@ def test_a_written_session_refused_is_read_in_english(
     draft = sessions_draft(remove=[str(uuid.uuid7())], add=[])
     sentence = written.SENTENCES["no_such_session"]
 
-    # It has no words on purpose, so the door would leave it as it is too.
-    assert not is_known(sentence)
+    # The route that uses a draft refuses with it, worded and without its last stop.
+    assert is_known(sentence.removesuffix("."))
     assert ask(draft)["refused"]["sentence"] == sentence
     the_same_in_every_language(partial(ask, draft), set())
 

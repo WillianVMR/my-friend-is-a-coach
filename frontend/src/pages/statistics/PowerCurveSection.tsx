@@ -11,38 +11,38 @@ import { useShown } from '../../charts/useShown'
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
 import { formatDay, formatDuration, formatWatts } from '../../format'
+import { wordsNow } from '../../words/catalog'
 import { useWords } from '../../words/useLanguage'
 import { fittedAt, fittedSeries } from './fittedCurve'
 import { fittedCurveWords } from './fittedCurveWords'
 import { FittedRow } from './FittedRow'
+import { paceCurveWords } from './paceCurveWords'
 import { powerCurveWords } from './powerCurveWords'
 import styles from './statistics.module.css'
+import { volumeWords } from './volumeWords'
+import { weeksWords } from './weeksWords'
 
-/** How each period is called and drawn, in the order they are read. */
-const WINDOWS: { window: CurveWindow; name: string; color: string }[] = [
-  { window: 'last_90_days', name: 'Last 90 days', color: 'var(--series-1)' },
-  {
-    window: 'previous_90_days',
-    name: 'The 90 days before',
-    color: 'var(--series-1-before)',
-  },
-  { window: 'all_time', name: 'All time', color: 'var(--series-reference)' },
+/** How each period is drawn, in the order they are read. */
+const WINDOWS: { window: CurveWindow; color: string }[] = [
+  { window: 'last_90_days', color: 'var(--series-1)' },
+  { window: 'previous_90_days', color: 'var(--series-1-before)' },
+  { window: 'all_time', color: 'var(--series-reference)' },
 ]
 
 /** The duration the chart shows until another is chosen: the one FTP is read from. */
 const HOME_SECONDS = 1200
 
-const NONE = 'No ride this long'
-
 /** The best power held for each length of time (spec 4.3 and 8.2). */
 export function PowerCurveSection() {
+  const words = useWords(powerCurveWords)
+  const { nothingYet } = useWords(volumeWords)
   const headingId = useId()
   const curve = usePowerCurve()
 
   return (
     <section aria-labelledby={headingId} className={styles.section}>
       <h2 id={headingId} className={styles.heading}>
-        Power curve
+        {words.heading}
       </h2>
       {curve.isPending ? (
         <Pending />
@@ -53,11 +53,9 @@ export function PowerCurveSection() {
           onRetry={() => void curve.refetch()}
         />
       ) : curve.data.today === null ? (
-        <p className={styles.empty}>
-          Nothing to show yet. Import your history from Intervals.icu first.
-        </p>
+        <p className={styles.empty}>{nothingYet}</p>
       ) : curve.data.curves.every((one) => one.points.length === 0) ? (
-        <p className={styles.empty}>No ride with trainer power yet.</p>
+        <p className={styles.empty}>{words.noneYet}</p>
       ) : (
         <>
           <Curves curve={curve.data} today={curve.data.today} />
@@ -71,6 +69,10 @@ export function PowerCurveSection() {
 }
 
 function Curves({ curve, today }: { curve: PowerCurve; today: string }) {
+  const words = useWords(powerCurveWords)
+  // The periods and the durations are said as on the pace curve.
+  const shared = useWords(paceCurveWords)
+  const { showTable, hideTable } = useWords(weeksWords)
   const fitWords = useWords(fittedCurveWords)
   const [tableOpen, setTableOpen] = useState(false)
   const tableId = useId()
@@ -86,6 +88,7 @@ function Curves({ curve, today }: { curve: PowerCurve; today: string }) {
     const points = new Map(found?.points.map((point) => [point.seconds, point]))
     return {
       ...one,
+      name: shared[one.window],
       rides: found?.rides ?? 0,
       // In step with `seconds`; null where the period has no ride that long.
       points: seconds.map((each) => points.get(each) ?? null),
@@ -106,22 +109,19 @@ function Curves({ curve, today }: { curve: PowerCurve; today: string }) {
 
   return (
     <>
-      <p className={styles.lede}>
-        The highest power you held for each length of time, in watts, from the
-        rides with trainer power.
-      </p>
+      <p className={styles.lede}>{words.lede}</p>
 
       <div className={styles.readout}>
         <table role="table" className={`${styles.sides} ${styles.stacked}`}>
-          <caption>Duration shown: {formatDuration(seconds[shown]!)}</caption>
+          <caption>{shared.durationShown(seconds[shown]!)}</caption>
           <thead role="rowgroup">
             <tr role="row">
               <th role="columnheader" scope="col" />
               <th role="columnheader" scope="col">
-                Best power
+                {words.bestPower}
               </th>
               <th role="columnheader" scope="col">
-                Set on
+                {shared.setOn}
               </th>
             </tr>
           </thead>
@@ -138,7 +138,7 @@ function Curves({ curve, today }: { curve: PowerCurve; today: string }) {
                     />
                     {period.name}
                   </th>
-                  <td role="cell">{point ? formatWatts(point.watts) : NONE}</td>
+                  <td role="cell">{inWords(point)}</td>
                   <td role="cell">{point ? formatDay(point.day) : ''}</td>
                 </tr>
               )
@@ -153,7 +153,7 @@ function Curves({ curve, today }: { curve: PowerCurve; today: string }) {
       </div>
 
       <LineChart
-        label="Duration shown in the chart"
+        label={words.durationShownInChart}
         axis={{ kind: 'durations', seconds }}
         series={[
           // The fit first, then the reference, so the two periods lie on top.
@@ -167,13 +167,12 @@ function Curves({ curve, today }: { curve: PowerCurve; today: string }) {
         shown={shown}
         onChoose={choose}
         describe={(index) =>
-          `${formatDuration(seconds[index]!)}: ` +
-          periods
-            .map(
-              (period) =>
-                `${period.name.toLowerCase()} ${inWords(period.points[index] ?? null)}`,
-            )
-            .join(', ') +
+          words.spoken(
+            seconds[index]!,
+            last!.points[index]?.watts ?? null,
+            before!.points[index]?.watts ?? null,
+            all!.points[index]?.watts ?? null,
+          ) +
           (fitted
             ? `. ${fitWords.fitted}: ${fitOf(fitted[index] ?? null)}`
             : '')
@@ -182,9 +181,7 @@ function Curves({ curve, today }: { curve: PowerCurve; today: string }) {
 
       {fitted && <p className={styles.note}>{fitWords.drawnAs}</p>}
       <p className={styles.note}>
-        The last 90 days end on {formatDay(today)}. Rides with trainer power:{' '}
-        {last!.rides} in the last 90 days, {before!.rides} in the 90 before,{' '}
-        {all!.rides} in all.
+        {words.rides(today, last!.rides, before!.rides, all!.rides)}
       </p>
 
       <button
@@ -194,15 +191,15 @@ function Curves({ curve, today }: { curve: PowerCurve; today: string }) {
         aria-controls={tableId}
         onClick={() => setTableOpen(!tableOpen)}
       >
-        {tableOpen ? 'Hide the table' : 'Show as table'}
+        {tableOpen ? hideTable : showTable}
       </button>
       <div id={tableId} className={styles.tableFrame}>
         {tableOpen && (
           <table className={styles.table}>
-            <caption>Best power by duration</caption>
+            <caption>{words.caption}</caption>
             <thead>
               <tr>
-                <th scope="col">Duration</th>
+                <th scope="col">{shared.duration}</th>
                 {periods.map((period) => (
                   <th key={period.window} scope="col">
                     {period.name}
@@ -217,7 +214,7 @@ function Curves({ curve, today }: { curve: PowerCurve; today: string }) {
                   <th scope="row">{formatDuration(each)}</th>
                   {periods.map((period) => (
                     <td key={period.window}>
-                      {inWords(period.points[index] ?? null, NONE)}
+                      {inWords(period.points[index] ?? null)}
                     </td>
                   ))}
                   {fitted && <td>{fitOf(fitted[index] ?? null)}</td>}
@@ -257,6 +254,6 @@ function Reading({
   )
 }
 
-function inWords(point: CurvePoint | null, none = NONE.toLowerCase()): string {
-  return point ? formatWatts(point.watts) : none
+function inWords(point: CurvePoint | null): string {
+  return point ? formatWatts(point.watts) : wordsNow(powerCurveWords).noRide
 }

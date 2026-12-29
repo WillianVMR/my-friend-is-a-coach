@@ -159,7 +159,9 @@ When the coach reads it, one sentence per tool:
   target, each planned session with its title, length, load and class and the activity
   that carried it out, the activities nothing planned, the changes for the next week
   each with its rule's sentence, the FTP, threshold pace and CSS proposals that stand,
-  and the level of each key template.
+  and the level of each key template, with whether each session of its run counted and
+  why, a session you rated 9 or 10 for effort among them, and never the effort, how it
+  felt or the reasons themselves.
 - When it reads your training load: the daily load, fitness, fatigue, form and ramp of
   a period of at most 180 days.
 - When it reads the methodology: the chosen methodology's file, with what it is meant

@@ -8,6 +8,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react'
+import { activityKey } from '../../api/activities'
 import {
   checkInKey,
   removeCheckIn,
@@ -124,6 +125,8 @@ function Standing({
       // Calendar asks for an answer or no longer does, and an effort can hold a
       // level a week's brief shows. Nothing planned has changed.
       void client.invalidateQueries({ queryKey: ['calendar'] })
+      // Heat among the reasons marks the workout hot on its detail.
+      void client.invalidateQueries({ queryKey: activityKey(id), exact: true })
       askPlanAgain(client)
     }
   }

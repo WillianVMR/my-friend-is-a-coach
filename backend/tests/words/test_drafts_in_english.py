@@ -6,11 +6,27 @@ never calls or passes them on itself: under another language the draft would be 
 """
 
 import ast
+import json
+from datetime import date
 from pathlib import Path
 
 import pytest
+from pydantic import BaseModel
 
 import app
+from app.api import coach
+from app.chat.tools.common import DoubleDayLeftOut
+from app.chat.tools.propose_brief import (
+    DraftBrief,
+    DraftKey,
+    DraftLeftOut,
+    DraftSession,
+    DraftWeek,
+)
+from app.chat.tools.propose_sessions import SessionsDraftSession, SessionsRemoved
+from app.chat.tools.week import WeekWarning
+from app.planner import bricks, doubles
+from app.words.wording import in_language, speaking
 
 API = Path(app.__file__).parent / "api"
 READERS = {"drafts_of", "sessions_drafts_of", "changes_drafts_of"}
@@ -79,3 +95,42 @@ def test_the_api_reads_the_coachs_drafts_only_in_english() -> None:
 )
 def test_a_reader_used_directly_is_seen(source: str, found: list[str]) -> None:
     assert readers_used_directly(source) == found
+
+
+# --- shown in the language asked for, by the route's own models (step 11 of the languages) ------
+
+
+@pytest.mark.parametrize(
+    ("tools", "shown"),
+    [
+        (DraftKey, coach.ShownKey),
+        (DraftBrief, coach.ShownBrief),
+        (DraftLeftOut, coach.ShownLeftOut),
+        (DoubleDayLeftOut, coach.ShownDoubleLeftOut),
+        (WeekWarning, coach.ShownWarning),
+        (DraftSession, coach.ShownBriefSession),
+        (DraftWeek, coach.ShownBriefWeek),
+        (SessionsDraftSession, coach.ShownDraftSession),
+        (SessionsRemoved, coach.ShownRemoved),
+    ],
+)
+def test_a_part_of_a_draft_is_shown_with_the_tools_own_fields_in_their_order(
+    tools: type[BaseModel], shown: type[BaseModel]
+) -> None:
+    assert list(shown.model_fields) == list(tools.model_fields)
+
+
+def test_what_a_drafted_week_could_not_hold_is_worded_and_the_tools_part_is_not() -> None:
+    """The case no drafted week of the routes' tests has."""
+    double = DoubleDayLeftOut(day="tue", sentence=doubles.LEFT_OUT)
+    brick = DraftLeftOut(day=date(2027, 1, 23), kind="made up", sentence=bricks.LEFT_OUT)
+
+    with speaking("pt"):
+        for given, shown in ((double, coach.ShownDoubleLeftOut), (brick, coach.ShownLeftOut)):
+            stored = given.model_dump_json()
+            said = json.loads(coach._as_shown(shown, given).model_dump_json())
+            english = json.loads(stored)
+            assert said == {**english, "sentence": in_language(english["sentence"], "pt")}
+            assert said != english
+            # The tool's own model has no words: what is stored and compared is as it was.
+            assert given.model_dump_json() == stored

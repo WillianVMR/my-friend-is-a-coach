@@ -12,14 +12,24 @@ import { Figures } from '../../components/Figures'
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
 import { formatDay, formatDayOfInstant } from '../../format'
+import { frameWords } from '../../layout/frameWords'
+import { wordsNow } from '../../words/catalog'
+import { useWords } from '../../words/useLanguage'
+import { thresholdsSectionWords } from '../settings/thresholdsSectionWords'
 import {
   isPace,
-  SOURCES,
-  SPOKEN,
-  SPORT_NAMES,
+  thresholdKey,
+  thresholdNameWords,
+  thresholdSourceWords,
   written,
 } from '../settings/thresholdWords'
+import { recoveryWords } from './recoveryWords'
 import styles from './statistics.module.css'
+import {
+  thresholdSourceAloneWords,
+  thresholdsOverTimeWords,
+} from './thresholdsOverTimeWords'
+import { weeksWords } from './weeksWords'
 
 /** The color of a threshold's line, whichever threshold it is: one at a time is drawn. */
 const COLOR = 'var(--series-1)'
@@ -29,13 +39,15 @@ const keyOf = (one: ThresholdOf) => `${one.sport} ${one.kind}`
 
 /** A threshold's name on its own, as Settings heads it under its sport: Bike FTP. */
 const nameOf = (one: ThresholdOf) =>
-  `${SPORT_NAMES[one.sport]} ${SPOKEN[one.kind]}`
+  wordsNow(thresholdNameWords)[thresholdKey(one)]
 
 /** Where a value came from, as a value on its own: From Intervals.icu. */
-const sourceOf = (value: ThresholdValue) => {
-  const words = SOURCES[value.source]
-  return words.charAt(0).toUpperCase() + words.slice(1)
-}
+const sourceOf = (value: ThresholdValue) =>
+  wordsNow(thresholdSourceAloneWords)[value.source]
+
+const toThresholds = (text: string) => (
+  <Link to="/settings#thresholds">{text}</Link>
+)
 
 /**
  * The thresholds over time (spec 4.3): each value the athlete confirmed for
@@ -45,13 +57,15 @@ const sourceOf = (value: ThresholdValue) => {
  * section only orders and draws them.
  */
 export function ThresholdsSection() {
+  const words = useWords(thresholdsOverTimeWords)
+  const { settings } = useWords(frameWords)
   const headingId = useId()
   const asked = useThresholds()
 
   return (
     <section aria-labelledby={headingId} className={styles.section}>
       <h2 id={headingId} className={styles.heading}>
-        Thresholds over time
+        {words.heading}
       </h2>
       {asked.isPending ? (
         <Pending />
@@ -63,14 +77,11 @@ export function ThresholdsSection() {
         />
       ) : asked.data.today === null ? (
         <p className={styles.empty}>
-          Nothing to show yet. Import your history from Intervals.icu first,
-          then set your thresholds on the{' '}
-          <Link to="/settings#thresholds">Settings screen</Link>.
+          {words.importFirst(settings, toThresholds)}
         </p>
       ) : asked.data.thresholds.every((one) => one.in_force === null) ? (
         <p className={styles.empty}>
-          No threshold confirmed yet. Thresholds are set on the{' '}
-          <Link to="/settings#thresholds">Settings screen</Link>.
+          {words.noneConfirmed(settings, toThresholds)}
         </p>
       ) : (
         <Offered
@@ -92,6 +103,7 @@ function Offered({
   thresholds: ThresholdOf[]
   today: string
 }) {
+  const words = useWords(thresholdsOverTimeWords)
   // The bike's FTP when it has a value, otherwise the first offered.
   const home =
     thresholds.find((one) => one.sport === 'bike' && one.kind === 'ftp') ??
@@ -102,13 +114,10 @@ function Offered({
 
   return (
     <>
-      <p className={styles.lede}>
-        Each value of a threshold you confirmed, from the first to today. A
-        value holds from its first day until the next one.
-      </p>
+      <p className={styles.lede}>{words.lede}</p>
       <div className={styles.controls}>
         <Choice
-          label="Threshold"
+          label={words.threshold}
           value={keyOf(threshold)}
           onChange={setChosen}
           options={thresholds.map((one) => ({
@@ -145,6 +154,10 @@ function History({
   inForce: ThresholdValue
   today: string
 }) {
+  const words = useWords(thresholdsOverTimeWords)
+  const { holdsFrom } = useWords(thresholdsSectionWords)
+  const { day: dayLabel } = useWords(recoveryWords)
+  const { showTable, hideTable } = useWords(weeksWords)
   const [tableOpen, setTableOpen] = useState(false)
   const tableId = useId()
   const { kind } = threshold
@@ -170,28 +183,28 @@ function History({
     <>
       <div className={styles.readout}>
         <Figures
-          label="Value shown"
+          label={words.valueShown}
           figures={[
             {
-              name: 'Day',
+              name: dayLabel,
               value: point.today
-                ? `${formatDay(point.day)}, today`
+                ? words.dayToday(formatDay(point.day))
                 : formatDay(point.day),
             },
             { name, value: written(kind, point.value.value), color: COLOR },
-            { name: 'Holds from', value: formatDay(point.value.valid_from) },
-            { name: 'Source', value: sourceOf(point.value) },
+            { name: holdsFrom, value: formatDay(point.value.valid_from) },
+            { name: words.source, value: sourceOf(point.value) },
           ]}
         />
         {canGoBack && (
           <button type="button" className={styles.quiet} onClick={goHome}>
-            Back to today
+            {words.backToToday}
           </button>
         )}
       </div>
 
       <LineChart
-        label="Value shown in the chart"
+        label={words.valueShownInChart}
         axis={{ kind: 'days', days: points.map((one) => one.day) }}
         series={[
           {
@@ -213,11 +226,7 @@ function History({
         formatTick={pace ? (value) => written(kind, value) : undefined}
       />
 
-      {pace && (
-        <p className={styles.note}>
-          A faster pace stands higher up, as a higher FTP does.
-        </p>
-      )}
+      {pace && <p className={styles.note}>{words.fasterIsHigher}</p>}
 
       <button
         type="button"
@@ -226,18 +235,18 @@ function History({
         aria-controls={tableId}
         onClick={() => setTableOpen(!tableOpen)}
       >
-        {tableOpen ? 'Hide the table' : 'Show as table'}
+        {tableOpen ? hideTable : showTable}
       </button>
       <div id={tableId} className={styles.tableFrame}>
         {tableOpen && (
           <table className={styles.table}>
-            <caption>{name}, each value confirmed</caption>
+            <caption>{words.caption(name)}</caption>
             <thead>
               <tr>
-                <th scope="col">Holds from</th>
-                <th scope="col">Value</th>
-                <th scope="col">Source</th>
-                <th scope="col">Confirmed on</th>
+                <th scope="col">{holdsFrom}</th>
+                <th scope="col">{words.value}</th>
+                <th scope="col">{words.source}</th>
+                <th scope="col">{words.confirmedOn}</th>
               </tr>
             </thead>
             <tbody>
@@ -260,8 +269,11 @@ function History({
 
 function inWords(point: Point, kind: ThresholdOf['kind']): string {
   const { value } = point
-  const said = `${written(kind, value.value)}, ${SOURCES[value.source]}`
+  const words = wordsNow(thresholdsOverTimeWords)
+  const day = formatDay(point.day)
+  const said = written(kind, value.value)
+  const source = wordsNow(thresholdSourceWords)[value.source]
   return point.today
-    ? `${formatDay(point.day)}, today: ${said}, holding since ${formatDay(value.valid_from)}`
-    : `${formatDay(point.day)}: ${said}`
+    ? words.spokenToday(day, said, source, formatDay(value.valid_from))
+    : words.spoken(day, said, source)
 }

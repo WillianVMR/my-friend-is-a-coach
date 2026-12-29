@@ -5,7 +5,8 @@ The detail reads only stored columns: never the payload, which is large and
 holds more than a page shows. Every number is one the passes after a sync
 stored (spec 8.9); nothing is worked out here. The planned session it carried
 out, and whether it is unplanned, are the matching's, as `app.api.matched` gives
-them (step 2 of stage 4).
+them (step 2 of stage 4). Its conditions are `app.athlete.conditions`'s, from the stored
+columns, what the athlete said of them (`app.api.conditions`) and the check-in's reasons.
 
 The athlete's choice about a recording and its copies is small on purpose: one
 row says what the athlete said, and the same passes that follow a sync work out
@@ -26,8 +27,10 @@ from sqlalchemy.orm import Session
 from app.api.intervals import athlete_id_of
 from app.api.matched import ActivityPlanned, activity_planned
 from app.api.sync import SYNC_RUNNING
+from app.athlete import check_in, conditions
 from app.athlete.activity_load import wait_for_the_loads
 from app.athlete.compute import MODEL_VERSION, wait_for_the_numbers
+from app.athlete.conditions import MarkedBy, TemperatureSource
 from app.athlete.daily import rebuild_daily_load
 from app.athlete.load import PACED, Source, load_brought, run_paces
 from app.athlete.quality import KINDS, LEFT_OUT_OF, FlagKind
@@ -72,6 +75,42 @@ class FlaggedStretch(BaseModel):
     # What of ours it is left out of. Empty for a stretch that is only marked:
     # nothing of ours reads heart rate or distance before stage 3.
     left_out_of: list[Literal["power_curve"]]
+
+
+class ConditionMark(BaseModel):
+    """Whether a session is marked, hot or at altitude, and what marked it."""
+
+    marked: bool
+    # hand: the athlete marked it. check_in: heat is a reason in its check-in. Null when it
+    # is not marked.
+    by: MarkedBy | None
+    # The athlete removed the mark while something else would put it there.
+    removed: bool
+
+
+class SaidConditions(BaseModel):
+    """What the athlete said of the conditions, as stored; each null where nothing was said."""
+
+    # True: marked. False: the mark removed.
+    hot: bool | None
+    at_altitude: bool | None
+    temperature_c: int | None
+
+
+class ActivityConditions(BaseModel):
+    """The conditions of a workout: a record, which changes no number of the training."""
+
+    # In whole degrees Celsius: what the athlete typed, else the weather record's, else the
+    # device's, which reads its own warmth and not the air's. Both null without one.
+    temperature_c: int | None
+    temperature_source: TemperatureSource | None
+    # The mean altitude in whole metres. Null without one, and for an activity indoors,
+    # where it is a virtual course's.
+    altitude_m: int | None
+    # A copy set aside has neither mark, and nothing said: the recording that counts has them.
+    hot: ConditionMark
+    at_altitude: ConditionMark
+    said: SaidConditions
 
 
 class ActivityDetail(BaseModel):
@@ -176,6 +215,7 @@ class ActivityDetail(BaseModel):
     # It is unplanned: no pair, on a day of a generated week; then `planned` is null. A
     # copy set aside and an activity of another sport than bike, run and swim are neither.
     unplanned: bool
+    conditions: ActivityConditions
 
 
 @router.get("/{activity_id}", responses={404: {"description": "No such activity is stored"}})
@@ -360,6 +400,9 @@ def read_activity(
             Activity.load_rest_hr,
             Activity.load_hr_source,
             Activity.intervals_hr_load,
+            Activity.average_temp,
+            Activity.average_weather_temp,
+            Activity.average_altitude,
             Activity.is_canonical,
             Activity.dedup_group_id,
             DedupChoice.choice,
@@ -470,7 +513,52 @@ def read_activity(
         flags=flagged_stretches(session, stored["id"]),
         planned=planned,
         unplanned=unplanned,
+        conditions=_conditions(session, stored),
     )
+
+
+def _conditions(session: Session, stored: dict[str, Any]) -> ActivityConditions:
+    recording = check_in.Recording(
+        id=stored["id"],
+        # The table takes only the four.
+        sport=cast(Sport, stored["sport"]),
+        day=stored["local_date"],
+        counts=stored["is_canonical"],
+        group=stored["dedup_group_id"],
+    )
+    # Both are empty for a copy set aside.
+    said = conditions.said_of(session, stored["athlete_id"], [recording]).get(
+        recording.id, conditions.NOTHING
+    )
+    answer = check_in.answers_of(session, stored["athlete_id"], [recording]).get(recording.id)
+    found = conditions.conditions_of(
+        conditions.Stored(
+            average_temp=stored["average_temp"],
+            average_weather_temp=stored["average_weather_temp"],
+            average_altitude=stored["average_altitude"],
+            indoor=stored["indoor"],
+        ),
+        said,
+        heat_in_check_in=answer is not None and "heat" in answer.rating.reasons,
+    )
+    typed = found.said.temperature_c
+    return ActivityConditions(
+        temperature_c=found.temperature_c,
+        temperature_source=found.temperature_source,
+        altitude_m=found.altitude_m,
+        hot=_condition_mark(found.hot),
+        at_altitude=_condition_mark(found.at_altitude),
+        said=SaidConditions(
+            hot=found.said.hot,
+            at_altitude=found.said.at_altitude,
+            # Stored whole.
+            temperature_c=None if typed is None else int(typed),
+        ),
+    )
+
+
+def _condition_mark(mark: conditions.Mark) -> ConditionMark:
+    return ConditionMark(marked=mark.marked, by=mark.by, removed=mark.removed)
 
 
 def flagged_stretches(session: Session, activity_id: uuid.UUID) -> list[FlaggedStretch]:

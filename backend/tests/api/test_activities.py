@@ -193,6 +193,15 @@ def test_a_trainer_ride_carries_what_its_page_shows(
         # No plan: no pair, and not on a day of a generated week.
         "planned": None,
         "unplanned": False,
+        # Nothing is stored of its temperature, and the athlete said nothing.
+        "conditions": {
+            "temperature_c": None,
+            "temperature_source": None,
+            "altitude_m": None,
+            "hot": {"marked": False, "by": None, "removed": False},
+            "at_altitude": {"marked": False, "by": None, "removed": False},
+            "said": {"hot": None, "at_altitude": None, "temperature_c": None},
+        },
     }
 
 
