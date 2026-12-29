@@ -301,7 +301,7 @@ describe('the log of heat and altitude', () => {
     })
     expect(save({ ...both, hot_from_c: 28.5 }).status).toBe(422)
     expect(save({ ...both, hot_from_c: null }, 'pt').body.detail).toBe(
-      'A altitude a partir da qual um treino conta como em altitude é um número inteiro de 1 a 9000',
+      'A altitude a partir da qual um treino conta como treino em altitude é um número inteiro de 1 a 9000',
     )
 
     const none = { hot_from_c: null, altitude_from_m: null }

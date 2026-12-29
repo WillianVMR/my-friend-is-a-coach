@@ -16,10 +16,10 @@ const SAID = [
     language: 'pt',
     heading: 'Calor e altitude',
     numbers:
-      'Um pedal ou uma corrida ao ar livre conta como no calor a partir de 28 °C, e qualquer treino conta como em altitude a partir de 1.800 m. Alterar os valores em Configurações',
+      'Um pedal ou uma corrida ao ar livre conta como treino no calor a partir de 28 °C, e qualquer treino conta como treino em altitude a partir de 1.800 m. Alterar os valores em Configurações',
     counts: [
-      'Treinos marcados como no calor: 2 nos últimos 14 dias, 3 nos últimos 28.',
-      'Treinos marcados como em altitude: 1 nos últimos 14 dias, 2 nos últimos 28.',
+      'Marcados como treino no calor: 2 nos últimos 14 dias, 3 nos últimos 28.',
+      'Marcados como treino em altitude: 1 nos últimos 14 dias, 2 nos últimos 28.',
     ],
     heads: [
       'Dia',
@@ -42,21 +42,21 @@ const SAID = [
       '30 °C, como você digitou',
       '–',
     ],
-    none: 'Nenhum treino marcado como no calor ou em altitude neste período.',
+    none: 'Nenhum treino marcado como treino no calor ou em altitude neste período.',
     noNumber:
       'Você não definiu um valor para o calor nem para a altitude, então nenhum treino é marcado por um valor. Definir os valores em Configurações',
     volume: 'Volume',
-    marked: '2 treinos marcados como no calor, 1 como em altitude.',
-    one: '1 treino marcado como em altitude.',
+    marked: '2 marcados como treino no calor, 1 como treino em altitude.',
+    one: '1 marcado como treino em altitude.',
   },
   {
     language: 'es',
     heading: 'Calor y altitud',
     numbers:
-      'Una sesión en bici o de carrera al aire libre cuenta como con calor desde 28 °C, y cualquier entrenamiento cuenta como en altitud desde 1800 m. Cambiar los valores en Configuración',
+      'Una sesión en bici o de carrera al aire libre cuenta como entrenamiento con calor desde 28 °C, y cualquier entrenamiento cuenta como entrenamiento en altitud desde 1800 m. Cambiar los valores en Configuración',
     counts: [
-      'Entrenamientos marcados como con calor: 2 en los últimos 14 días, 3 en los últimos 28.',
-      'Entrenamientos marcados como en altitud: 1 en los últimos 14 días, 2 en los últimos 28.',
+      'Marcados como entrenamiento con calor: 2 en los últimos 14 días, 3 en los últimos 28.',
+      'Marcados como entrenamiento en altitud: 1 en los últimos 14 días, 2 en los últimos 28.',
     ],
     heads: [
       'Día',
@@ -79,12 +79,13 @@ const SAID = [
       '30 °C, como la escribiste',
       '–',
     ],
-    none: 'Ningún entrenamiento marcado como con calor o en altitud en este periodo.',
+    none: 'Ningún entrenamiento marcado como entrenamiento con calor o en altitud en este periodo.',
     noNumber:
       'No definiste ningún valor para el calor ni para la altitud, así que ningún entrenamiento se marca por un valor. Definir los valores en Configuración',
     volume: 'Volumen',
-    marked: '2 entrenamientos marcados como con calor, 1 como en altitud.',
-    one: '1 entrenamiento marcado como en altitud.',
+    marked:
+      '2 marcados como entrenamiento con calor, 1 como entrenamiento en altitud.',
+    one: '1 marcado como entrenamiento en altitud.',
   },
 ] as const
 

@@ -71,22 +71,22 @@ export const heatAltitudeWords = catalog({
     heading: 'Calor e altitude',
     bothNumbers: (temperature, altitude, settings, link) => (
       <>
-        Um pedal ou uma corrida ao ar livre conta como no calor a partir de{' '}
-        {temperature}, e qualquer treino conta como em altitude a partir de{' '}
-        {altitude}. {link(`Alterar os valores em ${settings}`)}
+        Um pedal ou uma corrida ao ar livre conta como treino no calor a partir
+        de {temperature}, e qualquer treino conta como treino em altitude a
+        partir de {altitude}. {link(`Alterar os valores em ${settings}`)}
       </>
     ),
     hotNumber: (temperature, settings, link) => (
       <>
-        Um pedal ou uma corrida ao ar livre conta como no calor a partir de{' '}
-        {temperature}. Não há valor definido para a altitude.{' '}
+        Um pedal ou uma corrida ao ar livre conta como treino no calor a partir
+        de {temperature}. Não há valor definido para a altitude.{' '}
         {link(`Alterar os valores em ${settings}`)}
       </>
     ),
     altitudeNumber: (altitude, settings, link) => (
       <>
-        Um treino conta como em altitude a partir de {altitude}. Não há valor
-        definido para o calor. {link(`Alterar os valores em ${settings}`)}
+        Um treino conta como treino em altitude a partir de {altitude}. Não há
+        valor definido para o calor. {link(`Alterar os valores em ${settings}`)}
       </>
     ),
     noNumber: (settings, link) => (
@@ -97,12 +97,12 @@ export const heatAltitudeWords = catalog({
       </>
     ),
     hotCounts: (in14, in28) =>
-      `Treinos marcados como no calor: ${in14} nos últimos 14 dias, ${in28} nos últimos 28.`,
+      `Marcados como treino no calor: ${in14} nos últimos 14 dias, ${in28} nos últimos 28.`,
     altitudeCounts: (in14, in28) =>
-      `Treinos marcados como em altitude: ${in14} nos últimos 14 dias, ${in28} nos últimos 28.`,
+      `Marcados como treino em altitude: ${in14} nos últimos 14 dias, ${in28} nos últimos 28.`,
     noneInPeriod:
-      'Nenhum treino marcado como no calor ou em altitude neste período.',
-    caption: 'Treinos marcados como no calor ou em altitude',
+      'Nenhum treino marcado como treino no calor ou em altitude neste período.',
+    caption: 'Treinos marcados',
     day: 'Dia',
     session: 'Treino',
     sport: 'Esporte',
@@ -123,22 +123,23 @@ export const heatAltitudeWords = catalog({
     heading: 'Calor y altitud',
     bothNumbers: (temperature, altitude, settings, link) => (
       <>
-        Una sesión en bici o de carrera al aire libre cuenta como con calor
-        desde {temperature}, y cualquier entrenamiento cuenta como en altitud
-        desde {altitude}. {link(`Cambiar los valores en ${settings}`)}
+        Una sesión en bici o de carrera al aire libre cuenta como entrenamiento
+        con calor desde {temperature}, y cualquier entrenamiento cuenta como
+        entrenamiento en altitud desde {altitude}.{' '}
+        {link(`Cambiar los valores en ${settings}`)}
       </>
     ),
     hotNumber: (temperature, settings, link) => (
       <>
-        Una sesión en bici o de carrera al aire libre cuenta como con calor
-        desde {temperature}. No hay ningún valor definido para la altitud.{' '}
-        {link(`Cambiar los valores en ${settings}`)}
+        Una sesión en bici o de carrera al aire libre cuenta como entrenamiento
+        con calor desde {temperature}. No hay ningún valor definido para la
+        altitud. {link(`Cambiar los valores en ${settings}`)}
       </>
     ),
     altitudeNumber: (altitude, settings, link) => (
       <>
-        Un entrenamiento cuenta como en altitud desde {altitude}. No hay ningún
-        valor definido para el calor.{' '}
+        Un entrenamiento cuenta como entrenamiento en altitud desde {altitude}.
+        No hay ningún valor definido para el calor.{' '}
         {link(`Cambiar los valores en ${settings}`)}
       </>
     ),
@@ -150,12 +151,12 @@ export const heatAltitudeWords = catalog({
       </>
     ),
     hotCounts: (in14, in28) =>
-      `Entrenamientos marcados como con calor: ${in14} en los últimos 14 días, ${in28} en los últimos 28.`,
+      `Marcados como entrenamiento con calor: ${in14} en los últimos 14 días, ${in28} en los últimos 28.`,
     altitudeCounts: (in14, in28) =>
-      `Entrenamientos marcados como en altitud: ${in14} en los últimos 14 días, ${in28} en los últimos 28.`,
+      `Marcados como entrenamiento en altitud: ${in14} en los últimos 14 días, ${in28} en los últimos 28.`,
     noneInPeriod:
-      'Ningún entrenamiento marcado como con calor o en altitud en este periodo.',
-    caption: 'Entrenamientos marcados como con calor o en altitud',
+      'Ningún entrenamiento marcado como entrenamiento con calor o en altitud en este periodo.',
+    caption: 'Entrenamientos marcados',
     day: 'Día',
     session: 'Entrenamiento',
     sport: 'Deporte',

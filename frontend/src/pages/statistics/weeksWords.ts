@@ -54,11 +54,11 @@ export const weeksWords = catalog({
     weekShownInChart: 'Semana mostrada no gráfico',
     backToThisWeek: 'Voltar a esta semana',
     markedHot: (hot) =>
-      `${hot} ${plural(hot, { one: 'treino marcado', other: 'treinos marcados' })} como no calor.`,
+      `${hot} ${plural(hot, { one: 'marcado', other: 'marcados' })} como treino no calor.`,
     markedAtAltitude: (high) =>
-      `${high} ${plural(high, { one: 'treino marcado', other: 'treinos marcados' })} como em altitude.`,
+      `${high} ${plural(high, { one: 'marcado', other: 'marcados' })} como treino em altitude.`,
     markedBoth: (hot, high) =>
-      `${hot} ${plural(hot, { one: 'treino marcado', other: 'treinos marcados' })} como no calor, ${high} como em altitude.`,
+      `${hot} ${plural(hot, { one: 'marcado', other: 'marcados' })} como treino no calor, ${high} como treino em altitude.`,
     markedInFourWeeks: (marked) => `Nas quatro semanas: ${marked}`,
     showTable: 'Mostrar como tabela',
     hideTable: 'Ocultar a tabela',
@@ -80,11 +80,11 @@ export const weeksWords = catalog({
     weekShownInChart: 'Semana mostrada en el gráfico',
     backToThisWeek: 'Volver a esta semana',
     markedHot: (hot) =>
-      `${hot} ${plural(hot, { one: 'entrenamiento marcado', other: 'entrenamientos marcados' })} como con calor.`,
+      `${hot} ${plural(hot, { one: 'marcado', other: 'marcados' })} como entrenamiento con calor.`,
     markedAtAltitude: (high) =>
-      `${high} ${plural(high, { one: 'entrenamiento marcado', other: 'entrenamientos marcados' })} como en altitud.`,
+      `${high} ${plural(high, { one: 'marcado', other: 'marcados' })} como entrenamiento en altitud.`,
     markedBoth: (hot, high) =>
-      `${hot} ${plural(hot, { one: 'entrenamiento marcado', other: 'entrenamientos marcados' })} como con calor, ${high} como en altitud.`,
+      `${hot} ${plural(hot, { one: 'marcado', other: 'marcados' })} como entrenamiento con calor, ${high} como entrenamiento en altitud.`,
     markedInFourWeeks: (marked) => `En las cuatro semanas: ${marked}`,
     showTable: 'Mostrar como tabla',
     hideTable: 'Ocultar la tabla',
