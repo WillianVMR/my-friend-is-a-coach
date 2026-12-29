@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from pydantic import BaseModel, ValidationError
 from sqlalchemy import Engine
 
+from app.api.plan import FuelSaid
 from app.api.stats_wellness import BandedDay, SleepDay, WellnessTrend
 from app.chat.contract import closed_schema
 from app.chat.tools import TOOLS
@@ -220,6 +221,15 @@ def test_no_tool_has_a_field_of_the_recovery_signals_over_time() -> None:
         "usual",
         "short_under",
     }
+
+
+def test_no_tool_says_what_a_session_takes() -> None:
+    """The page of a planned session says how much carbohydrate it takes (step F1), and
+    `get_planned_session` reads the page's own read: none of it reaches the coach."""
+    for name, tool in TOOLS.items():
+        assert FuelSaid not in set(models_below(typing.get_type_hints(tool.run)["return"])), name
+    named = {path.rsplit(".", 1)[-1] for path in every_field()}
+    assert not named & {"fuel", *FuelSaid.model_fields} - {"kind"}
 
 
 def unit_of(path: str) -> str | None:
