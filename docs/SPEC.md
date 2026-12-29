@@ -31966,9 +31966,12 @@ invented. Risks R841 to R848, in `docs/risks/check-in.md`.
   (`tests/api/test_coach.py`), of the examples and of the words; and with the lane's own
   database, `tests/chat` and the tests of the coach's routes, the coach's words, the examples and
   the check-in's routes. On the frontend, before the last commit, which touches the backend alone:
-  lint, format check, type check, and the tests of the coach and of the mock. The checker ran the
-  same checks again on the last commit [checker to confirm]. The whole backend suite runs only
-  in CI, on the pull request.
+  lint, format check, type check, and the tests of the coach and of the mock. The checker then
+  ran, on `63d6b325` too, all passing: the backend's lint, format check and type check; with no
+  database, the same tests (2,751 passed); with the lane's own database, the same tests and those
+  of the activity's routes (`tests/api/test_activities.py`), 1,553 passed; and on the frontend
+  lint, the format check, the type check and the tests of the coach's panel and of the mock (25
+  files, 419 passed). The whole backend suite runs only in CI, on the pull request.
 - **The athlete's real-call run:** not yet run.
 - **Not done.** The mock was not looked at in a browser. The athlete has not read the Portuguese
   and the Spanish of the two sentences, and Spanish has no reader (R846). The lines of `CLAUDE.md`
