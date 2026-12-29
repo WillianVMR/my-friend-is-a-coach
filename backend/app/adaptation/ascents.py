@@ -32,13 +32,19 @@ its own, a template's levels, so a climb of the road is an `Ascent` here.) The r
    `TRIM_GRADIENT`, the start moves one point on; then the same at the end, the top moving
    back. What gets shorter than `WINDOW_M` is no climb. It is **kept** when it is at least
    `MIN_LENGTH_M` long and its gain over its length is at least `MIN_GRADIENT`.
-6. **On the clock**, the recording's own (`app.adaptation.thinned`, rule 2). A climb starts
-   at the moment of the profile's first sample at or beyond its start, to the whole second
-   before, and ends at that of the first at or beyond its top, to the whole second after: a
-   moment that is a whole second is itself. Its seconds are its end less its start, so a
-   pause on the way up is counted. One that does not end after it starts, as when the whole
-   climb lies between two samples or the time goes backwards, has no place on the clock and
-   is left out.
+6. **On the clock**, the recording's own (`app.adaptation.thinned`, rule 2). A pause on the
+   way up is counted; a stop at the foot or at the summit is not. An end mostly lies between
+   two samples, one on each side of it. A climb starts at the last sample at or before its
+   start, so after a stand there; but when the next sample, the first beyond it, comes more
+   than `PAUSE_OVER` seconds later (`app.adaptation.measured`), the recording was paused at
+   the foot, and it starts at that next one. It ends when a distance at or beyond its top
+   was first reached; but when that is more than `PAUSE_OVER` seconds after the last
+   distance at or before the top was first reached, the athlete stopped just short of it,
+   and it ends when that one was. The start is to the whole second before and the end to the
+   whole second after: a moment that is a whole second is itself. A climb never starts
+   before the one before it ended. Its seconds are its end less its start. One that does not
+   end after it starts, as when the whole climb lies between two samples or the time goes
+   backwards, has no place on the clock and is left out.
 7. **What it held** is read as a repeat's window is (`app.adaptation.repeats`, rule 3, by
    its own function), over the recording's seconds whose moment is from its start up to but
    not including its end. A channel that is not as long as the time channel is none.
@@ -49,9 +55,9 @@ Nothing is rounded but the two ends on the clock, and nothing is judged.
 import bisect
 import math
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
-from app.adaptation.measured import Channel, laid, on_seconds
+from app.adaptation.measured import PAUSE_OVER, Channel, laid, on_seconds
 from app.adaptation.repeats import held_in
 from app.adaptation.thinned import moments
 from app.athlete import grade
@@ -173,15 +179,7 @@ def ascents(
     if not found:
         return ()
 
-    # The moment of each distance reached: the profile takes the first sample at it.
-    reached: dict[float, float] = {}
-    for moment, point in zip(time, distance, strict=False):
-        if math.isfinite(moment):
-            reached.setdefault(point, moment)
-
-    def moment_at(point: float) -> float:
-        return reached[at[min(bisect.bisect_left(at, point - ON_THE_BOUND), len(at) - 1)]]
-
+    reached = _reached(time, distance)
     spans = on_seconds(time)
     clock = moments(time)
     given: Mapping[Channel, Sequence[float] | None] = {
@@ -195,10 +193,13 @@ def ascents(
         if samples is not None and len(samples) == len(time)
     }
 
-    climbs = []
+    climbs: list[Ascent] = []
     for start, top in found:
         start_m, end_m = at[0] + start * GRID_M, at[0] + top * GRID_M
-        starts_at, ends_at = math.floor(moment_at(start_m)), math.ceil(moment_at(end_m))
+        starts_at = math.floor(_set_off(reached, start_m))
+        if climbs:
+            starts_at = max(starts_at, climbs[-1].ends_at)
+        ends_at = math.ceil(_arrived(reached, end_m))
         if ends_at <= starts_at:
             continue
         inside = [index for index, one in enumerate(clock) if starts_at <= one < ends_at]
@@ -220,6 +221,56 @@ def ascents(
             )
         )
     return tuple(climbs)
+
+
+@dataclass(frozen=True)
+class _Reached:
+    """A distance the recording reached, farther than any before it."""
+
+    metres: float
+    # When it was first recorded, and when the last sample before a farther one was.
+    first: float
+    last: float
+
+
+def _reached(time: Sequence[float], distance: Sequence[float]) -> list[_Reached]:
+    """The distances reached, each farther than the one before."""
+    reached: list[_Reached] = []
+    for moment, metres in zip(time, distance, strict=False):
+        if not (math.isfinite(moment) and math.isfinite(metres)):
+            continue
+        if not reached or metres > reached[-1].metres:
+            reached.append(_Reached(metres, first=moment, last=moment))
+        else:
+            reached[-1] = replace(reached[-1], last=moment)
+    return reached
+
+
+def _set_off(reached: Sequence[_Reached], point: float) -> float:
+    """The moment a climb that starts at this distance starts (rule 6)."""
+    beyond = bisect.bisect_right(reached, point + ON_THE_BOUND, key=lambda one: one.metres)
+    if beyond == 0:
+        return reached[0].first
+    here = reached[beyond - 1].last
+    if beyond < len(reached) and reached[beyond].first - here > PAUSE_OVER:
+        return reached[beyond].first
+    return here
+
+
+def _arrived(reached: Sequence[_Reached], point: float) -> float:
+    """The moment a climb whose top is at this distance ends (rule 6)."""
+    beyond = bisect.bisect_left(reached, point - ON_THE_BOUND, key=lambda one: one.metres)
+    if beyond == len(reached):
+        return reached[-1].first
+    there = reached[beyond].first
+    # A sample on the top itself, to a hair, is the one that reached it.
+    if (
+        beyond > 0
+        and reached[beyond].metres > point + ON_THE_BOUND
+        and there - reached[beyond - 1].first > PAUSE_OVER
+    ):
+        return reached[beyond - 1].first
+    return there
 
 
 def _grid(at: Sequence[float], height: Sequence[float]) -> tuple[list[float], list[float]]:

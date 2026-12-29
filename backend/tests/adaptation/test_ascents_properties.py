@@ -96,7 +96,7 @@ def test_each_meets_the_two_least_numbers(made: Recorded) -> None:
         assert one.length >= MIN_LENGTH_M - CLOSE
         assert one.gradient >= MIN_GRADIENT - CLOSE
         assert one.gain > 0
-        assert one.seconds > 0
+        assert 0 < one.seconds <= made.time[-1] - made.time[0]
 
 
 @given(st.one_of(recordings(), recordings(HILLS)))
@@ -118,6 +118,16 @@ def test_each_lies_inside_the_clock_the_road_and_its_altitudes(made: Recorded) -
         assert 0 <= one.starts_at < one.ends_at <= made.time[-1]
         assert min(known) - CLOSE <= one.start_height
         assert one.top_height <= max(known) + CLOSE
+
+
+@given(st.one_of(recordings(), recordings(HILLS)))
+def test_the_seconds_are_no_more_than_the_clock_between_its_ends(made: Recorded) -> None:
+    """From the last sample at or before its start to the first at or beyond its top."""
+    samples = list(zip(made.time, made.distance, strict=True))
+    for one in ascents(made.time, made.distance, made.altitude) or ():
+        before = max(moment for moment, at in samples if at <= one.start_m + CLOSE)
+        beyond = min(moment for moment, at in samples if at >= one.end_m - CLOSE)
+        assert one.seconds <= beyond - before
 
 
 @given(recordings(legs_of([0.0, -0.01, -0.06, -0.15]), noisy=False))

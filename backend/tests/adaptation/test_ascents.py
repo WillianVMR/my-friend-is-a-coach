@@ -242,6 +242,113 @@ def test_the_numbers_of_the_rule_can_be_varied() -> None:
     assert (MIN_LENGTH_M, MIN_GRADIENT, DIP_SHARE) == (500, 0.03, 0.2)
 
 
+# --- a stop ---------------------------------------------------------------------------------------
+
+# How a recording shows a stop of 300 s: no samples meanwhile, or one a second where it stands.
+PAUSED, STANDING = "paused", "standing"
+both_ways = pytest.mark.parametrize("shown", [PAUSED, STANDING])
+
+
+def stopped(made: Road, at: float, shown: str, seconds: int = 300) -> Road:
+    """The recording with a stop at its sample at this distance."""
+    time, distance, altitude = made
+    k = distance.index(at)
+    stood = seconds if shown == STANDING else 0
+    return (
+        time[: k + 1]
+        + [time[k] + second for second in range(1, stood + 1)]
+        + [one + seconds for one in time[k + 1 :]],
+        distance[: k + 1] + [at] * stood + distance[k + 1 :],
+        altitude[: k + 1] + [altitude[k]] * stood + altitude[k + 1 :],
+    )
+
+
+def on_the_points() -> Road:
+    """1 km at 5% from 500 to 1,500 m, a sample on each: 100 to 300 s with no stop."""
+    return road((500, 0.0), (1000, 0.05), (500, 0.0))
+
+
+def between_the_points() -> Road:
+    """1 km at 5% from 498 to 1,498 m, a sample at 0 and then at 5 k - 2 m at k s. The lowest
+    point is 490, between the samples at 488 (98 s) and 493; the highest is 1,500, between
+    those at 1,498 (300 s) and 1,503: 98 to 301 s with no stop."""
+    time = [float(k) for k in range(401)]
+    distance = [0.0] + [5.0 * k - 2 for k in range(1, 401)]
+    return time, distance, [100 + 0.05 * min(max(one - 498, 0), 1000) for one in distance]
+
+
+def times(made: Road) -> tuple[int, int]:
+    one = only(made)
+    return one.starts_at, one.ends_at
+
+
+def test_with_no_stop() -> None:
+    assert times(on_the_points()) == (100, 300)
+    assert times(between_the_points()) == (98, 301)
+
+
+@pytest.mark.parametrize(
+    ("made", "at", "shown", "expected"),
+    [
+        # The first sample beyond the foot is at 101 + 300 s, and the summit at 300 + 300.
+        (on_the_points(), 500, PAUSED, (401, 600)),
+        # The last sample on the foot is at 100 + 300 s.
+        (on_the_points(), 500, STANDING, (400, 600)),
+        # The same from 488 m: 99 + 300, and 98 + 300.
+        (between_the_points(), 488, PAUSED, (399, 601)),
+        (between_the_points(), 488, STANDING, (398, 601)),
+    ],
+)
+def test_a_stop_at_the_foot_is_not_counted(
+    made: Road, at: float, shown: str, expected: tuple[int, int]
+) -> None:
+    assert times(stopped(made, at, shown)) == expected
+
+
+@both_ways
+def test_a_stop_at_the_summit_is_not_counted(shown: str) -> None:
+    """The summit is reached at 300 s; 2 m short of the point, 1,498 m is."""
+    assert times(stopped(on_the_points(), 1500, shown)) == (100, 300)
+    assert times(stopped(between_the_points(), 1498, shown)) == (98, 300)
+
+
+@both_ways
+def test_a_stop_on_the_way_up_is_counted(shown: str) -> None:
+    assert times(stopped(on_the_points(), 1000, shown)) == (100, 600)
+    assert times(stopped(between_the_points(), 998, shown)) == (98, 601)
+
+
+@both_ways
+def test_a_stop_a_sample_farther_from_an_end_is_on_the_way_up(shown: str) -> None:
+    """At 493 m, past the point of the foot, and at 1,493, with the sample at 1,498 between it
+    and the point of the summit."""
+    assert times(stopped(between_the_points(), 493, shown)) == (98, 601)
+    assert times(stopped(between_the_points(), 1493, shown)) == (98, 601)
+
+
+@both_ways
+def test_a_stop_is_longer_than_a_pause(shown: str) -> None:
+    """From 1,498 m to 1,503 in 1 s and 9 more is no pause; 10 more is one."""
+    assert times(stopped(between_the_points(), 1498, shown, 9)) == (98, 310)
+    assert times(stopped(between_the_points(), 1498, shown, 10)) == (98, 300)
+
+
+def test_two_climbs_between_the_same_two_samples_share_no_second() -> None:
+    """Up 590 m at 3%, a summit of 123 m at 599 (119 s) and a foot of 103 at 611 (120 s),
+    then 20%. The highest point is 600 and the next start 610 (104.7 m, and 620 is at 104.8),
+    both between those two samples: the first climb ends at 120, and the second starts there,
+    not at 119."""
+    distance = [5.0 * k for k in range(119)] + [599.0] + [611 + 5.0 * k for k in range(121)]
+    altitude = [100 + 0.15 * k for k in range(119)] + [123.0] + [103 + float(k) for k in range(121)]
+
+    climbs = ascents([float(k) for k in range(len(distance))], distance, altitude)
+
+    assert climbs is not None
+    first, second = climbs
+    assert (first.end_m, second.start_m) == (600, 610)
+    assert (first.ends_at, second.starts_at) == (120, 120)
+
+
 # --- the recording --------------------------------------------------------------------------------
 
 
