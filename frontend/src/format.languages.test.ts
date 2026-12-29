@@ -46,6 +46,7 @@ const CASES: Case[] = [
   ['formatWatts', [262], '262 W', '262 W'],
   ['formatWatts', [1050], '1.050 W', '1050 W'],
   ['formatHeartRate', [165], '165 bpm', '165 bpm'],
+  ['formatKilojoules', [17_460], '17,5 kJ', '17,5 kJ'],
   ['formatWattsChange', [3], '+3 W', '+3 W'],
   ['formatWattsChange', [-2], '−2 W', '−2 W'],
   ['formatWattsChange', [0], '0 W', '0 W'],

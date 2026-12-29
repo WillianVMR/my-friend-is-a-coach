@@ -419,10 +419,11 @@ describe('the power curve', () => {
       ['Last 90 days', '262 W', '21 Nov 2026'],
       ['The 90 days before', '250 W', '27 Jun 2026'],
       ['All time', '262 W', '21 Nov 2026'],
+      ['Fitted curve', 'Outside the fit'],
     ])
     expect(chart).toHaveAttribute(
       'aria-valuetext',
-      '20 min: last 90 days 262 W, the 90 days before 250 W, all time 262 W',
+      '20 min: last 90 days 262 W, the 90 days before 250 W, all time 262 W. Fitted curve: Outside the fit',
     )
   })
 
@@ -432,20 +433,22 @@ describe('the power curve', () => {
     const chart = await chartOf(section)
     chart.focus()
 
-    // A dot on each line marks the duration shown.
-    expect(chart.querySelectorAll('circle')).toHaveLength(3)
+    // A dot on each line marks the duration shown; those of the fit are apart.
+    const marks = 'circle:not([data-alone])'
+    expect(chart.querySelectorAll(marks)).toHaveLength(3)
 
     await user.keyboard('{End}')
     expect(rows(shownTable(section, '2 h'))).toEqual([
       ['Last 90 days', 'No ride this long', ''],
       ['The 90 days before', 'No ride this long', ''],
       ['All time', '204 W', '11 Apr 2026'],
+      ['Fitted curve', 'Outside the fit'],
     ])
     // Only one line reaches two hours, so only one has a dot there.
-    expect(chart.querySelectorAll('circle')).toHaveLength(1)
+    expect(chart.querySelectorAll(marks)).toHaveLength(1)
     expect(chart).toHaveAttribute(
       'aria-valuetext',
-      '2 h: last 90 days no ride this long, the 90 days before no ride this long, all time 204 W',
+      '2 h: last 90 days no ride this long, the 90 days before no ride this long, all time 204 W. Fitted curve: Outside the fit',
     )
 
     await user.keyboard('{Home}')
@@ -453,6 +456,7 @@ describe('the power curve', () => {
       ['Last 90 days', '743 W', '12 Nov 2026'],
       ['The 90 days before', '760 W', '8 Jul 2026'],
       ['All time', '781 W', '14 Feb 2026'],
+      ['Fitted curve', 'Outside the fit'],
     ])
 
     await user.keyboard('{ArrowRight}')
@@ -507,14 +511,26 @@ describe('the power curve', () => {
       within(table)
         .getAllByRole('columnheader')
         .map((cell) => cell.textContent),
-    ).toEqual(['Duration', 'Last 90 days', 'The 90 days before', 'All time'])
+    ).toEqual([
+      'Duration',
+      'Last 90 days',
+      'The 90 days before',
+      'All time',
+      'Fitted curve',
+    ])
     expect(rows(table)).toEqual([
-      ['5 s', '743 W', '760 W', '781 W'],
-      ['1 min', '418 W', '403 W', '418 W'],
-      ['5 min', '302 W', '288 W', '305 W'],
-      ['20 min', '262 W', '250 W', '262 W'],
-      ['1 h', '229 W', 'No ride this long', '231 W'],
-      ['2 h', 'No ride this long', 'No ride this long', '204 W'],
+      ['5 s', '743 W', '760 W', '781 W', 'Outside the fit'],
+      ['1 min', '418 W', '403 W', '418 W', 'Outside the fit'],
+      ['5 min', '302 W', '288 W', '305 W', '302 W'],
+      ['20 min', '262 W', '250 W', '262 W', 'Outside the fit'],
+      ['1 h', '229 W', 'No ride this long', '231 W', 'Outside the fit'],
+      [
+        '2 h',
+        'No ride this long',
+        'No ride this long',
+        '204 W',
+        'Outside the fit',
+      ],
     ])
   })
 

@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
-import type { PaceCurve } from '../api/types'
+import type { PaceCurve, PowerCurve } from '../api/types'
 import { loggedIn, stubBackend } from '../test/backend'
 import {
   loadExample,
@@ -306,5 +306,79 @@ describe('the pace curve', () => {
     await userEvent.setup().click(again)
 
     expect(await paceChart(section)).toBeInTheDocument()
+  })
+})
+
+describe('the critical power under the power curve', () => {
+  const reading = powerCurveExample.critical_power!
+  const NOT_A_THRESHOLD =
+    'Critical power is a reading of your best efforts, not a threshold, and it changes no plan.'
+
+  /** The example, with the last 90 days' best at every duration fitted. */
+  const everyDuration: PowerCurve = {
+    ...powerCurveExample,
+    curves: powerCurveExample.curves.map((one) =>
+      one.window === 'last_90_days'
+        ? {
+            ...one,
+            points: reading.fit!.fitted.map(({ seconds, watts }) => ({
+              seconds,
+              watts: watts + 2,
+              day: '2026-11-21',
+            })),
+          }
+        : one,
+    ),
+  }
+
+  const powerChart = (section: HTMLElement) =>
+    chartOf(section, 'Duration shown in the chart')
+
+  it('is given with the work above it, and said to be no threshold', async () => {
+    const section = await open('Power curve')
+    await powerChart(section)
+
+    for (const sentence of [
+      'The curve fitted to your best efforts from 5 min to 15 min in the last 90 days gives a critical power of 249 W, with 15.7 kJ of work above it.',
+      NOT_A_THRESHOLD,
+    ]) {
+      expect(within(section).getByText(sentence)).toBeInTheDocument()
+    }
+  })
+
+  it('draws the fitted curve over its efforts, and names it in the readout', async () => {
+    const section = await open('Power curve', {
+      [POWER_CURVE]: json(everyDuration),
+    })
+    const chart = await powerChart(section)
+
+    expect(fitDrawn(chart)).toEqual({ dots: 7, line: true })
+    expect(
+      within(section).getByText('The thin line with dots is the fitted curve.'),
+    ).toBeInTheDocument()
+
+    chart.focus()
+    // From twenty minutes back to fifteen, the longest fitted.
+    await userEvent.setup().keyboard('{ArrowLeft}')
+    expect(
+      rows(
+        within(section).getByRole('table', { name: 'Duration shown: 15 min' }),
+      ).at(-1),
+    ).toEqual(['Fitted curve', '267 W', ''])
+  })
+
+  it("says the server's sentence when there is no fit, and draws none", async () => {
+    const section = await open('Power curve', {
+      [POWER_CURVE]: json({
+        ...powerCurveExample,
+        critical_power: { ...reading, fit: null, no_fit: 'Why, as sent' },
+      }),
+    })
+    const chart = await powerChart(section)
+
+    expect(within(section).getByText('Why, as sent.')).toBeInTheDocument()
+    expect(within(section).getByText(NOT_A_THRESHOLD)).toBeInTheDocument()
+    expect(within(section).queryByText('Fitted curve')).toBeNull()
+    expect(fitDrawn(chart)).toEqual({ dots: 0, line: false })
   })
 })
