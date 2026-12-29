@@ -30487,9 +30487,11 @@ stays English until a probe says that the headings are free words (D23, R831).
   of the same event, in the one bulk call. A language changed and changed back with no publish between
   sends nothing.
 - That update goes over what the athlete edited by hand in Intervals.icu on those sessions, an
-  acknowledged edit included (R827).
+  acknowledged edit included. The athlete was asked about it and accepted it on 2026-12-29, "The watch
+  name: keep as planned" (R827).
 - For an account that already stores Portuguese or Spanish, the first publish after this reaches
-  production sends those sessions again.
+  production, by the button or by the daily job, sends those sessions again, over the edits made by
+  hand in Intervals.icu too.
 
 **Tests.** No test that existed was changed. `tests/api/test_publish_names.py` is new. It holds the names
 in the three languages, by the button and by the job, whatever language the request asks for; an account
@@ -30512,7 +30514,6 @@ Intervals.icu, no probe was run, and no model was called.
 
 What it leaves:
 
-- The athlete's answer on the edits a change of language goes over (R827).
 - The athlete's first publish in Portuguese, which shows what Intervals.icu, Garmin and the watch do with
   the new names (R829, **Verify**).
 - The headings of the workout text and a race leg's name and lines, in English (R831).
