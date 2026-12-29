@@ -30848,7 +30848,8 @@ What the counts decide:
 - **Records carry only one of the two fields:** the second half reads that one.
 - **One value everywhere:** it is a default, not a rating, and nothing is built on it.
 
-No count can settle which end of `feel` is the strongest. That stays **Verify** (R612).
+No count can settle which end of `feel` is the strongest. That stays **Verify** (R612). The risks
+of this half are R811 to R816, in `docs/risks/check-in.md`.
 
 ---
 
