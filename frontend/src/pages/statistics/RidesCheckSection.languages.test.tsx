@@ -23,7 +23,7 @@ describe.each([
   {
     language: 'pt',
     heading: 'Conferência dos dados: pedais',
-    lede: 'A carga condiz quando a diferença em relação à do Intervals.icu não passa de 3% ou de 2 pontos, o que for maior, e 95% dos pedais precisam condizer. A potência normalizada condiz quando a diferença não passa de 1 W, com a nossa arredondada para watts inteiros, como a do Intervals.icu; ela é contada, e nada é exigido dela.',
+    lede: 'A carga condiz quando a diferença em relação à do Intervals.icu não passa de 3% ou de 2 pontos, o que for maior, e 95% dos pedais precisam condizer. A potência normalizada condiz quando a diferença não passa de 1 W, com a nossa arredondada para watts inteiros, como a do Intervals.icu; neste caso, o resultado é contado, sem exigência de um mínimo.',
     whoseFtp:
       'Cada carga aqui é calculada com o FTP que o Intervals.icu usou, para que o que se compara seja a fórmula.',
     anotherFtp: [
@@ -64,7 +64,7 @@ describe.each([
 
     curve: 'Curva de potência',
     curveLede:
-      'A melhor potência de cada lado em todos os pedais, nas cinco durações que a conferência examina. A do Intervals.icu é pedida a ele aqui, por isso esta parte carrega separadamente.',
+      'A melhor potência de cada lado em todos os pedais, nas cinco durações que a conferência examina. Aqui o Intervals.icu é consultado para obter a dele, por isso esta parte carrega separadamente.',
     curveVerdict: 'Curva de potência em comparação com a do Intervals.icu',
     verdict: ['Diferença de até 1% em todas as durações', 'Não cumpre'],
     met: 'Cumpre',
@@ -93,8 +93,8 @@ describe.each([
     ],
     noValue: 'Nenhum pedal está fora da tolerância em nenhuma duração.',
     setAside: [
-      '1 pedal foi deixado de lado: parte da potência dele foi sinalizada. Nossa curva conta essa parte como ausência de potência e o Intervals.icu a mantém, por isso as duas diferem de propósito.',
-      '2 pedais foram deixados de lado: parte da potência deles foi sinalizada. Nossa curva conta essa parte como ausência de potência e o Intervals.icu a mantém, por isso as duas diferem de propósito.',
+      '1 pedal foi deixado de lado: parte da potência dele está sinalizada. Nossa curva conta essa parte como se não houvesse potência e o Intervals.icu a mantém, por isso as duas diferem de propósito.',
+      '2 pedais foram deixados de lado: parte da potência deles está sinalizada. Nossa curva conta essa parte como se não houvesse potência e o Intervals.icu a mantém, por isso as duas diferem de propósito.',
     ],
     setAsideCaption: 'Pedais deixados de lado',
     setAsideHeads: ['Dia', 'Pedal', 'Duração', 'Nosso valor', 'Intervals.icu'],
@@ -102,7 +102,7 @@ describe.each([
   {
     language: 'es',
     heading: 'Comprobación de datos: sesiones en bici',
-    lede: `La carga concuerda cuando la diferencia respecto a la de Intervals.icu no pasa del 3${NB}% o de 2 puntos, lo que sea mayor, y el 95${NB}% de las sesiones en bici tiene que concordar. La potencia normalizada concuerda cuando la diferencia no pasa de 1 W, con la nuestra redondeada a vatios enteros, como la de Intervals.icu; se cuenta, y no se le exige nada.`,
+    lede: `La carga concuerda cuando la diferencia respecto a la de Intervals.icu no pasa del 3${NB}% o de 2 puntos, lo que sea mayor, y el 95${NB}% de las sesiones en bici tiene que concordar. La potencia normalizada concuerda cuando la diferencia no pasa de 1 W, con la nuestra redondeada a vatios enteros, como la de Intervals.icu; en este caso, el resultado se cuenta, sin exigir un mínimo.`,
     whoseFtp:
       'Cada carga se calcula aquí con el FTP que usó Intervals.icu, para que lo que se compare sea la fórmula.',
     anotherFtp: [
@@ -143,7 +143,7 @@ describe.each([
 
     curve: 'Curva de potencia',
     curveLede:
-      'La mejor potencia de cada lado en todas las sesiones en bici, en las cinco duraciones que mira la comprobación. La de Intervals.icu se le pide aquí, por eso esta parte se carga por separado.',
+      'La mejor potencia de cada lado en todas las sesiones en bici, en las cinco duraciones que mira la comprobación. Aquí se consulta a Intervals.icu para obtener la suya, por eso esta parte se carga por separado.',
     curveVerdict: 'Curva de potencia comparada con la de Intervals.icu',
     verdict: [
       `Diferencia de hasta un 1${NB}% en todas las duraciones`,
@@ -176,8 +176,8 @@ describe.each([
     noValue:
       'Ninguna sesión en bici está fuera de la tolerancia en ninguna duración.',
     setAside: [
-      '1 sesión en bici se dejó de lado: se señaló parte de su potencia. Nuestra curva cuenta esa parte como ausencia de potencia e Intervals.icu la conserva, por eso las dos difieren a propósito.',
-      '2 sesiones en bici se dejaron de lado: se señaló parte de su potencia. Nuestra curva cuenta esa parte como ausencia de potencia e Intervals.icu la conserva, por eso las dos difieren a propósito.',
+      '1 sesión en bici se dejó de lado: parte de su potencia está señalada. Nuestra curva cuenta esa parte como si no hubiera potencia e Intervals.icu la conserva, por eso las dos difieren a propósito.',
+      '2 sesiones en bici se dejaron de lado: parte de su potencia está señalada. Nuestra curva cuenta esa parte como si no hubiera potencia e Intervals.icu la conserva, por eso las dos difieren a propósito.',
     ],
     setAsideCaption: 'Sesiones en bici dejadas de lado',
     setAsideHeads: [

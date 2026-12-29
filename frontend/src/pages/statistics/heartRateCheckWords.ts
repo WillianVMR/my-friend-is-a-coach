@@ -53,7 +53,7 @@ export const heartRateCheckWords = catalog({
   pt: {
     heading: 'Conferência dos dados: carga por frequência cardíaca',
     lede: (share, points) =>
-      `Em cada atividade com uma carga por frequência cardíaca do Intervals.icu, essa carga é comparada com a nossa. Nossa fórmula usa o LTHR e as frequências cardíacas máxima e em repouso que o Intervals.icu registrou na atividade, para que o que se compara seja a fórmula. A carga condiz quando a diferença em relação à do Intervals.icu não passa de ${share} ou de ${pontos(points)}, o que for maior. Ela é contada, e nada é exigido dela.`,
+      `Em cada atividade com uma carga por frequência cardíaca do Intervals.icu, essa carga é comparada com a nossa. Nossa fórmula usa o LTHR e as frequências cardíacas máxima e em repouso que o Intervals.icu registrou na atividade, para que o que se compara seja a fórmula. A carga condiz quando a diferença em relação à do Intervals.icu não passa de ${share} ou de ${pontos(points)}, o que for maior. O resultado é contado, sem exigência de um mínimo.`,
     noWeighting: (settings) =>
       `Nada é comparado até que a ponderação da frequência cardíaca seja definida em ${settings}.`,
     onOtherHeartRates: (count) =>
@@ -89,7 +89,7 @@ export const heartRateCheckWords = catalog({
   es: {
     heading: 'Comprobación de datos: carga por frecuencia cardíaca',
     lede: (share, points) =>
-      `En cada actividad con una carga por frecuencia cardíaca de Intervals.icu, esa carga se compara con la nuestra. Nuestra fórmula usa el LTHR y las frecuencias cardíacas máxima y en reposo que Intervals.icu registró en la actividad, para que lo que se compare sea la fórmula. La carga concuerda cuando la diferencia respecto a la de Intervals.icu no pasa del ${share} o de ${puntos(points)}, lo que sea mayor. Se cuenta, y no se le exige nada.`,
+      `En cada actividad con una carga por frecuencia cardíaca de Intervals.icu, esa carga se compara con la nuestra. Nuestra fórmula usa el LTHR y las frecuencias cardíacas máxima y en reposo que Intervals.icu registró en la actividad, para que lo que se compare sea la fórmula. La carga concuerda cuando la diferencia respecto a la de Intervals.icu no pasa del ${share} o de ${puntos(points)}, lo que sea mayor. El resultado se cuenta, sin exigir un mínimo.`,
     noWeighting: (settings) =>
       `No se compara nada hasta que la ponderación de la frecuencia cardíaca esté definida en ${settings}.`,
     onOtherHeartRates: (count) =>

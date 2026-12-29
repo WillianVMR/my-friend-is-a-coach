@@ -77,7 +77,7 @@ export const checksWords = catalog({
   },
   es: {
     heading: 'Comprobaciones de datos',
-    lede: 'Nuestros números junto a los de Intervals.icu. Abrir esta parte pide a Intervals.icu su curva de potencia.',
+    lede: 'Nuestros números junto a los de Intervals.icu. Al abrir esta parte, se pide a Intervals.icu su curva de potencia.',
     fiveChecks: 'Las cinco comprobaciones',
 
     ours: 'Nuestro valor',

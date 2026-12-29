@@ -51,7 +51,7 @@ export const gradeAdjustedPaceCheckWords = catalog({
   pt: {
     heading: 'Conferência dos dados: ritmo ajustado à inclinação',
     lede: (paceShare, loadShare, points) =>
-      `Cada corrida ao ar livre é comparada com o ritmo ajustado à inclinação do Intervals.icu: o nosso é o ritmo da corrida dividido pelo nosso fator de inclinação. Os ritmos condizem quando a diferença em relação ao do Intervals.icu não passa de ${paceShare}. Quando uma corrida traz a carga por ritmo do Intervals.icu, nossa fórmula usa o ritmo de limiar que o Intervals.icu registrou nela, com a distância registrada e com a distância ajustada pelo nosso fator de inclinação; as cargas condizem quando a diferença em relação à do Intervals.icu não passa de ${loadShare} ou de ${pontos(points)}, o que for maior. O resultado é contado, e nada é exigido dele.`,
+      `Cada corrida ao ar livre é comparada com o ritmo ajustado à inclinação do Intervals.icu: o nosso é o ritmo da corrida dividido pelo nosso fator de inclinação. Os ritmos condizem quando a diferença em relação ao do Intervals.icu não passa de ${paceShare}. Quando uma corrida traz a carga por ritmo do Intervals.icu, nossa fórmula usa o ritmo de limiar que o Intervals.icu registrou nela, uma vez com a distância registrada e outra com a distância ajustada pelo nosso fator de inclinação; as cargas condizem quando a diferença em relação à do Intervals.icu não passa de ${loadShare} ou de ${pontos(points)}, o que for maior. O resultado é contado, sem exigência de um mínimo.`,
     counts:
       'Corridas com ritmo ajustado à inclinação que condizem com o Intervals.icu',
     paces: 'Ritmos',
@@ -86,7 +86,7 @@ export const gradeAdjustedPaceCheckWords = catalog({
   es: {
     heading: 'Comprobación de datos: ritmo ajustado a la pendiente',
     lede: (paceShare, loadShare, points) =>
-      `Cada sesión de carrera al aire libre se compara con el ritmo ajustado a la pendiente de Intervals.icu: el nuestro es el ritmo de la sesión dividido por nuestro factor de pendiente. Los ritmos concuerdan cuando la diferencia respecto al de Intervals.icu no pasa del ${paceShare}. Cuando una sesión trae la carga por ritmo de Intervals.icu, nuestra fórmula usa el ritmo umbral que Intervals.icu registró en ella, con la distancia registrada y con la distancia ajustada por nuestro factor de pendiente; las cargas concuerdan cuando la diferencia respecto a la de Intervals.icu no pasa del ${loadShare} o de ${puntos(points)}, lo que sea mayor. El resultado se cuenta, y no se le exige nada.`,
+      `Cada sesión de carrera al aire libre se compara con el ritmo ajustado a la pendiente de Intervals.icu: el nuestro es el ritmo de la sesión dividido por nuestro factor de pendiente. Los ritmos concuerdan cuando la diferencia respecto al de Intervals.icu no pasa del ${paceShare}. Cuando una sesión trae la carga por ritmo de Intervals.icu, nuestra fórmula usa el ritmo umbral que Intervals.icu registró en ella, una vez con la distancia registrada y otra con la distancia ajustada por nuestro factor de pendiente; las cargas concuerdan cuando la diferencia respecto a la de Intervals.icu no pasa del ${loadShare} o de ${puntos(points)}, lo que sea mayor. El resultado se cuenta, sin exigir un mínimo.`,
     counts:
       'Sesiones de carrera con ritmo ajustado a la pendiente que concuerdan con Intervals.icu',
     paces: 'Ritmos',

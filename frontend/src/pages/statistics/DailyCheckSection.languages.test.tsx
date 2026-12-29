@@ -3,8 +3,11 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { DataCheck } from '../../api/stats'
 import { dataCheckExample } from '../../test/examples'
+import { speaking } from '../../test/language'
 import { cells, heads, lines } from '../../test/read'
 import { openCheck } from '../../test/statistics'
+import { wordsNow } from '../../words/catalog'
+import { dailyCheckWords } from './dailyCheckWords'
 
 /** The data check of the days in Portuguese and Spanish. */
 
@@ -24,9 +27,9 @@ describe.each([
     fitness: ['Condicionamento', '3 de 3 dias Cumpre'],
     fatigue: ['Fadiga', '2 de 3 dias Não cumpre'],
     notes: [
-      'Os primeiros 90 dias do histórico não contam: os dois lados partem do zero e precisam de tempo para coincidir.',
+      'Os primeiros 90 dias do histórico não contam: os dois lados partem do zero e precisam de tempo para se aproximar.',
       '12 de 30 atividades trazem uma carga nossa. As outras trazem a do Intervals.icu, até que o esporte de cada uma tenha um modelo.',
-      'O condicionamento e a fadiga aqui partem de cargas calculadas com o FTP que o Intervals.icu usou. O gráfico de condicionamento segue seu próprio FTP onde há um em vigor, por isso os dois podem diferir.',
+      'O condicionamento e a fadiga aqui partem de cargas calculadas com o FTP que o Intervals.icu usou. No gráfico de condicionamento vale seu próprio FTP, nos dias em que há um em vigor, por isso os números daqui e os do gráfico podem diferir.',
       'Nosso valor menos o do Intervals.icu, dia a dia. A área sombreada é a tolerância.',
     ],
     dayShown: 'Dia mostrado: 30 de nov. de 2026',
@@ -50,10 +53,11 @@ describe.each([
     noneYet: 'Ainda não há nenhum dia para comparar.',
     noneOutside: 'Nenhum dia está fora da tolerância.',
     one: [
-      'O primeiro dia do histórico não conta: os dois lados partem do zero e precisam de tempo para coincidir.',
+      'O primeiro dia do histórico não conta: os dois lados partem do zero e precisam de tempo para se aproximar.',
       '1 de 1 atividade traz uma carga nossa. As outras trazem a do Intervals.icu, até que o esporte de cada uma tenha um modelo.',
     ],
     oneDay: '1 de 1 dia Cumpre',
+    noneOfOne: '0 de 1 atividade traz uma carga nossa.',
   },
   {
     language: 'es',
@@ -63,9 +67,9 @@ describe.each([
     fitness: ['Condición física', '3 de 3 días Cumple'],
     fatigue: ['Fatiga', '2 de 3 días No cumple'],
     notes: [
-      'Los primeros 90 días del historial no cuentan: los dos lados parten de cero y necesitan tiempo para coincidir.',
+      'Los primeros 90 días del historial no cuentan: los dos lados parten de cero y necesitan tiempo para acercarse.',
       '12 de 30 actividades traen una carga nuestra. Las demás traen la de Intervals.icu, hasta que el deporte de cada una tenga un modelo.',
-      'La condición física y la fatiga parten aquí de cargas calculadas con el FTP que usó Intervals.icu. El gráfico de condición física sigue tu propio FTP donde hay uno vigente, por eso los dos pueden diferir.',
+      'La condición física y la fatiga parten aquí de cargas calculadas con el FTP que usó Intervals.icu. En el gráfico de condición física vale tu propio FTP, en los días en que hay uno vigente, por eso los números de aquí y los del gráfico pueden diferir.',
       'Nuestro valor menos el de Intervals.icu, día a día. El área sombreada es la tolerancia.',
     ],
     dayShown: 'Día mostrado: 30 nov 2026',
@@ -89,10 +93,11 @@ describe.each([
     noneYet: 'Aún no hay ningún día que comparar.',
     noneOutside: 'Ningún día está fuera de la tolerancia.',
     one: [
-      'El primer día del historial no cuenta: los dos lados parten de cero y necesitan tiempo para coincidir.',
+      'El primer día del historial no cuenta: los dos lados parten de cero y necesitan tiempo para acercarse.',
       '1 de 1 actividad trae una carga nuestra. Las demás traen la de Intervals.icu, hasta que el deporte de cada una tenga un modelo.',
     ],
     oneDay: '1 de 1 día Cumple',
+    noneOfOne: '0 de 1 actividad trae una carga nuestra.',
   },
 ] as const)('the data check of the days in $language', (said) => {
   const open = async (answer: DataCheck = dataCheckExample) =>
@@ -163,5 +168,11 @@ describe.each([
       within(verdicts).getByText(said.fitness[0]).nextElementSibling
         ?.textContent,
     ).toBe(said.oneDay)
+  })
+
+  it('says one activity as one when it does not bring a load of ours', () => {
+    speaking(said.language)
+
+    expect(wordsNow(dailyCheckWords).sources(0, 1)).toContain(said.noneOfOne)
   })
 })

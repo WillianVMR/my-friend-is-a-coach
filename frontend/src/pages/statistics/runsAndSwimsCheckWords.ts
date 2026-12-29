@@ -44,7 +44,7 @@ export const runsAndSwimsCheckWords = catalog({
   pt: {
     heading: 'Conferência dos dados: corrida e natação',
     lede: (share, points) =>
-      `A carga de cada treino de corrida e de natação é comparada com a carga por ritmo do Intervals.icu. Nossa fórmula usa o ritmo de limiar que o Intervals.icu registrou no treino, para que o que se compara seja a fórmula. A carga condiz quando a diferença em relação à do Intervals.icu não passa de ${share} ou de ${pontos(points)}, o que for maior. Ela é contada, e nada é exigido dela.`,
+      `A carga de cada treino de corrida ou de natação é comparada com a carga por ritmo do Intervals.icu. Nossa fórmula usa o ritmo de limiar que o Intervals.icu registrou no treino, para que o que se compara seja a fórmula. A carga condiz quando a diferença em relação à do Intervals.icu não passa de ${share} ou de ${pontos(points)}, o que for maior. O resultado é contado, sem exigência de um mínimo.`,
     notTrainingLoad:
       'A carga de treino do Intervals.icu para corrida e natação é calculada a partir da frequência cardíaca, uma fórmula diferente, por isso não é ela que se compara aqui.',
     onAnotherThreshold: (count) =>
@@ -73,7 +73,7 @@ export const runsAndSwimsCheckWords = catalog({
   es: {
     heading: 'Comprobación de datos: carrera y natación',
     lede: (share, points) =>
-      `La carga de cada sesión de carrera y de natación se compara con la carga por ritmo de Intervals.icu. Nuestra fórmula usa el ritmo umbral que Intervals.icu registró en la sesión, para que lo que se compare sea la fórmula. La carga concuerda cuando la diferencia respecto a la de Intervals.icu no pasa del ${share} o de ${puntos(points)}, lo que sea mayor. Se cuenta, y no se le exige nada.`,
+      `La carga de cada sesión de carrera o de natación se compara con la carga por ritmo de Intervals.icu. Nuestra fórmula usa el ritmo umbral que Intervals.icu registró en la sesión, para que lo que se compare sea la fórmula. La carga concuerda cuando la diferencia respecto a la de Intervals.icu no pasa del ${share} o de ${puntos(points)}, lo que sea mayor. El resultado se cuenta, sin exigir un mínimo.`,
     notTrainingLoad:
       'La carga de entrenamiento de Intervals.icu para carrera y natación se calcula a partir de la frecuencia cardíaca, una fórmula distinta, por eso no es la que se compara aquí.',
     onAnotherThreshold: (count) =>

@@ -88,7 +88,7 @@ export const thresholdsOverTimeWords = catalog({
         {link(`pantalla ${settings}`)}.
       </>
     ),
-    lede: 'Cada valor de un umbral que confirmaste, del primero hasta hoy. Un valor está vigente desde su primer día hasta el valor siguiente.',
+    lede: 'Cada valor de un umbral que confirmaste, desde el primero hasta hoy. Un valor está vigente desde su primer día hasta el valor siguiente.',
     threshold: 'Umbral',
     valueShown: 'Valor mostrado',
     valueShownInChart: 'Valor mostrado en el gráfico',

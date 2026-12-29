@@ -59,7 +59,7 @@ export const ridesCheckWords = catalog({
   pt: {
     heading: 'Conferência dos dados: pedais',
     lede: (share, points, required, watts) =>
-      `A carga condiz quando a diferença em relação à do Intervals.icu não passa de ${share} ou de ${pontos(points)}, o que for maior, e ${required} dos pedais precisam condizer. A potência normalizada condiz quando a diferença não passa de ${formatAsItIs(watts)} W, com a nossa arredondada para watts inteiros, como a do Intervals.icu; ela é contada, e nada é exigido dela.`,
+      `A carga condiz quando a diferença em relação à do Intervals.icu não passa de ${share} ou de ${pontos(points)}, o que for maior, e ${required} dos pedais precisam condizer. A potência normalizada condiz quando a diferença não passa de ${formatAsItIs(watts)} W, com a nossa arredondada para watts inteiros, como a do Intervals.icu; neste caso, o resultado é contado, sem exigência de um mínimo.`,
     whoseFtp:
       'Cada carga aqui é calculada com o FTP que o Intervals.icu usou, para que o que se compara seja a fórmula.',
     onAnotherFtp: (count) =>
@@ -86,7 +86,7 @@ export const ridesCheckWords = catalog({
     powerDifference: 'Diferença de potência',
 
     curveLede:
-      'A melhor potência de cada lado em todos os pedais, nas cinco durações que a conferência examina. A do Intervals.icu é pedida a ele aqui, por isso esta parte carrega separadamente.',
+      'A melhor potência de cada lado em todos os pedais, nas cinco durações que a conferência examina. Aqui o Intervals.icu é consultado para obter a dele, por isso esta parte carrega separadamente.',
     curveVerdict: 'Curva de potência em comparação com a do Intervals.icu',
     withinAtEveryDuration: (share) =>
       `Diferença de até ${share} em todas as durações`,
@@ -98,15 +98,15 @@ export const ridesCheckWords = catalog({
     valuesOutside: 'Valores fora da tolerância',
     setAside: (count) =>
       plural(count, {
-        one: `${count} pedal foi deixado de lado: parte da potência dele foi sinalizada. Nossa curva conta essa parte como ausência de potência e o Intervals.icu a mantém, por isso as duas diferem de propósito.`,
-        other: `${count} pedais foram deixados de lado: parte da potência deles foi sinalizada. Nossa curva conta essa parte como ausência de potência e o Intervals.icu a mantém, por isso as duas diferem de propósito.`,
+        one: `${count} pedal foi deixado de lado: parte da potência dele está sinalizada. Nossa curva conta essa parte como se não houvesse potência e o Intervals.icu a mantém, por isso as duas diferem de propósito.`,
+        other: `${count} pedais foram deixados de lado: parte da potência deles está sinalizada. Nossa curva conta essa parte como se não houvesse potência e o Intervals.icu a mantém, por isso as duas diferem de propósito.`,
       }),
     setAsideCaption: 'Pedais deixados de lado',
   },
   es: {
     heading: 'Comprobación de datos: sesiones en bici',
     lede: (share, points, required, watts) =>
-      `La carga concuerda cuando la diferencia respecto a la de Intervals.icu no pasa del ${share} o de ${puntos(points)}, lo que sea mayor, y el ${required} de las sesiones en bici tiene que concordar. La potencia normalizada concuerda cuando la diferencia no pasa de ${formatAsItIs(watts)} W, con la nuestra redondeada a vatios enteros, como la de Intervals.icu; se cuenta, y no se le exige nada.`,
+      `La carga concuerda cuando la diferencia respecto a la de Intervals.icu no pasa del ${share} o de ${puntos(points)}, lo que sea mayor, y el ${required} de las sesiones en bici tiene que concordar. La potencia normalizada concuerda cuando la diferencia no pasa de ${formatAsItIs(watts)} W, con la nuestra redondeada a vatios enteros, como la de Intervals.icu; en este caso, el resultado se cuenta, sin exigir un mínimo.`,
     whoseFtp:
       'Cada carga se calcula aquí con el FTP que usó Intervals.icu, para que lo que se compare sea la fórmula.',
     onAnotherFtp: (count) =>
@@ -133,7 +133,7 @@ export const ridesCheckWords = catalog({
     powerDifference: 'Diferencia de potencia',
 
     curveLede:
-      'La mejor potencia de cada lado en todas las sesiones en bici, en las cinco duraciones que mira la comprobación. La de Intervals.icu se le pide aquí, por eso esta parte se carga por separado.',
+      'La mejor potencia de cada lado en todas las sesiones en bici, en las cinco duraciones que mira la comprobación. Aquí se consulta a Intervals.icu para obtener la suya, por eso esta parte se carga por separado.',
     curveVerdict: 'Curva de potencia comparada con la de Intervals.icu',
     withinAtEveryDuration: (share) =>
       `Diferencia de hasta un ${share} en todas las duraciones`,
@@ -146,8 +146,8 @@ export const ridesCheckWords = catalog({
     valuesOutside: 'Valores fuera de la tolerancia',
     setAside: (count) =>
       plural(count, {
-        one: `${count} sesión en bici se dejó de lado: se señaló parte de su potencia. Nuestra curva cuenta esa parte como ausencia de potencia e Intervals.icu la conserva, por eso las dos difieren a propósito.`,
-        other: `${count} sesiones en bici se dejaron de lado: se señaló parte de su potencia. Nuestra curva cuenta esa parte como ausencia de potencia e Intervals.icu la conserva, por eso las dos difieren a propósito.`,
+        one: `${count} sesión en bici se dejó de lado: parte de su potencia está señalada. Nuestra curva cuenta esa parte como si no hubiera potencia e Intervals.icu la conserva, por eso las dos difieren a propósito.`,
+        other: `${count} sesiones en bici se dejaron de lado: parte de su potencia está señalada. Nuestra curva cuenta esa parte como si no hubiera potencia e Intervals.icu la conserva, por eso las dos difieren a propósito.`,
       }),
     setAsideCaption: 'Sesiones en bici dejadas de lado',
   },

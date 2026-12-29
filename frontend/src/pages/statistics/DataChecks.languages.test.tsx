@@ -25,7 +25,7 @@ describe.each([
   {
     language: 'es',
     heading: 'Comprobaciones de datos',
-    lede: 'Nuestros números junto a los de Intervals.icu. Abrir esta parte pide a Intervals.icu su curva de potencia.',
+    lede: 'Nuestros números junto a los de Intervals.icu. Al abrir esta parte, se pide a Intervals.icu su curva de potencia.',
     fold: 'Las cinco comprobaciones',
     loads: [
       '1 de 2 con una diferencia de hasta un 3% o 2 puntos',

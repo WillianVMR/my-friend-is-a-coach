@@ -71,7 +71,7 @@ describe.each([
   {
     language: 'es',
     heading: 'Umbrales a lo largo del tiempo',
-    lede: 'Cada valor de un umbral que confirmaste, del primero hasta hoy. Un valor está vigente desde su primer día hasta el valor siguiente.',
+    lede: 'Cada valor de un umbral que confirmaste, desde el primero hasta hoy. Un valor está vigente desde su primer día hasta el valor siguiente.',
     threshold: 'Umbral',
     offered: [
       'FTP de la bici',
