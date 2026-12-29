@@ -2822,7 +2822,7 @@ def test_what_was_taken_arrives_empty_and_the_downgrade_keeps_the_ratings_alone(
 
 
 CONDITIONS_LINES = "0051"
-BEFORE_CONDITIONS_LINES = "0049"
+BEFORE_CONDITIONS_LINES = "0050"
 
 
 def test_migration_0051_adds_two_empty_numbers_and_its_downgrade_takes_them_back(

@@ -1,0 +1,31 @@
+# The benchmark ride: its series, in Settings, and the page of one planned.
+
+# app/methodology/benchmarks/benchmarks.yaml: the ride's name
+- en: "Benchmark ride"
+  pt: "Pedal de referência"
+  es: "Sesión de referencia en bici"
+
+# app/athlete/benchmark_series.py: what is refused. The first has its full stop, since the
+# screen says it beside the button too, and the refusal is sent without it.
+- en: "Confirm your FTP before you start a series."
+  pt: "Confirme seu FTP antes de iniciar uma série de referência."
+  es: "Confirma tu FTP antes de empezar una serie de referencia."
+- en: "No series is running"
+  pt: "Nenhuma série de referência está em andamento"
+  es: "No hay ninguna serie de referencia en curso"
+
+# app/athlete/benchmark_series.py: what there is to know of an open series
+- en: "The benchmark ride's numbers changed since this series was started. Start a new series to add one."
+  pt: "Os números do pedal de referência mudaram desde que esta série foi iniciada. Inicie uma nova série para adicionar um pedal de referência."
+  es: "Los números de la sesión de referencia en bici cambiaron desde que se empezó esta serie. Empieza una serie nueva para añadir una sesión de referencia."
+- en: "Your FTP has changed since this series was started. The series keeps its watts; start a new one only if you want to compare from today's FTP."
+  pt: "Seu FTP mudou desde que esta série foi iniciada. A série mantém os mesmos watts; só inicie uma nova se quiser comparar a partir do seu FTP de hoje."
+  es: "Tu FTP cambió desde que se empezó esta serie. La serie mantiene los mismos vatios; empieza una nueva solo si quieres comparar a partir de tu FTP de hoy."
+
+# app/api/plan.py: what the page of a planned benchmark ride says
+- en: "A benchmark ride: the same watts each time, so your heart rate at that power can be compared over months."
+  pt: "Um pedal de referência: sempre os mesmos watts, para que sua frequência cardíaca nessa potência possa ser comparada ao longo dos meses."
+  es: "Una sesión de referencia en bici: siempre los mismos vatios, para poder comparar tu frecuencia cardíaca a esa potencia a lo largo de los meses."
+- en: "Its watts come from the FTP its series was started with, which may not be your FTP today."
+  pt: "Os watts vêm do FTP com que a série foi iniciada, que pode não ser o seu FTP de hoje."
+  es: "Los vatios vienen del FTP con el que se empezó la serie, que puede no ser tu FTP de hoy."

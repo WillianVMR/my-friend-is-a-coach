@@ -50,6 +50,9 @@ from app.editing.commands import (
     apply,
 )
 from app.editing.preview import Checked, preview
+from app.methodology.benchmark_rides import shipped
+from app.planner.model import PlannedSession
+from app.planner.sessions import benchmark_session
 from app.planner.written import build, parse_session
 from tests.editing.test_regenerate import an_id, plain
 from tests.planner.plans import SNAPSHOT
@@ -183,6 +186,12 @@ def written_key(week: tuple[Held, ...], number: int) -> tuple[Held, ...]:
     )
     assert session.key
     return with_set(week, number, session=session, title="Coach's hard hour", origin="coach")
+
+
+def a_benchmark(day: date, start: time, ftp: int) -> PlannedSession:
+    """The benchmark ride of a series on `ftp`, made up, on the week's other thresholds."""
+    on_the_series = dataclasses.replace(SNAPSHOT, ftp=float(ftp))
+    return benchmark_session(shipped().ride, on_the_series, day=day, start=start)
 
 
 def without(day: date) -> dict[date, list[Window]]:
@@ -429,6 +438,32 @@ def test_an_easy_session_that_is_not_the_long_one_is_replaced() -> None:
         "replace_easy",
         (SKIP_MONDAY, ReplaceSession(session=an_id(4), template=SHORT, level=1)),
     )
+
+
+def test_the_benchmark_ride_is_never_replaced() -> None:
+    # Saturday's ride is the benchmark, easy, not long and not locked: Sunday's easy ride
+    # takes the short intervals.
+    week = with_set(_wednesday_skipped(), 4, session=a_benchmark(SATURDAY, time(8, 0), 230))
+
+    answer = adapted(week_now(THURSDAY, held=week, now=time(7, 0)), every_change_passes)
+
+    assert answer.proposal == Proposal(
+        "replace_easy",
+        (SKIP_MONDAY, ReplaceSession(session=an_id(5), template=SHORT, level=1)),
+    )
+
+
+def test_the_benchmark_ride_on_a_closed_day_does_not_make_the_week_again() -> None:
+    # A week made again keeps it, so nothing is proposed for it alone; locked, it is named
+    # as any locked session is.
+    week = with_set(plain(), 2, session=a_benchmark(TUESDAY, time(6, 0), 230))
+    closed = without(TUESDAY)
+
+    answer = adapted(week_now(MONDAY, held=week, windows=closed))
+    locked = adapted(week_now(MONDAY, held=with_set(week, 2, locked=True), windows=closed))
+
+    assert answer == Adaptation(found=(), proposal=None, waiting=())
+    assert (found(locked), locked.proposal) == ([("locked_on_closed_day", 2)], None)
 
 
 def test_a_locked_easy_ride_is_not_replaced() -> None:

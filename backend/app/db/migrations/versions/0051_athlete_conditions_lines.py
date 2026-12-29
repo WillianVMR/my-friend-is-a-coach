@@ -6,7 +6,7 @@ them in the profile, and no number of the training reads them. The version of th
 this one names neither, so it still runs on the new schema (spec 5.4).
 
 Revision ID: 0051
-Revises: 0049
+Revises: 0050
 Create Date: 2026-12-29
 """
 
@@ -16,7 +16,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0051"
-down_revision: str | Sequence[str] | None = "0049"
+down_revision: str | Sequence[str] | None = "0050"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

@@ -178,6 +178,14 @@
         13500, 13800, 14100, 14400, 14700, 15000, 15300, 15600, 15900, 16200,
         16500, 16800, 17100, 17400, 17700, 18000
       ]
+    },
+    {
+      "id": "benchmark_ride",
+      "name": "Benchmark ride",
+      "sport": "bike",
+      "key": false,
+      "levels": null,
+      "lengths": null
     }
   ],
   "adds": true,

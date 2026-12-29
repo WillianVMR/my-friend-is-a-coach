@@ -21,6 +21,7 @@ from app.api import (
     athlete,
     auth,
     availability,
+    benchmarks,
     calendar,
     changes,
     check_in,
@@ -55,6 +56,11 @@ from app.chat.notes import check_notes
 from app.db.session import create_db_engine
 from app.ingestion.garmin import ask_for_a_token
 from app.ingestion.intervals import IntervalsClient
+from app.methodology.benchmark_rides import (
+    BENCHMARKS_FILE,
+    apart_from_other_ids,
+    load_benchmarks,
+)
 from app.methodology.loader import INSTALLED_DIR, load_installed
 from app.methodology.threshold_tests import (
     THRESHOLD_TESTS_FILE,
@@ -72,6 +78,7 @@ def create_app(
     *,
     methodologies_dir: Path = INSTALLED_DIR,
     threshold_tests_file: Path = THRESHOLD_TESTS_FILE,
+    benchmarks_file: Path = BENCHMARKS_FILE,
     catalogs_dir: Path = CATALOGS_DIR,
 ) -> FastAPI:
     """The application, with the methodologies of `methodologies_dir` loaded.
@@ -80,8 +87,9 @@ def create_app(
     start with the file and the field at fault (spec 9.1); so do coach notes
     that fail, their form or their numbers, and so does the file of the
     threshold tests (step 16 of stage 3), and a test whose id is a template's
-    (part 2). A catalog of words that fails raises CatalogError and stops it
-    too. Only tests name another directory or another file.
+    (part 2). The file of the benchmark rides (step B2) stops it in the same two
+    ways. A catalog of words that fails raises CatalogError and stops it too.
+    Only tests name another directory or another file.
     """
     settings = settings or get_settings()
     # Read once, before anything else, so a file that fails stops the start.
@@ -93,6 +101,9 @@ def create_app(
     # test's id may be a template's (step 16 of stage 3, part 2).
     threshold_tests = load_threshold_tests(threshold_tests_file)
     apart_from_templates(threshold_tests, methodologies)
+    # The benchmark ride, whose id is no template's and no test's for the same reason.
+    benchmark_rides = load_benchmarks(benchmarks_file)
+    apart_from_other_ids(benchmark_rides, threshold_tests, methodologies)
     # What the application says in Portuguese and Spanish, read once too.
     catalogs = own_catalogs() if catalogs_dir == CATALOGS_DIR else load_catalogs(catalogs_dir)
     # Creating the engine opens no connection, so start-up and /health work
@@ -115,6 +126,7 @@ def create_app(
     app.state.engine = engine
     app.state.methodologies = methodologies
     app.state.threshold_tests = threshold_tests
+    app.state.benchmarks = benchmark_rides
     # The accounts that may log in, read once from the settings (spec 5.6). The
     # login checks them in memory; the table is brought in line with them on the
     # first request that needs an account's row, since the start opens no
@@ -181,6 +193,7 @@ def create_app(
     app.include_router(check_in.router)
     app.include_router(conditions.router)
     app.include_router(athlete.router)
+    app.include_router(benchmarks.router)
     app.include_router(goals.router)
     app.include_router(race_day.router)
     app.include_router(availability.router)

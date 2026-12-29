@@ -387,6 +387,7 @@ describe('the forms and what their preview sends', () => {
       'Long intervals, bike',
       'Endurance ride indoors, bike',
       'Endurance ride outdoors, bike',
+      'Benchmark ride, bike',
     ])
     expect(template).toHaveAccessibleDescription(
       'An easy session keeps this one’s length; a key session’s length is set by its template and level.',
@@ -450,6 +451,35 @@ describe('the forms and what their preview sends', () => {
             type: 'replace_session',
             session: A002,
             template: 'bike_endurance_outdoor',
+          },
+        ],
+      },
+    ])
+  })
+
+  it('replaces with the benchmark ride with nothing more to choose, saying it is always the same', async () => {
+    const user = userEvent.setup()
+    const { calls, region } = await openEditable()
+
+    const group = await choose(user, region, 'Replace')
+    const template = within(group).getByRole('combobox', { name: 'Template' })
+    await user.selectOptions(template, 'benchmark_ride')
+    expect(template).toHaveAccessibleDescription(
+      'This session is always the same, whatever the length of the one it replaces.',
+    )
+    expect(within(group).queryByRole('combobox', { name: 'Level' })).toBeNull()
+    expect(within(group).queryByRole('combobox', { name: 'Length' })).toBeNull()
+    await user.click(within(group).getByRole('button', { name: 'Preview' }))
+
+    await panel(region)
+    expect(sent(calls, PREVIEW)).toEqual([
+      {
+        week_start: '2027-01-18',
+        commands: [
+          {
+            type: 'replace_session',
+            session: A002,
+            template: 'benchmark_ride',
           },
         ],
       },
@@ -629,6 +659,43 @@ describe('the forms and what their preview sends', () => {
             start: '17:15',
             template: 'bike_endurance_trainer',
             seconds: 2700,
+          },
+        ],
+      },
+    ])
+  })
+
+  it('adds the benchmark ride with neither a level nor a length', async () => {
+    const user = userEvent.setup()
+    const { calls, region } = await openEditable()
+
+    await user.click(
+      within(region).getByRole('button', { name: 'Add a session' }),
+    )
+    const form = within(region).getByRole('form', { name: 'Add a session' })
+    await user.selectOptions(
+      within(form).getByRole('combobox', { name: 'Day' }),
+      '2027-01-22',
+    )
+    await user.type(within(form).getByLabelText('Start'), '17:15')
+    await user.selectOptions(
+      within(form).getByRole('combobox', { name: 'Template' }),
+      'benchmark_ride',
+    )
+    expect(within(form).queryByRole('combobox', { name: 'Level' })).toBeNull()
+    expect(within(form).queryByRole('combobox', { name: 'Length' })).toBeNull()
+    await user.click(within(form).getByRole('button', { name: 'Preview' }))
+
+    await panel(region)
+    expect(sent(calls, PREVIEW)).toEqual([
+      {
+        week_start: '2027-01-18',
+        commands: [
+          {
+            type: 'add_session',
+            day: '2027-01-22',
+            start: '17:15',
+            template: 'benchmark_ride',
           },
         ],
       },

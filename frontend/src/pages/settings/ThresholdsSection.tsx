@@ -14,6 +14,7 @@ import {
 } from '../../api/athlete'
 import { explain } from '../../api/explain'
 import { askPlanAgain } from '../../api/plan'
+import { benchmarkSeriesKey } from '../../api/benchmarks'
 import {
   confirmThreshold,
   cssFromTestTimes,
@@ -37,6 +38,7 @@ import { wordsNow } from '../../words/catalog'
 import { asSent, asTyped } from '../../words/typed'
 import { useWords } from '../../words/useLanguage'
 import { planSportWords } from '../planning/planWords'
+import { BenchmarkSeries } from './BenchmarkSeries'
 import { sectionName, type SectionId } from './sections'
 import styles from './settings.module.css'
 import { settingsWords } from './settingsWords'
@@ -236,6 +238,8 @@ function BySport({
       // the threshold pace and the CSS in force. After a refusal too: an
       // estimate claimed as ours may no longer be.
       void client.invalidateQueries({ queryKey: thresholdProposalsKey })
+      // The benchmark's series is held against the FTP in force too.
+      void client.invalidateQueries({ queryKey: benchmarkSeriesKey })
     }
   }
 
@@ -333,6 +337,7 @@ function BySport({
       ) : profile.isSuccess && notShown.length > 0 ? (
         <p className={styles.note}>{elsewhere(notShown)}</p>
       ) : null}
+      <BenchmarkSeries />
     </>
   )
 }

@@ -9,6 +9,7 @@ import { changeWords } from './changeWords'
 import {
   type EditDraft,
   asksLevel,
+  isFixed,
   sessionCommand,
   sessionNameNow,
   templateOf,
@@ -146,7 +147,8 @@ export function SessionActions({ session }: { session: PlanSession }) {
  * The form of an action that needs one. A replace keeps what the command
  * gives it: an easy template the session's own length, a key template the
  * length of its level (`ReplaceSession` in `app/editing/commands.py`), which
- * the help text says.
+ * the help text says; the benchmark ride is always the same session, and the
+ * help says that in its place.
  */
 function ActionForm({
   action,
@@ -231,7 +233,7 @@ function ActionForm({
             />
           )}
           <p id={helpId} className={styles.editHelp}>
-            {words.replaceHelp}
+            {isFixed(template) ? words.replaceHelpFixed : words.replaceHelp}
           </p>
         </PreviewForm>
       )

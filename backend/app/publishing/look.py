@@ -77,6 +77,8 @@ _NUMBER = r"(?:0|[1-9][0-9]*)"
 _COUNT = r"[1-9][0-9]*"
 _DURATION = re.compile(rf"(?:(?P<h>{_COUNT})h)?(?:(?P<m>{_COUNT})m)?(?:(?P<s>{_COUNT})s)?")
 _PERCENT = re.compile(rf"(?P<low>{_NUMBER})(?:-(?P<high>{_NUMBER}))?%(?: LTHR)?")
+# A benchmark ride's (step B2).
+_WATTS = re.compile(rf"(?P<low>{_NUMBER})(?:-(?P<high>{_NUMBER}))?w")
 _UNITS = "|".join(re.escape(unit) for unit in PACE_UNITS)
 _PACE = re.compile(
     rf"(?P<fm>{_NUMBER}):(?P<fs>[0-5][0-9])(?P<unit>{_UNITS})"
@@ -102,7 +104,15 @@ def _duration(text: str) -> bool:
 
 def _percent(text: str) -> bool:
     """`56-75%` or `75%`, with ` LTHR` after it or not: two ends only when the low one is lower."""
-    found = _PERCENT.fullmatch(text)
+    return _low_first(_PERCENT.fullmatch(text))
+
+
+def _watts(text: str) -> bool:
+    """`125-150w` or `175w`: two ends only when the low one is lower."""
+    return _low_first(_WATTS.fullmatch(text))
+
+
+def _low_first(found: re.Match[str] | None) -> bool:
     if found is None:
         return False
     return found["high"] is None or int(found["low"]) < int(found["high"])
@@ -127,11 +137,12 @@ def _pace(text: str) -> tuple[bool, str | None]:
 
 
 def _step(line: str) -> bool:
-    """`- <duration> <percent>`, or `- <duration or metres> <pace>`; metres for a swim only."""
+    """`- <duration> <percent or watts>`, or `- <duration or metres> <pace>`; metres for a swim
+    only."""
     if not line.startswith("- "):
         return False
     length, _, target = line[2:].partition(" ")
-    if _percent(target):
+    if _percent(target) or _watts(target):
         return _duration(length)
     is_pace, unit = _pace(target)
     if not is_pace:

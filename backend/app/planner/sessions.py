@@ -29,6 +29,7 @@ from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import replace
 from datetime import date, time
 
+from app.methodology.benchmark_rides import Benchmark
 from app.methodology.schema import (
     AnyTarget,
     Category,
@@ -56,6 +57,7 @@ from app.planner.model import (
     flat_steps,
 )
 from app.planner.targets import hr_ceiling_beats, resolve, seconds_by_distance
+from app.planner.zones import zone_of
 
 
 def _targets(steps: Sequence[Step | Repeat]) -> Iterator[AnyTarget]:
@@ -385,6 +387,47 @@ def test_session(
 
 # A name that starts with `test_` is collected by pytest wherever it is imported.
 test_session.__test__ = False  # type: ignore[attr-defined]
+
+
+# --- a benchmark ride (step B2) ------------------------------------------------------------
+
+
+def benchmark_session(
+    benchmark: Benchmark, snapshot: Snapshot, *, day: date, start: time
+) -> PlannedSession:
+    """The session of a benchmark ride (`app.methodology.benchmark_rides`): an easy session.
+
+    Its steps are made as a key template's are (`_items`), with no level values, since a
+    benchmark has no levels, and no heart rate ceiling; its template is the benchmark's
+    id, its level None, it is not key, its reason is `fill` and its category the
+    zone of its one work step (`zone_of`), which is the planner's own rule for a session's
+    steps (`app.planner.written.category_of`), low for the one that ships.
+
+    `snapshot` holds the FTP of the athlete's series in place of the week's: the caller
+    puts it there. The session keeps that snapshot, so from then on nothing reads the
+    series again to show it, check it or publish it. Raises ValueError for a snapshot
+    without an FTP.
+    """
+    reason = _why_not_targets(
+        f"the benchmark {benchmark.id}", _targets(benchmark.steps), (), snapshot
+    )
+    if reason is not None:
+        raise ValueError(reason)
+    steps = _items(benchmark.steps, {}, snapshot)
+    return PlannedSession(
+        day=day,
+        start=start,
+        sport=benchmark.sport,
+        environment=benchmark.environment,
+        template_id=benchmark.id,
+        level=None,
+        key=False,
+        reason="fill",
+        category=zone_of(benchmark.steady.target.anchor, benchmark.steady.target.range),
+        steps=steps,
+        load=planned_load(benchmark.sport, steps, snapshot),
+        snapshot=snapshot,
+    )
 
 
 # --- a session set on other thresholds (step 14 of stage 3) --------------------------------

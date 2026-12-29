@@ -3361,6 +3361,8 @@ export interface PlannedSessionDetail extends PlanSession {
    * installed threshold tests; else null.
    */
   test: SessionTest | null
+  /** The benchmark ride it is, when it is one; else null. */
+  benchmark: SessionBenchmark | null
   /** Why the session, as the coach wrote it; null unless `written`. */
   purpose: string | null
   /** The activity that carried it out (spec 13.1); null for a session with no pair. */
@@ -3506,6 +3508,18 @@ export interface SessionTest {
   marker: GoalMarker
   /** What to do once the test is done, the server's sentence: nothing confirms itself. */
   after: string
+}
+
+/** A planned session that is a benchmark ride: its numbers and sentences are the server's. */
+export interface SessionBenchmark {
+  /** The watts of its steady step. */
+  steady_w: number
+  /** The FTP its watts come from, its series', which may not be the plan's. */
+  ftp_w: number
+  /** What a benchmark ride is, shown as sent. */
+  about: string
+  /** Why its FTP may not be today's, shown as sent. */
+  why_its_ftp: string
 }
 
 /** What a publish would do now (GET /publish/status), from the database alone. */
@@ -3727,9 +3741,12 @@ export interface EditTemplate {
   name: string
   sport: PlannedSport
   key: boolean
-  /** Null for a key template without levels and for an easy one. */
+  /** Null for a key template without levels, for an easy one and for the benchmark ride. */
   levels: number | null
-  /** An easy template's lengths in seconds; null for a key one. */
+  /**
+   * An easy template's lengths in seconds; null for a key one and for the
+   * benchmark ride, which is not key and is always the same session.
+   */
   lengths: number[] | null
 }
 
@@ -4761,4 +4778,34 @@ export interface RaceDay {
 /** The language an account chose (GET and PUT /language); null when it never did. */
 export interface AccountLanguage {
   language: 'en' | 'pt' | 'es' | null
+}
+
+/** One series of the benchmark ride, open or ended. Every verdict is the server's. */
+export interface BenchmarkSeries {
+  id: string
+  started_on: string
+  /** Null while it is open. */
+  ended_on: string | null
+  /** The FTP it was started with, and the watts of its rides' steady part. */
+  ftp_w: number
+  steady_w: number
+  /** The FTP in force today is another, or there is none. */
+  ftp_moved: boolean
+  /** The benchmark ride is no longer the one it was started with. */
+  ride_changed: boolean
+  /** A ride of it may be added to a week. */
+  takes_a_ride: boolean
+  /** What there is to know of an open one, shown as sent; null with nothing to say. */
+  note: string | null
+}
+
+/** The series of the benchmark ride (GET and POST /benchmarks/series, POST /benchmarks/series/end). */
+export interface BenchmarkSeriesState {
+  benchmark: { id: string; name: string }
+  open: BenchmarkSeries | null
+  /** Newest first. */
+  earlier: BenchmarkSeries[]
+  can_start: boolean
+  /** Why one cannot start, shown as sent; null when it can. */
+  no_ftp: string | null
 }

@@ -61,6 +61,8 @@ from app.editing.options import (
     options,
 )
 from app.editing.preview import Checked
+from app.methodology.benchmark_rides import is_benchmark
+from app.methodology.benchmark_rides import shipped as shipped_benchmarks
 from app.methodology.errors import Problem
 from app.methodology.loader import INSTALLED_DIR, LoadedMethodology, load_file
 from app.methodology.schema import (
@@ -118,7 +120,13 @@ from app.planner.outline import (
     WeekKind,
 )
 from app.planner.plan import Before, Event, PlanInputs
-from app.planner.sessions import anchors, can_resolve, fill_session, key_session
+from app.planner.sessions import (
+    anchors,
+    benchmark_session,
+    can_resolve,
+    fill_session,
+    key_session,
+)
 from app.planner.targets import hr_ceiling_beats, resolve, seconds_by_distance
 from app.planner.week import BuiltWeek, WeekInputs, build_week
 from app.validation.week import WeekContext
@@ -2111,7 +2119,7 @@ class EditCase:
 
 
 @st.composite
-def edit_cases(draw: st.DrawFn, *, hr_ceiling: bool = False) -> EditCase:
+def edit_cases(draw: st.DrawFn, *, hr_ceiling: bool = False, benchmark: bool = False) -> EditCase:
     """A week of sessions as stored and a list of one to four commands to apply to it
     (the empty list's refusal is a test of its own). Drawn first, before the week:
 
@@ -2138,6 +2146,10 @@ def edit_cases(draw: st.DrawFn, *, hr_ceiling: bool = False) -> EditCase:
     template of the bike and the run that may have one (`hr_ceilinged`) and the
     run's LTHR in the snapshot, the sessions made anew from the file included: off
     by default, so a draw without it is drawn as before the Norwegian step.
+
+    `benchmark` draws, last of all, whether a session of the week is the benchmark ride,
+    on its day and start (step B2), whether the week offers one (`Editing.benchmark`) and
+    its series' FTP; off by default, so a draw without it is drawn as before.
     """
     drawn = draw(st.lists(_DRAWN, min_size=1, max_size=4))
     today = draw(st.integers(0, 3) | st.integers(-3, 9))
@@ -2189,16 +2201,45 @@ def edit_cases(draw: st.DrawFn, *, hr_ceiling: bool = False) -> EditCase:
     templates = [one.id for one in file_templates]
     others = (*(template_of(session) for session in week.sessions), NO_SUCH_TEMPLATE)
     commands = tuple(_command(one, ids, templates, others, week.week) for one in drawn)
+    if benchmark:
+        held, editing = _with_a_benchmark(draw, held, editing)
     return EditCase(held, commands, editing)
+
+
+# How a value is drawn: `st.DataObject.draw` in a test, the `draw` of a composite strategy.
+Draw = Callable[[st.SearchStrategy[Any]], Any]
+
+# A series' FTP, in whole watts.
+SERIES_FTPS = st.integers(80, 450)
+
+
+def _with_a_benchmark(
+    draw: Draw, held: tuple[Held, ...], editing: Editing
+) -> tuple[tuple[Held, ...], Editing]:
+    """The same week with one of its sessions the benchmark ride, or none, and offering one or
+    not, both on drawn FTPs of a series."""
+    if held and draw(st.booleans()):
+        at = draw(st.integers(0, len(held) - 1))
+        given = held[at].session
+        stored = a_benchmark(given.day, given.start, draw(SERIES_FTPS), editing.snapshot)
+        held = (*held[:at], replace(held[at], session=stored), *held[at + 1 :])
+    offered = draw(st.none() | SERIES_FTPS)
+    if offered is not None:
+        editing = replace(editing, benchmark=(shipped_benchmarks().ride, offered))
+    return held, editing
+
+
+def a_benchmark(day: date, start: time, ftp: int, snapshot: Snapshot) -> PlannedSession:
+    """The shipped benchmark ride on `snapshot` with a series' FTP in its place."""
+    return benchmark_session(
+        shipped_benchmarks().ride, replace(snapshot, ftp=float(ftp)), day=day, start=start
+    )
 
 
 # --- commands drawn from the options of a week (steps 12 and 13 of stage 3) ----------------
 
 # A length a resize takes when nothing refuses it first, for a resize not listed.
 _HOUR = 3_600
-
-# How a value is drawn: `st.DataObject.draw` in a test, the `draw` of a composite strategy.
-Draw = Callable[[st.SearchStrategy[Any]], Any]
 
 
 def session_command(
@@ -2262,8 +2303,8 @@ def session_command(
 
 def addable(found: WeekOptions) -> list[TemplateOption]:
     """The templates an add may name with arguments from the options: a key one, or an
-    easy one with a length."""
-    return [one for one in found.templates if one.key or one.lengths]
+    easy one with a length, or the benchmark ride, which takes neither."""
+    return [one for one in found.templates if one.key or one.lengths or is_benchmark(one.id)]
 
 
 def add_command(draw: Draw, found: WeekOptions, templates: Sequence[TemplateOption]) -> AddSession:
@@ -2278,6 +2319,8 @@ def add_command(draw: Draw, found: WeekOptions, templates: Sequence[TemplateOpti
             else draw(st.none() | st.integers(0, template.levels - 1))
         )
         seconds = None
+    elif is_benchmark(template.id):
+        level = seconds = None
     else:
         assert template.lengths
         level = None
