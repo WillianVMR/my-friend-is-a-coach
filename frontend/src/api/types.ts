@@ -407,6 +407,12 @@ export interface PowerCurveCheck {
  */
 export type VolumeSport = 'bike' | 'run' | 'swim' | 'strength' | 'other'
 
+/** How many workouts are marked hot and at altitude. One with both is in both counts. */
+export interface MarkedSessions {
+  hot: number
+  at_altitude: number
+}
+
 /** What one sport adds up to in a week, from its activities that count. */
 export interface SportAmount {
   sport: VolumeSport
@@ -434,6 +440,8 @@ export interface FourWeekVolume {
   load: number
   /** The answer's `sports`, in that order, zeros included. */
   by_sport: SportAverage[]
+  /** The four weeks' together. */
+  marked: MarkedSessions
 }
 
 export interface VolumeWeek {
@@ -449,6 +457,8 @@ export interface VolumeWeek {
   by_sport: SportAmount[]
   /** Null for a week no plan generated. */
   planned: PlannedAmount | null
+  /** The week's workouts marked hot and at altitude. */
+  marked: MarkedSessions
   four_weeks: FourWeekVolume
 }
 
@@ -486,6 +496,8 @@ export interface FourWeekCompliance {
   sessions: SessionCounts | null
   key: SessionCounts | null
   unplanned: number
+  /** The four weeks' together. */
+  marked: MarkedSessions
 }
 
 export interface ComplianceWeek {
@@ -499,6 +511,8 @@ export interface ComplianceWeek {
   key: SessionCounts | null
   /** The activities of a generated week that carried no session out. */
   unplanned: number
+  /** The week's workouts marked hot and at altitude. */
+  marked: MarkedSessions
   four_weeks: FourWeekCompliance
 }
 
@@ -601,6 +615,10 @@ export interface FourWeekDistribution {
   /** The one aim the four weeks share. Exactly one of this and `no_aim` is null. */
   aim: DistributionAim | null
   no_aim: { case: 'not_one_aim'; sentence: string } | null
+  /** The four weeks' together. */
+  marked: MarkedSessions
+  /** The server's sentence beside `heart_rate` when any of them is marked, else null. */
+  heart_rate_note: string | null
 }
 
 export interface DistributionWeek {
@@ -621,6 +639,10 @@ export interface DistributionWeek {
   /** Of `all` alone. Exactly one of this and `no_aim` is null. */
   aim: DistributionAim | null
   no_aim: { case: 'no_plan' | 'changed' | 'gone'; sentence: string } | null
+  /** The week's workouts marked hot and at altitude. */
+  marked: MarkedSessions
+  /** The server's sentence beside `heart_rate` when any of them is marked, else null. */
+  heart_rate_note: string | null
   four_weeks: FourWeekDistribution
 }
 
@@ -685,6 +707,8 @@ export interface WellnessDay {
   hrv: BandedSignalDay
   resting_hr: BandedSignalDay
   sleep: SleepSignalDay
+  /** Whether a workout of the day before is marked at altitude. */
+  after_altitude: boolean
 }
 
 /** The numbers of readiness's rules, for the screen to say. */
@@ -717,8 +741,54 @@ export interface WellnessTrend {
    */
   not_enough: { baseline: string; recent: string }
   rules: WellnessRules
+  /** The server's sentence, shown as sent on a day whose `after_altitude` is true. */
+  after_altitude: string
   /** Every day of the period, oldest first, those with no record included. */
   days: WellnessDay[]
+}
+
+/** A mark in the log, and what put it there: null when it is not marked. */
+export interface LoggedMark {
+  marked: boolean
+  /**
+   * hand: the athlete. check_in: heat among its reasons. number: it reaches the number the
+   * athlete set in the profile.
+   */
+  by: 'hand' | 'check_in' | 'number' | null
+}
+
+/** A workout that counts and has at least one mark. */
+export interface MarkedSession {
+  activity_id: string
+  day: string
+  start: string
+  sport: Sport
+  /** Intervals.icu's finer name: VirtualRide, OpenWaterSwim, WeightTraining, ... */
+  type: string
+  name: string | null
+  hot: LoggedMark
+  at_altitude: LoggedMark
+  /** In whole degrees Celsius. Null without one, as its source is. */
+  temperature_c: number | null
+  temperature_source: ActivityConditions['temperature_source']
+  /** The mean altitude in whole metres. */
+  altitude_m: number | null
+}
+
+/** The workouts marked hot or at altitude: a record, which changes no number. */
+export interface ConditionsLog {
+  /** Today on the athlete's calendar. Null before the first sync. */
+  today: string | null
+  /** The athlete's two numbers, as the profile holds them. */
+  hot_from_c: number | null
+  altitude_from_m: number | null
+  /** The server's sentence, shown wherever the log is. */
+  note: string
+  /** Today included, whatever weeks were asked for. */
+  hot: { days_14: number; days_28: number }
+  at_altitude: { days_14: number; days_28: number }
+  /** Of the weeks asked for, newest first. */
+  sessions: MarkedSession[]
 }
 
 /** What one sync, or one import of the history, did. Counts of things, nothing else. */
@@ -1285,10 +1355,10 @@ export interface ActivityDetail {
 export interface ConditionMark {
   marked: boolean
   /**
-   * hand: the athlete marked it. check_in: heat is a reason in its check-in. Null when it
-   * is not marked.
+   * hand: the athlete marked it. check_in: heat is a reason in its check-in. number: what
+   * is shown reaches the number the athlete set in the profile. Null when it is not marked.
    */
-  by: 'hand' | 'check_in' | null
+  by: 'hand' | 'check_in' | 'number' | null
   /** The athlete removed the mark while something else would put it there. */
   removed: boolean
 }
@@ -1651,20 +1721,29 @@ export interface Profile {
    * worked out.
    */
   hr_weighting: HrWeighting | null
+  /**
+   * A session counts as hot from this temperature up, in whole degrees Celsius, and as at
+   * altitude from this mean altitude up, in whole metres. Null, as they start, for none.
+   */
+  hot_from_c: number | null
+  altitude_from_m: number | null
 }
 
 /** The two published constants of the heart-rate load (Banister's TRIMP). */
 export type HrWeighting = 1.67 | 1.92
 
 /**
- * The sports practiced and the heart-rate weighting, both always sent, and
- * nothing else (PUT /athlete). The server checks them.
+ * The sports practiced, the heart-rate weighting and the two numbers of the
+ * conditions, all always sent, and nothing else (PUT /athlete). The server checks them.
  */
 export interface ProfileSent {
   /** One to three of bike, run and swim, each once. */
   sports: PracticedSport[]
   /** Null for none. */
   hr_weighting: HrWeighting | null
+  /** Whole numbers, or null for none. */
+  hot_from_c: number | null
+  altitude_from_m: number | null
 }
 
 /** One threshold: what holds today, and what held before. */

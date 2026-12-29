@@ -65,6 +65,7 @@ from app.api import (
     race_day,
     recording,
     stats,
+    stats_conditions,
     stats_pace_curve,
     stats_weeks,
     stats_wellness,
@@ -77,7 +78,7 @@ from app.athlete import availability as rules
 from app.athlete import critical_speed, css_laps, ftp
 from app.athlete.availability import WEEKDAYS
 from app.athlete.benchmark_series import FTP_MOVED_NOTE, watts
-from app.athlete.conditions import Said, Stored, conditions_of
+from app.athlete.conditions import NO_LINES, Lines, Said, Stored, conditions_of
 from app.athlete.critical_speed import RunEffort
 from app.athlete.curve import BestEffort
 from app.athlete.ftp import (
@@ -142,6 +143,7 @@ MODELS: dict[str, type[BaseModel]] = {
     "stats-compliance.json": stats_weeks.Compliance,
     "stats-distribution.json": stats_weeks.Distribution,
     "stats-wellness.json": stats_wellness.WellnessTrend,
+    "stats-conditions.json": stats_conditions.ConditionsLog,
     # The sync routes the frontend calls, the history import among them.
     "sync-status.json": sync.SyncStatus,
     # The account's API key, saved and removed (step D2 of stage 5).
@@ -383,7 +385,7 @@ def test_the_wellness_example_says_the_rules_and_shows_every_state() -> None:
     """What does not turn on the athlete is the route's own, and a day's state is what its
     lines say, none of them being near enough to its value for the rounding to matter."""
     example = json.loads((_examples() / "stats-wellness.json").read_text())
-    fixed = ("label", "flagged", "not_enough", "rules")
+    fixed = ("label", "flagged", "not_enough", "rules", "after_altitude")
     # Without an athlete nothing is read, and the clock is not asked.
     unread: Any = None
     nothing = stats_wellness.read_wellness(unread, None, 1, now=unread).model_dump(mode="json")
@@ -486,6 +488,7 @@ def test_the_pace_curves_example_has_the_fit_of_its_own_efforts() -> None:
     "screen",
     [
         stats,
+        stats_conditions,
         stats_pace_curve,
         stats_weeks,
         stats_wellness,
@@ -1903,9 +1906,49 @@ def test_the_conditions_of_an_activitys_example_are_what_the_rules_say(
         ),
         Said(**shown["said"]),
         heat_in_check_in=heat,
+        lines=NO_LINES,
+        sport=example["sport"],
     )
 
     assert asdict(found) == {**shown, "said": {**shown["said"], "said_at": None}}
+
+
+def test_the_conditions_logs_example_is_what_the_rules_say() -> None:
+    example = json.loads((_examples() / "stats-conditions.json").read_text())
+    nothing: Any = stats_conditions.read_conditions_log(None, None, 1, now=None)  # type: ignore[arg-type]
+    assert example["note"] == nothing.note
+    today = date.fromisoformat(example["today"])
+    lines = Lines(example["hot_from_c"], example["altitude_from_m"])
+
+    for one in example["sessions"]:
+        source = one["temperature_source"]
+        found = conditions_of(
+            Stored(
+                average_temp=one["temperature_c"] if source == "device" else None,
+                average_weather_temp=one["temperature_c"] if source == "weather" else None,
+                average_altitude=one["altitude_m"],
+                indoor=False,
+            ),
+            Said(
+                hot=one["hot"]["by"] == "hand" or None,
+                at_altitude=one["at_altitude"]["by"] == "hand" or None,
+                temperature_c=one["temperature_c"] if source == "typed" else None,
+            ),
+            heat_in_check_in=one["hot"]["by"] == "check_in",
+            lines=lines,
+            sport=one["sport"],
+        )
+        for mark in ("hot", "at_altitude"):
+            said = getattr(found, mark)
+            assert one[mark] == {"marked": said.marked, "by": said.by}, (one["name"], mark)
+    for mark in ("hot", "at_altitude"):
+        marked = [date.fromisoformat(one["day"]) for one in example["sessions"] if one[mark]["by"]]
+        assert example[mark] == {
+            f"days_{days}": sum(day > today - timedelta(days=days) for day in marked)
+            for days in (14, 28)
+        }
+    starts = [one["start"] for one in example["sessions"]]
+    assert starts == sorted(starts, reverse=True)
 
 
 def test_the_grade_adjusted_pace_examples_hold_together() -> None:

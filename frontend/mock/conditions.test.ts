@@ -11,7 +11,13 @@ import type {
   ActivityConditions,
   ActivityDetail,
   Calendar,
+  Compliance,
+  ConditionsLog,
+  Distribution,
+  Profile,
   SaidConditions,
+  Volume,
+  WellnessTrend,
 } from '../src/api/types.ts'
 import { mockBackend } from './backend.ts'
 
@@ -93,6 +99,7 @@ describe('the scenes of the conditions', () => {
     ['?conditions=weather', 'weather', 812, null, null],
     ['?conditions=typed', 'typed', 812, 'hand', null],
     ['?conditions=marked', 'device', 2350, 'check_in', 'hand'],
+    ['?conditions=number', 'weather', 2140, 'number', 'number'],
     ['?conditions=indoors', 'device', null, null, null],
     ['?conditions=none', null, null, null, null],
   ])(
@@ -194,5 +201,115 @@ describe('what is said of the conditions', () => {
     expect(body.detail).toBe(
       'This recording is set aside. Mark the one that counts',
     )
+  })
+})
+
+describe('the log of heat and altitude', () => {
+  const stats = <Answer>(read: string, scene = '') =>
+    ask<Answer>('GET', `/api/v1/stats/${read}`, `/statistics${scene}`).body
+  const log = (weeks: number, scene = '') =>
+    stats<ConditionsLog>(`conditions?weeks=${weeks}`, scene)
+
+  it('shows every way a session is marked and every source, newest first', () => {
+    const { sessions, ...rest } = log(12)
+    expect(rest).toMatchObject({
+      hot_from_c: 30,
+      altitude_from_m: 1800,
+      at_altitude: { days_14: 1, days_28: 2 },
+    })
+    expect(new Set(sessions.map((one) => one.hot.by))).toEqual(
+      new Set(['hand', 'check_in', 'number', null]),
+    )
+    expect(new Set(sessions.map((one) => one.at_altitude.by))).toEqual(
+      new Set(['hand', 'number', null]),
+    )
+    expect(new Set(sessions.map((one) => one.temperature_source))).toEqual(
+      new Set(['typed', 'weather', 'device']),
+    )
+    const starts = sessions.map((one) => one.start)
+    expect(starts).toEqual(starts.toSorted().reverse())
+    expect(log(26).sessions.length).toBeGreaterThan(sessions.length)
+    expect(log(52).sessions.length).toBeGreaterThan(log(26).sessions.length)
+  })
+
+  it("agrees with each session's own page", () => {
+    for (const one of log(52).sessions) {
+      const { conditions, name } = read(one.activity_id)
+      expect(name).toBe(one.name)
+      expect(conditions.hot.by).toBe(one.hot.by)
+      expect(conditions.at_altitude.by).toBe(one.at_altitude.by)
+      expect(conditions.temperature_c).toBe(one.temperature_c)
+      expect(conditions.altitude_m).toBe(one.altitude_m)
+    }
+  })
+
+  it('is counted by the weeks and said of the nights after', () => {
+    const { sessions } = log(12)
+    const high = sessions.filter((one) => one.at_altitude.marked)
+    const { weeks } = stats<Volume>('volume?weeks=12')
+    const sum = (kind: 'hot' | 'at_altitude') =>
+      weeks.reduce((all, week) => all + week.marked[kind], 0)
+    expect(sum('hot')).toBe(sessions.filter((one) => one.hot.marked).length)
+    expect(sum('at_altitude')).toBe(high.length)
+
+    const marks = weeks.map((week) => week.marked)
+    const { weeks: planned } = stats<Compliance>('compliance?weeks=12')
+    expect(planned.map((week) => week.marked)).toEqual(marks)
+    const { weeks: zones } = stats<Distribution>('distribution?weeks=12')
+    expect(zones.map((week) => week.marked)).toEqual(marks)
+    expect(zones.map((week) => week.heart_rate_note !== null)).toEqual(
+      marks.map((one) => one.hot + one.at_altitude > 0),
+    )
+
+    const { days } = stats<WellnessTrend>('wellness?days=90')
+    const after = days.flatMap((day, index) =>
+      day.after_altitude ? [days[index - 1]!.day] : [],
+    )
+    expect(after.toReversed()).toEqual(high.map((one) => one.day))
+  })
+
+  it('is empty by its scene, with no number and no mark anywhere', () => {
+    const none = '?conditions-log=none'
+    expect(log(52, none)).toMatchObject({
+      hot_from_c: null,
+      altitude_from_m: null,
+      hot: { days_14: 0, days_28: 0 },
+      sessions: [],
+    })
+    const { weeks } = stats<Volume>('volume?weeks=12', none)
+    expect(
+      weeks.every((week) => week.marked.hot + week.marked.at_altitude === 0),
+    ).toBe(true)
+  })
+
+  it('follows the numbers saved in Settings, which refuse in the server’s sentences', () => {
+    const save = (numbers: object, language = 'en') =>
+      ask<Profile & { detail: string }>(
+        'PUT',
+        '/api/v1/athlete',
+        '/settings',
+        { sports: ['bike'], hr_weighting: null, ...numbers },
+        language,
+      )
+    const both = { hot_from_c: 61, altitude_from_m: 0 }
+    expect(save(both)).toMatchObject({
+      status: 422,
+      body: {
+        detail:
+          'The temperature a session counts as hot from is a whole number from -40 to 60',
+      },
+    })
+    expect(save({ ...both, hot_from_c: 28.5 }).status).toBe(422)
+    expect(save({ ...both, hot_from_c: null }, 'pt').body.detail).toBe(
+      'A altitude a partir da qual um treino conta como treino em altitude é um número inteiro de 1 a 9000',
+    )
+
+    const none = { hot_from_c: null, altitude_from_m: null }
+    expect(save(none).body).toMatchObject(none)
+    const { sessions, hot_from_c } = log(52)
+    expect(hot_from_c).toBeNull()
+    expect(sessions.some((one) => one.hot.by === 'number')).toBe(false)
+    expect(sessions.some((one) => one.hot.by === 'hand')).toBe(true)
+    save({ hot_from_c: 30, altitude_from_m: 1800 })
   })
 })

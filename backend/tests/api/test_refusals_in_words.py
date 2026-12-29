@@ -131,7 +131,14 @@ def test_no_athlete_is_said_in_the_language_asked_for(
     api: TestClient, header: str | None, language: str
 ) -> None:
     response = api.put(
-        PROFILE, json={"sports": ["run"], "hr_weighting": None}, headers=asking(header)
+        PROFILE,
+        json={
+            "sports": ["run"],
+            "hr_weighting": None,
+            "hot_from_c": None,
+            "altitude_from_m": None,
+        },
+        headers=asking(header),
     )
 
     said = {

@@ -1,0 +1,92 @@
+{
+  "today": "2026-11-25",
+  "hot_from_c": 28,
+  "altitude_from_m": 1800,
+  "note": "A record of the conditions you trained in. It is not advice on training in heat or at altitude.",
+  "hot": {
+    "days_14": 2,
+    "days_28": 3
+  },
+  "at_altitude": {
+    "days_14": 1,
+    "days_28": 2
+  },
+  "sessions": [
+    {
+      "activity_id": "019ab300-0000-7000-8000-000000000001",
+      "day": "2026-11-24",
+      "start": "2026-11-24T10:05:00Z",
+      "sport": "bike",
+      "type": "Ride",
+      "name": "Morning ride",
+      "hot": {
+        "marked": true,
+        "by": "number"
+      },
+      "at_altitude": {
+        "marked": false,
+        "by": null
+      },
+      "temperature_c": 31,
+      "temperature_source": "device",
+      "altitude_m": 748
+    },
+    {
+      "activity_id": "019ab300-0000-7000-8000-000000000002",
+      "day": "2026-11-21",
+      "start": "2026-11-21T09:30:00Z",
+      "sport": "run",
+      "type": "Run",
+      "name": null,
+      "hot": {
+        "marked": true,
+        "by": "check_in"
+      },
+      "at_altitude": {
+        "marked": true,
+        "by": "number"
+      },
+      "temperature_c": 27,
+      "temperature_source": "weather",
+      "altitude_m": 2140
+    },
+    {
+      "activity_id": "019ab300-0000-7000-8000-000000000003",
+      "day": "2026-11-08",
+      "start": "2026-11-08T11:15:00Z",
+      "sport": "swim",
+      "type": "Swim",
+      "name": "Pool swim",
+      "hot": {
+        "marked": true,
+        "by": "hand"
+      },
+      "at_altitude": {
+        "marked": false,
+        "by": null
+      },
+      "temperature_c": 30,
+      "temperature_source": "typed",
+      "altitude_m": null
+    },
+    {
+      "activity_id": "019ab300-0000-7000-8000-000000000004",
+      "day": "2026-11-01",
+      "start": "2026-11-01T08:20:00Z",
+      "sport": "other",
+      "type": "WeightTraining",
+      "name": "Strength at the hut",
+      "hot": {
+        "marked": false,
+        "by": null
+      },
+      "at_altitude": {
+        "marked": true,
+        "by": "hand"
+      },
+      "temperature_c": null,
+      "temperature_source": null,
+      "altitude_m": 1650
+    }
+  ]
+}

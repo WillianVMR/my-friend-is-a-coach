@@ -4,6 +4,7 @@ import titles from './Screen.module.css'
 import { ComplianceSection } from './statistics/ComplianceSection'
 import { DataChecks } from './statistics/DataChecks'
 import { FitnessSection } from './statistics/FitnessSection'
+import { HeatAltitudeSection } from './statistics/HeatAltitudeSection'
 import { IntensitySection } from './statistics/IntensitySection'
 import { PaceCurveSection } from './statistics/PaceCurveSection'
 import { PowerCurveSection } from './statistics/PowerCurveSection'
@@ -25,6 +26,7 @@ export function StatisticsPage() {
       <PowerCurveSection />
       <PaceCurveSection />
       <RecoverySection />
+      <HeatAltitudeSection />
       <DataChecks />
     </>
   )

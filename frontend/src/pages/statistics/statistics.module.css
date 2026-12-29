@@ -46,17 +46,25 @@
 }
 
 /*
+ * A week's figures, with room for the line of the sessions marked, which few weeks
+ * have. On a phone the figures take three rows.
+ */
+.volume {
+  min-height: 11rem;
+}
+
+/*
  * A week's sentences, above and under its figures. Room for all of it, so the chart
  * keeps its place under the pointer on a week with less to say.
  */
 .week {
-  min-height: 14.5rem;
+  min-height: 16rem;
 }
 
 /* The same for the time in the zones, whose sentences are longer. */
 .intensity {
   max-width: 44rem;
-  min-height: 26rem;
+  min-height: 29.5rem;
 }
 
 .week p,
@@ -65,6 +73,7 @@
   font-weight: 600;
 }
 
+.volume .soft,
 .week .soft,
 .intensity .soft {
   margin: 0.375rem 0 0;
@@ -430,6 +439,62 @@
   min-width: 20rem;
 }
 
+/* The log of heat and altitude: a row starts at its top, beside two marks. */
+.log td {
+  vertical-align: top;
+}
+
+/* The two marks of one session, one under the other. */
+.log span {
+  display: block;
+}
+
+/*
+ * The log on a phone: each session a block of its own, the day over it, and each
+ * number beside its name in place of the heads. The rows are no table to the
+ * browser then, so the markup gives them their roles.
+ */
+@media (width < 40rem) {
+  .log,
+  .log caption,
+  .log tbody,
+  .log tr,
+  .log th,
+  .log td {
+    display: block;
+    width: 100%;
+  }
+
+  .log thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .log tbody tr {
+    padding: 0.625rem 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .log tbody th,
+  .log tbody td,
+  .log tbody td.name {
+    padding: 0.125rem 0;
+    border-bottom: 0;
+    text-align: left;
+    white-space: normal;
+  }
+
+  /* The name of a number, read from the head by whoever cannot see it. */
+  .log td[data-name]::before {
+    content: attr(data-name) ': ';
+    content: attr(data-name) ': ' / '';
+    color: var(--ink-soft);
+  }
+}
+
 .table a {
   color: var(--lane);
   font-weight: 600;
@@ -440,12 +505,16 @@
 }
 
 @media (min-width: 48rem) {
+  .volume {
+    min-height: 4.75rem;
+  }
+
   .week {
-    min-height: 6.5rem;
+    min-height: 8rem;
   }
 
   .intensity {
-    min-height: 18rem;
+    min-height: 20.5rem;
   }
 
   .intensity .sides th:not(:last-child),

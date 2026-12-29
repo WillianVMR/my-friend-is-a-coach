@@ -15,6 +15,10 @@ The weighting of the heart-rate load (`hr_weighting`) is part of the profile
 too: one of the two published constants (`app.athlete.heart.WEIGHTINGS`), or
 none, which it starts as (decided by the athlete on 2026-12-07, step 4 of
 stage 3). Until it is set no heart-rate load of ours is worked out (spec 8.5).
+
+So are the two numbers a session counts as hot and as at altitude from
+(`app.athlete.conditions`), both empty to start. They only mark a session: no
+number of the training reads them.
 """
 
 from collections.abc import Collection
@@ -22,6 +26,7 @@ from collections.abc import Collection
 from sqlalchemy.orm import Session
 
 from app.athlete.availability import SPORTS, Sport
+from app.athlete.conditions import check_lines, lines_of
 from app.athlete.heart import WEIGHTINGS
 from app.athlete.inputs import lock_athlete
 from app.db.models import Athlete
@@ -73,4 +78,25 @@ def save_hr_weighting(session: Session, athlete: Athlete, weighting: float | Non
     if athlete.hr_weighting == weighting:
         return False
     athlete.hr_weighting = weighting
+    return True
+
+
+def save_conditions_lines(
+    session: Session, athlete: Athlete, hot_from_c: float | None, altitude_from_m: float | None
+) -> bool:
+    """Store the two numbers that mark a session, or none. False when nothing changed.
+
+    Written only where they differ, so the same numbers twice write nothing and
+    leave `updated_at` as it was. Raises Refused (`app.athlete.check_in`), having
+    written nothing, for one that is not whole or is out of its bounds. The
+    caller owns the transaction.
+    """
+    wanted = check_lines(hot_from_c, altitude_from_m)
+    lock_athlete(session, athlete)
+    # Read again under the lock: the row may have changed since it was loaded.
+    session.refresh(athlete, ["hot_from_c", "altitude_from_m"])
+    if lines_of(athlete) == wanted:
+        return False
+    athlete.hot_from_c = wanted.hot_from_c
+    athlete.altitude_from_m = wanted.altitude_from_m
     return True

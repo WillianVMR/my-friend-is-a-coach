@@ -930,6 +930,31 @@
     "es": "Una temperatura es un número entero de -40 a 60"
   },
   {
+    "en": "The temperature a session counts as hot from is a whole number from -40 to 60",
+    "pt": "A temperatura a partir da qual um treino conta como treino no calor é um número inteiro de -40 a 60",
+    "es": "La temperatura desde la que un entrenamiento cuenta como entrenamiento con calor es un número entero de -40 a 60"
+  },
+  {
+    "en": "The altitude a session counts as at altitude from is a whole number from 1 to 9000",
+    "pt": "A altitude a partir da qual um treino conta como treino em altitude é um número inteiro de 1 a 9000",
+    "es": "La altitud desde la que un entrenamiento cuenta como entrenamiento en altitud es un número entero de 1 a 9000"
+  },
+  {
+    "en": "A record of the conditions you trained in. It is not advice on training in heat or at altitude.",
+    "pt": "Um registro das condições em que você treinou. Não é um conselho sobre treinar no calor ou em altitude.",
+    "es": "Un registro de las condiciones en las que entrenaste. No es un consejo sobre entrenar con calor o en altitud."
+  },
+  {
+    "en": "Heart rate reads higher in heat and at altitude, so this view counts the work as harder than it was.",
+    "pt": "A frequência cardíaca fica mais alta no calor e em altitude, por isso esta visão conta o esforço como mais intenso do que foi.",
+    "es": "La frecuencia cardíaca sale más alta con calor y en altitud, por eso esta vista cuenta el trabajo como más intenso de lo que fue."
+  },
+  {
+    "en": "The day before held a session marked at altitude.",
+    "pt": "O dia anterior teve um treino marcado como treino em altitude.",
+    "es": "El día anterior tuvo un entrenamiento marcado como entrenamiento en altitud."
+  },
+  {
     "en": "There is no such session in this week",
     "pt": "Esse treino não existe nesta semana",
     "es": "Esa sesión no existe en esta semana"

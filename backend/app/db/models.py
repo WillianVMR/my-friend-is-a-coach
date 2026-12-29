@@ -63,6 +63,9 @@ class Athlete(Base):
             name="sports_once",
         ),
         CheckConstraint("hr_weighting in (1.67, 1.92)", name="hr_weighting"),
+        # The bounds of `app.athlete.conditions`.
+        CheckConstraint("hot_from_c between -40 and 60", name="hot_from_c"),
+        CheckConstraint("altitude_from_m between 1 and 9000", name="altitude_from_m"),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
@@ -83,6 +86,11 @@ class Athlete(Base):
     # athlete chooses, and until then no heart-rate load of ours is worked out
     # (spec 8.5).
     hr_weighting: Mapped[float | None]
+    # A session counts as hot from this temperature up, in whole degrees Celsius, and as at
+    # altitude from this mean altitude up, in whole metres (`app.athlete.conditions`). Empty
+    # until the athlete sets them in the profile, and until then no number marks a session.
+    hot_from_c: Mapped[int | None] = mapped_column(SmallInteger)
+    altitude_from_m: Mapped[int | None] = mapped_column(SmallInteger)
 
 
 class Account(Base):
