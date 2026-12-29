@@ -1486,11 +1486,11 @@ panel over the month, and the Calendar stays marked in the navigation.
 - **Recording** (step P1 of the page of an activity, 17; 2026-12-23) is a section
   after "Planned as" and before what a stream check flagged: what was recorded, drawn
   over the recording's own clock, pauses included, which is the clock the flagged
-  stretches count on. It is read by itself (`GET /activities/{id}/recording`, 16), so
+  stretches count on; one chart, the altitude profile, runs over distance (below). It is read by itself (`GET /activities/{id}/recording`, 16), so
   the numbers above never wait for it. The frontend works out nothing: the server
   thinned and rounded the values and says where two of the axes end, and the page
   draws and formats them.
-  - **The charts** stand one above another, at most three, each only where there is
+  - **The charts** stand one above another, at most four, each only where there is
     something to draw:
 
     | Chart | When | Its axis |
@@ -1499,6 +1499,7 @@ panel over the month, and the Calendar stays marked in the navigation.
     | Pace (min/km) | A run that moved, as recorded, not adjusted for slopes | Faster is higher. The slow end is one and a half times the pace of the run's mean moving speed, so that a stop does not flatten the run |
     | Heart rate (bpm) | Any sport. A swim has this chart alone | Spans the values |
     | Altitude (m) | Any sport but a swim, and not indoors | Spans the values |
+    | Altitude profile (m), since 2026-12-29 | Where there are gradients (below, "The altitude profile") | Spans the values, over the road's distance |
 
     What lies beyond an axis is drawn on its edge, and the text gives its real number.
   - **A point** stands for a whole number of seconds, so that a recording is never more
@@ -1514,13 +1515,14 @@ panel over the month, and the Calendar stays marked in the navigation.
   - **A break** in a line is where a point has no reading: "A break in a line is a pause
     or a stretch with no reading." A missing heart rate, or one under 30, is no reading.
     A pace also has none where the run stood still.
-  - **A flagged stretch** (7.4) is hatched on every chart: "Hatched stretches are flagged
+  - **A flagged stretch** (7.4) is hatched on every chart that runs over the clock:
+    "Hatched stretches are flagged
     in the recording, listed below." The sentence stands only where there is one.
   - **One moment is shown on every chart at once**, the start of the recording at first.
     A mouse, a finger or the keyboard chooses another, and a mouse that leaves goes back
     to the start. Its numbers stand above the charts as text, "At 0:42:10" and each
-    thing recorded, with the highest or the fastest beside the average, and the distance
-    covered, which has no chart. The first chart is the one slider for the keyboard and
+    thing recorded, with the highest or the fastest beside the average, the gradient where
+    there is one, and the distance covered; these two have no chart of their own. The first chart is the one slider for the keyboard and
     a screen reader, and says the whole moment; the others are pictures of it.
   - **"Show as table"** opens the same numbers, one row a point.
   - **With nothing to draw** the section is one sentence of the server's: "The activity's
@@ -1601,10 +1603,27 @@ panel over the month, and the Calendar stays marked in the navigation.
     - **With no climb** on the road, one sentence stands under the heading in the table's
       place: "No climb here of 500 m or longer at an average of 3% or steeper."
     - **Shaded boxes** stand behind the altitude, one a climb, from its start to its end on the
-      clock and from the altitude at its start to that at its top. A sentence under the charts
-      says so: "On the altitude chart, the shaded boxes are the climbs: each from its start to
-      its top, as tall as the height gained." The boxes of the planned work stay on their own
-      chart, each kind with its sentence.
+      clock and from the altitude at its start to that at its top; and, since step P3b, behind
+      the altitude profile, from where it starts on the road to where it ends. A sentence under
+      the charts says so: "On the altitude charts, the shaded boxes are the climbs: each from
+      its start to its top, as tall as the height gained." The boxes of the planned work stay on
+      their own chart, each kind with its sentence.
+  - **The altitude profile** (step P3b of the page of an activity, 17; 2026-12-29) is one more
+    chart, under the altitude: the same altitudes, over the distance of the road in place of the
+    clock. It is there exactly when the server gives gradients (16): any activity outdoors but a
+    swim, a hike among them, with an altitude and at least 100 m of road.
+    - It shares the chosen moment with the other charts, both ways. Where the recording stood
+      still, several moments lie at one distance, and a pointer chooses the first. It has no
+      hatched stretches, which are read on the clock.
+    - **"Gradient"** stands among the moment's numbers and in the table of points, between the
+      altitude and the distance: the slope of the road where the point ended, in whole percent,
+      a descent with a minus sign. A point with no distance says "no reading". It is not the
+      gradient of a climb, which is an average over the climb.
+    - **Two notes** stand under the charts with it: "The altitude profile runs over distance, so
+      the line is steeper where the road is steeper. The altitude chart above it runs over
+      time."; and "The gradient at a point is read over a stretch of 100 m of road with the
+      point in its middle." The metres are the server's. Near the two ends of the road the point
+      is not in the middle (13.1, R630).
 - **Steady work** (since 2026-12-29; 8.10) is a section after Recording and before what a
   stream check flagged. It says how far power over heart rate fell, or rose, in a ride on the
   trainer. It is read by itself (`GET /activities/{id}/steady`, 16), and the page works out
@@ -4480,7 +4499,9 @@ and `highest`, where the values' axis ends, such as 1 for shares of a whole. The
 words what a mark and a fainter bar mean. The same day the chart of lines took two more, each off
 unless asked too: `range`, a low and a high for each point, shaded behind the lines and broken
 where a point has none; and `dotsAlone` on a series, its values as dots with no line between
-them, under every line. Both charts now measure their width with `useWidth.ts`.
+them, under every line. Both charts now measure their width with `useWidth.ts`. Since 2026-12-29 the
+chart of lines can also run over the metres of a road, off unless asked too: its `distance` axis
+(17, step P3b of the page of an activity).
 
 ### 5.3 Repository layout
 
@@ -15525,7 +15546,21 @@ which look like a fault of the altitude and which the rule does not read; and ho
 there would be with a dip of up to 10%, 20% or 30% of the gain. Never a date, a name, or a
 number of one climb. A person runs it. **Nothing real was measured before the push.**
 
-No tool of the coach reads any of it (pick 8.6).
+**The gradient at a point of a recording** (step P3b of the page of an activity, 2026-12-29;
+4.1, 16) is worked out by `gradients` in `app/api/recording.py`, pure, when the recording is
+read, and stored nowhere. It is the slope of the same profile, by the grade factor's own
+functions (8.3): the rise over the 100 m (`WINDOW_M`) centred on the distance the point
+reached, taken before that distance is rounded.
+
+- Near the two ends of the road the 100 m are held inside it, so every point of the first 50 m
+  has the slope of the first 100, and the last 50 m likewise (R630).
+- It is given as read, however steep: nothing is cut off. It is in whole percent, a half going
+  up whatever the sign, so 2.5 is 3 and -2.5 is -2.
+- A point without a distance has none. Points that stand still share one.
+- No point has one without an altitude drawn or a distance, or on a road shorter than 100 m.
+  The sport is not asked beyond that: a hike has gradients, and no climbs.
+
+No tool of the coach reads any of the climbs or the gradients (pick 8.6).
 
 ### 13.2 Rules
 
@@ -19180,7 +19215,7 @@ error." A test over the application's own catalogs holds it
 | Plan | `GET /plan` (what Generate would make now, what is missing, and the newest plan), `POST /plan/generate`, `GET /plan/weeks?from=&to=` (the weeks generated). Built in step 11 of stage 2. `GET /plan/sessions/{id}` (one planned session, its steps and its workout text), built in step 12. `GET /plan/brief?week_start=` (what a brief of the week Generate makes may hold, and what the methodology fills), built in the week brief of stage 3 |
 | Sessions | `GET /sessions/{id}`. Not built: one planned session is read at `GET /plan/sessions/{id}` (Plan) |
 | Commands | `POST /commands/preview` (the week before and after a list of commands, and the token; writes nothing), `POST /commands/apply` (stores the change), `GET /commands/options?week_start=` (what an edit of a generated week may hold now; writes nothing), `GET /changes?week_start=` (the history of a generated week; writes nothing). The first two are built in step 11 of stage 3, the options in step 12, the history in step 13. A revert is the eleventh command, `revert_change`, sent through the preview and the apply: the `POST /changes/{id}/revert` once listed here is not built and will not be, since a revert is a command like the others and gets the same preview, token and stored change (a ruling approved with the plan of step 13 of stage 3). Since step 14 of stage 3 "Make again" and "Apply thresholds" are the commands `regenerate_week` and `apply_threshold`, through the same two routes, with no route of their own |
-| Activities | `GET /activities/{id}` (the detail of one activity), `POST /activities/{id}/dedup` (the athlete's word on its copies). Since 2026-12-23, `GET /activities/{id}/recording` (what was recorded of it, thinned for its charts, since 2026-12-28 the planned work found on it, and since 2026-12-29 the climbs of its road; writes nothing). Since 2026-12-29, `GET /activities/{id}/steady` (how far power over heart rate fell in a steady ride on the trainer; writes nothing). Since step G4 of the Garmin connection, `POST /activities/files` (store what a FIT file recorded, 7.7) and `DELETE /activities/{id}` (remove an upload; since step G5 also hide a workout from Garmin, 7.8). A list of activities is what `GET /calendar` gives |
+| Activities | `GET /activities/{id}` (the detail of one activity), `POST /activities/{id}/dedup` (the athlete's word on its copies). Since 2026-12-23, `GET /activities/{id}/recording` (what was recorded of it, thinned for its charts, since 2026-12-28 the planned work found on it, and since 2026-12-29 the climbs of its road and the gradient at each point; writes nothing). Since 2026-12-29, `GET /activities/{id}/steady` (how far power over heart rate fell in a steady ride on the trainer; writes nothing). Since step G4 of the Garmin connection, `POST /activities/files` (store what a FIT file recorded, 7.7) and `DELETE /activities/{id}` (remove an upload; since step G5 also hide a workout from Garmin, 7.8). A list of activities is what `GET /calendar` gives |
 | Calendar | `GET /calendar?from=&to=` (planned, completed, matches, week summaries; since step 12 of stage 2 the planned sessions and the completed activities, and week summaries of both sides; the matches since step 2 of stage 4; readiness on today since step 4 of stage 4) |
 | Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods, and since 2026-12-29 the critical power of the last 90 days), `/stats/pace-curve` (the outdoor runs' best pace per duration over the same periods, hill-corrected and as recorded, and the critical speed of the last 90 days, built on 2026-12-29, 17), `/stats/thresholds` (not built: since step 5 of stage 3 the screen's thresholds over time read `GET /athlete/thresholds`, 4.3), `/stats/volume?weeks=` (the hours and load of each week by sport, beside what was planned) and `/stats/compliance?weeks=` (the planned sessions of each week counted by the class the matching gives them), both built on 2026-12-23 (17), with `weeks` from 1 to 52, 12 when not said, `/stats/distribution?weeks=` (the time done in each zone in each week, counted in two ways, beside the planned time and the aim, built on 2026-12-28, 17, with the same `weeks`), `/stats/wellness?days=` (HRV, resting heart rate and sleep on each day, with the lines readiness judges them by, built on 2026-12-28, 17, with `days` from 1 to 366, 90 when not said), `/stats/data-check` (days and rides, from stored data, with loads worked out with Intervals.icu's FTP when read, and `rides_on_another_ftp`, 8.8; since step 3 of stage 3 also `runs_and_swims`: the tolerance, `runs` and `swims` each as compared and agreeing, `on_another_threshold`, and every run and swim compared, newest first, with its day, name, Intervals.icu id, sport, our load on Intervals.icu's threshold, `intervals_pace_load`, the difference and whether it agrees, and no `met`, 8.8; since step 4 of stage 3 also `heart_rate`: `weighting_set`, the tolerance, `rides_with_power`, `outdoor_rides`, `runs`, `swims` and `others` each as compared and agreeing, `on_other_heart_rates`, and every activity compared, newest first, with its day, name, Intervals.icu id, group, our heart-rate load on Intervals.icu's heart rates, `intervals_hr_load`, the difference and whether it agrees, and no `met`; with no weighting set the counts are none and the list is empty, and the weighting itself is never in it, 8.8; since step A1 of stage 5 also `grade_adjusted_pace`: `pace_tolerance_share`, `load_tolerance_share`, `load_tolerance_points`, `paces`, `loads_on_recorded_distance` and `loads_on_graded_distance` each as compared and agreeing, and every run compared, newest first, with its day, name, Intervals.icu id, `grade_factor`, `grade_adjusted_pace`, `intervals_grade_adjusted_pace`, `pace_difference` and `pace_agrees` (null without a `gap`), `intervals_pace_load`, and each load of ours with whether it agrees (null without a load from pace), and no `met`, 8.8), `/stats/data-check/power-curve` (asks Intervals.icu; since 2026-12-22 the screen asks this route and `/stats/data-check` only once its group of data checks is opened, 4.3; 409, 502 or 503 when it cannot; it also lists the rides set aside for flagged power, 8.8) |
 | Intervals.icu key | `GET /intervals/connection`, `PUT /intervals/key`, `DELETE /intervals/key` (step D2 of stage 5; the session's account's, below) |
@@ -19395,6 +19430,8 @@ that does not say whether it was indoors is looked at.
   - `starts_at` and `ends_at`, whole seconds of the recording's clock, which `seconds` and
     `flags` count on; and `seconds`, the one less the other;
   - `length_m` and `gain_m`, whole metres;
+  - `start_distance_m` and `end_distance_m`, whole metres along the recording's distance, which
+    `distance_m` counts on (since step P3b);
   - `gradient_percent`, in percent to one decimal;
   - `climb_rate_m_per_h`, whole metres gained per hour of the clock;
   - `from_altitude_m` and `to_altitude_m`, whole metres, at its start and at its top;
@@ -19406,9 +19443,21 @@ that does not say whether it was indoors is looked at.
   say them.
 
 Each number is rounded once, from the climb's own and not from another rounded one, a half
-going up, so a gain and the two altitudes beside it can differ by a metre (R623). There is no
+going up, so a gain and the two altitudes beside it can differ by a metre (R623), and so can a
+length and its two distances. There is no
 new route, and the climbs run no statement of their own: they are found on the channels
 already read.
+
+Since step P3b of the page of an activity (2026-12-29; 13.1, "The gradient at a point of a
+recording") the answer has two fields more:
+
+- `gradient_percent`: one a point, in whole percent, below 0 for a descent, null for a point
+  without a distance. It is null as a whole unless `altitude` and `distance_m` are given and the
+  profile is at least 100 m long; so when it is not null, neither of those two is.
+- `gradient_window_m`: the metres a gradient is read over, 100, for the page to say them. It is
+  given exactly when the gradients are.
+
+They run no statement of their own either.
 
 **`GET /activities/{id}/steady`** (since 2026-12-29; 4.1, 8.10) answers how far power over heart
 rate fell in a steady ride on the trainer, or why that is not measured. It reads stored rows,
@@ -29037,7 +29086,7 @@ since no tool of the coach changed. `CLAUDE.md` is not changed by this step: its
 wait for the athlete's word.
 
 **Parts 3 and 4 of the page** were planned after those two steps, and the athlete approved
-the plan on 2026-12-29. Its picks have the plan's own numbers. Those step P3 is built on:
+the plan on 2026-12-29. Its picks have the plan's own numbers. Those steps P3 and P3b are built on:
 
 - **8.1** A climb is at least 500 m long at an average of 3% or steeper, the rule Garmin
   publishes for its bike computers.
@@ -29045,6 +29094,7 @@ the plan on 2026-12-29. Its picks have the plan's own numbers. Those step P3 is 
   are defaults until the athlete has run the check of 13.1 on their own data and accepted them.
 - **8.3** What a row says (4.1), with no verdict, no category and no power per kilogram.
 - **8.4** The same rule for a run.
+- **8.5** The altitude over the road's distance, step P3b's.
 - **8.6** No tool of the coach gains anything.
 
 **Step P3, the climbs.** Built on 2026-12-29 on `activity-page/climbs`: the rule
@@ -29104,7 +29154,41 @@ All passed. The whole backend suite was not run locally, by the project's rule s
   real training (R616), and no real-call check of the coach, since no tool of the coach changed.
   `CLAUDE.md` is not changed by this step: its changes wait for the athlete's word.
 
-**Planned and not built:** P3b, the profile over distance; and P4, a line of the route. P4
+**Step P3b, the profile over distance** (pick 8.5). Built on 2026-12-29 on
+`activity-page/profile`: the gradient at each point and the two distances of a climb
+(`app/api/recording.py`, 13.1, 16); a `distance` axis for the chart of 5.2; and on the page the
+chart "Altitude profile", the gradient among the moment's numbers and in the table of points,
+and the climbs behind the profile (`src/pages/calendar/Recording.tsx`, 4.1), with their words
+in the three languages. No migration, no dependency, nothing stored, no new statement,
+`MODEL_VERSION` unchanged, no new sentence of the server's, nothing published, and no tool of
+the coach gains a field. Risks R630 to R635.
+
+- **The chart's new axis** is off unless asked, and the others are as before. Points stand by
+  their metres. One without a distance is not drawn, breaks the line, and is stepped over by
+  the pointer and the keys. The boxes are read in metres on it; hatched stretches are read on
+  the clock alone. A road whose first point is within 1% of its length from the start is drawn
+  from 0.
+- **Rulings of the checker**, not in the approved plan: one field, `gradient_percent`, says
+  whether the profile is shown; a gradient is not held to any limit; of several points at one
+  distance a pointer chooses the first, the moment the distance was reached; and the labels of
+  a road stand as densely as a clock's, at least three where they fit, all in kilometres once
+  one reaches 1 km.
+- **A percentage below 0** is now written with a real minus sign (`formatPercent`).
+- **Tests hold** the gradient on made-up roads with answers worked out by hand: a steady road
+  up, down and flat, one that turns up, both ends, a half of each sign, the distance before its
+  rounding, points that stand still, a pause, and a road of 95 m and of 100; and through the
+  route who has gradients and who has null. The chart's hold the new axis, and the page's that
+  the profile is there only with gradients and shares the moment both ways.
+  `tests/chat/tools/test_no_climbs.py` names the new fields too.
+- **The mock** works the gradients out by its own copy of the rule (`frontend/mock/climbs.ts`,
+  R625). The profile is at `/calendar/activity/long-ride`, also with `?recording=flagged` and
+  `?recording=flat`, and at `/calendar/activity/key-run`; `steady-ride`, `key-ride` and
+  `key-swim` have none.
+- **Nothing real was measured or looked at** (R632).
+
+Checks: written by the checker before the push.
+
+**Planned and not built:** P4, a line of the route. It
 waits for the athlete's decision on positions, which are not stored, to be recorded as
 decision D26 when its part P4b is built, and for Garmin's verdict (whether it lets the server
 in, 7.5).
@@ -29718,6 +29802,12 @@ and a swim.
 | R627 | On a phone the table of climbs scrolls sideways inside its own frame, as the repeats' does (4.1, step P3 of the page of an activity) | Its later columns, the heart rate and the power or the pace among them, can be out of sight until it is scrolled | Accepted: one order of columns at both widths |
 | R628 | An activity that does not say whether it was indoors is looked at for climbs (16, step P3 of the page of an activity) | A ride on a virtual road, stored with its altitude and not marked as indoors, would show climbs nobody rode outdoors | Left as it is: the altitude's chart follows the same rule |
 | R629 | The climbs are found again at each read of a drawn recording, and the time it takes was not measured on the server (step P3 of the page of an activity) | A long ride may be slower to open on Render's free server, on top of R515 and R534 | **Verify** on the server. The section waits by itself, so the page's numbers do not |
+| R630 | Within 50 m of either end of the road the gradient is read over 100 m held inside it, so not around the point (13.1, step P3b of the page of an activity). The note on the page says "with the point in its middle" | The first and the last 50 m show one gradient, whatever the road does there, and the note is not true of them | Accepted: the grade factor reads a road's ends the same way. The note is kept short |
+| R631 | A point's gradient is read at the distance it reached, not over the road it covered; and its altitude is an average of its seconds, drawn on the profile at that same distance (4.1, 13.1, step P3b of the page of an activity). A point of a five-hour ride is 30 seconds, about 250 m at 30 km/h | A short steep stretch between two points shows in no gradient, and on a long recording the line of the profile lies a little further along the road than the heights it shows | Accepted: the read keeps its 600 points at most. The climbs are found on the whole recording, not on the points |
+| R632 | The gradient's 100 m were settled for the grade factor, on made-up noisy runs, and nobody has reviewed them for showing a gradient; nothing was tried on a real recording (8.3, 13.1, step P3b of the page of an activity) | A noisy altitude, as from a GPS, gives gradients that jump from point to point or are steeper than any road, shown as read. No check looks at the altitude (R622), so nothing on the page says so | Open. The page says the 100 m beside the gradient. A change of `WINDOW_M` changes the grade factor too |
+| R633 | The profile is built twice in one read, once for the gradients and once for the climbs (`app/api/recording.py`, step P3b of the page of an activity). The time it takes was not measured on the server | A long ride may be slower to open on Render's free server, on top of R629 | **Verify** on the server, with R629. Building it once would be a small change |
+| R634 | The `distance` axis went into the one chart of lines, which Statistics draws with too (5.2, step P3b of the page of an activity), and how a pointer and the keys choose a point was written again for it | A fault there would show on charts this step does not mean to touch | Tests: those of the chart's other axes and of the screens that draw them. A new axis of the chart is checked against all of them |
+| R635 | The athlete has not read the Portuguese or the Spanish of the profile and the gradient, and Spanish has no reader (R443; 4.1, step P3b of the page of an activity). Each was read blind once, by a model, and two notes were reworded in the three languages after it | A wrong or odd word reaches the catalogs before anyone who speaks the language has read it | Open. Only English is offered until the languages' last step |
 | R636 | Critical power and critical speed on Statistics are fits of best efforts, not of all-out trials (4.3, 8.2, 8.3, pull request 1 of the curves), as the estimates that read the same fits are (R380, R394) | An effort held below its limit moves the fit, and the reading may be too high or too low | Accepted with the plan: the screen calls each a reading of best efforts and not a threshold, and no plan reads it |
 | R637 | The condition for a critical power to be shown asks how many efforts there are and how long, not what the fit gives; and a fit of the runs is refused for a critical speed of zero or below, not for the distance above it (`stands_alone`, `fit_or_why`, 8.2, 8.3, pull request 1 of the curves) | Best efforts that hang together badly could give a critical power, a work above it or a distance above critical speed of zero or below, and the screen would show it as given | Open. A guard would be a rule of the fit, and none was changed here |
 | R638 | The power curve's lines read the curves of every formula version, and its critical power only those of the current one (8.2, 16, pull request 1 of the curves). The section does not say how many rides wait | After a change of the formulas the lines show while the reading says there are too few efforts, until the syncs have worked through the rides | Open, small: the pace curve reads the current formulas in both and says how many runs wait |

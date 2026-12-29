@@ -30,6 +30,9 @@ Portuguese by a model; the athlete has not read them yet.
 The five rows from Climb to Height gained per hour were added on 2026-12-29 with the table of
 climbs on that page (spec 4.1), after a blind reading of its Portuguese by a model; nobody has
 read their Spanish, and the athlete has not read them yet.
+The row Steep, and what the rows Altitude profile and Gradient say of a chart and of a point, were
+added on 2026-12-29 with the altitude profile of that page (spec 4.1). The Portuguese and the
+Spanish of its words were each read blind once by a model; the athlete has not read them yet.
 The rows whose path is `P/calendar/steadyWords.ts` were added on 2026-12-29 with the section
 Steady work of that page (spec 4.1), and nobody has read them yet.
 The 29 rows under Statistics of the section Intensity, and the 17 after them of the section Recovery
@@ -159,12 +162,13 @@ Rules for every translator.
 | Shorter efforts | "From shorter efforts" `P/settings/whatTrainingShowsWords.tsx:112` | Esforços mais curtos | Esfuerzos más cortos |  |
 | Furthest distance | "Your furthest distance" `P/settings/whatTrainingShowsWords.tsx:336` | Maior distância | Mayor distancia | In Portuguese and Spanish the line adds "in each duration". |
 | Hills (corrected for) | "corrected for hills" `B/words/catalogs/proposals.yaml:27` | Subidas e descidas | Subidas y bajadas | **?** "Ladeiras" / "cuestas" weighed. |
-| Altitude profile | "with an altitude profile" `B/words/catalogs/proposals.yaml:12` | Perfil de altitude | Perfil de altitud |  |
-| Climb / Climbs (of a road) | "Climbs" `P/calendar/recordingWords.ts:203` | Subida / Subidas | Subida / Subidas | A stretch of road, one row of a table. Of a heart rate say what rises: "a subida da FC". |
-| Length (of a climb) | "Length" `P/calendar/recordingWords.ts:207` | Extensão | Longitud | The head of a column. Not Distance, which is the whole activity's. |
-| Height gained | "Height gained" `P/calendar/recordingWords.ts:208` | Ganho de altitude | Desnivel | From a climb's start to its top. |
-| Gradient | "Gradient" `P/calendar/recordingWords.ts:209` | Inclinação | Pendiente | An average over the climb: "inclinação média" / "pendiente media" in a sentence. |
-| Height gained per hour | "Height gained per hour" `P/calendar/recordingWords.ts:211` | Ganho de altitude por hora | Desnivel por hora | Follows Height gained. In m/h. |
+| Altitude profile | "with an altitude profile" `B/words/catalogs/proposals.yaml:12` | Perfil de altitude | Perfil de altitud | Also the chart of an activity's altitude over distance, "Altitude profile" in `P/calendar/recordingWords.ts`. |
+| Steep (of a road) | "where the road is steeper" `P/calendar/recordingWords.ts:36` | Íngreme | Empinado | Of a line on a chart: "inclinada" / "se inclina". |
+| Climb / Climbs (of a road) | "Climbs" `P/calendar/recordingWords.ts:224` | Subida / Subidas | Subida / Subidas | A stretch of road, one row of a table. Of a heart rate say what rises: "a subida da FC". |
+| Length (of a climb) | "Length" `P/calendar/recordingWords.ts:228` | Extensão | Longitud | The head of a column. Not Distance, which is the whole activity's. |
+| Height gained | "Height gained" `P/calendar/recordingWords.ts:229` | Ganho de altitude | Desnivel | From a climb's start to its top. |
+| Gradient | "Gradient" `P/calendar/recordingWords.ts:230` | Inclinação | Pendiente | Of a climb, an average: "inclinação média" / "pendiente media" in a sentence. Also at one point of a recording, where it is no average of a climb. |
+| Height gained per hour | "Height gained per hour" `P/calendar/recordingWords.ts:232` | Ganho de altitude por hora | Desnivel por hora | Follows Height gained. In m/h. |
 | Worked out again (a load) | "is worked out again" `P/settings/thresholdsSectionWords.tsx:198` | Recalculada | Se vuelve a calcular | "Calculada de novo" / "recalculada" weighed. |
 | Constant (of a load) | "The constant of the heart-rate load" `P/settings/profileWords.ts:19` | Constante | Constante |  |
 | Beats per minute | "beats per minute" `B/words/catalogs/thresholds.yaml:11` | Batimentos por minuto | Latidos por minuto | In a sentence and in a field's name; beside a figure the unit is bpm. As Beats. |
