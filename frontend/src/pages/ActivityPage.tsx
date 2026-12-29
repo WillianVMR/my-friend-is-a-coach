@@ -156,8 +156,8 @@ function Detail({ activity }: { activity: ActivityDetail }) {
           kind: 'activity',
           id: activity.id,
           day: activity.day,
-          // English in every language, as the server's own word for it is.
-          title: activity.name ?? sharedCalendarWords.en.untitled,
+          // Shown on the chip alone: what is sent is the kind and the id.
+          title: activity.name ?? shared.untitled,
         }}
         paragraph={styles.ask}
       />
