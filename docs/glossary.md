@@ -369,6 +369,9 @@ Rules for every translator.
 | After (a set: modelled on it) | "after a set of 6 x 400 m" `B/words/catalogs/sources.yaml:113` | Com base em | A partir de | "Depois de" / "después de" would say later in time. |
 | Fuel (the part's heading) | "Fuel" `P/calendar/fuelWords.ts` | Alimentação no treino | Alimentación en el entrenamiento | **?** "Combustível" / "combustible" reads as petrol. During the session only, never the day's meals. |
 | Carbohydrate | "g of carbohydrate an hour" `P/calendar/fuelWords.ts` | Carboidrato | Carbohidrato | The plural in a sentence, "carboidratos" / "carbohidratos", as the page has it. |
+| Carbohydrate taken | "The carbohydrate taken is" `B/words/catalogs/check_in.yaml:12` | Carboidratos consumidos | Carbohidratos tomados | **?** Of a workout done, in grams over the whole of it. In the plural, as in a sentence. |
+| Gut | "How your gut felt" `B/words/catalogs/check_in.yaml:15` | Intestino | Intestino | **?** How it felt during the workout. "Estômago" / "estómago" names only a part of it. |
+| To log (what was taken) | "log what you took" `B/words/catalogs/check_in.yaml:18` | Registrar | Registrar | **?** The athlete writes it down. "Registro" alone is a recording. |
 | Grams an hour | "60 g an hour" `P/calendar/fuelWords.ts` | g por hora | g por hora | The unit stays "g", as km and min do. |
 | Mouth rinse | "a mouth rinse" `P/calendar/fuelWords.ts` | Bochecho | Enjuague bucal | **?** A carbohydrate drink held in the mouth and spat out. ES: "enjuague bucal" is also the product sold for the teeth. |
 | Glucose and fructose mix | "a mix of glucose and fructose" `P/calendar/fuelWords.ts` | Mistura de glicose e frutose | Mezcla de glucosa y fructosa |  |

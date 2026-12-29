@@ -8,7 +8,16 @@ from sqlalchemy import Engine, delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.athlete.check_in import EFFORT_MAX, EFFORT_MIN, FEELS, REASONS
+from app.athlete.check_in import (
+    CARBS_MAX,
+    CARBS_MIN,
+    EFFORT_MAX,
+    EFFORT_MIN,
+    FEELS,
+    GUT_MAX,
+    GUT_MIN,
+    REASONS,
+)
 from app.db.models import Activity, ActivityCheckIn
 from tests.db.test_activity_flag import an_activity
 
@@ -23,7 +32,9 @@ NOW = datetime(2026, 11, 21, 18, 0, tzinfo=UTC)
         *({"effort": effort} for effort in (EFFORT_MIN, EFFORT_MAX)),
         *({"feel": feel} for feel in FEELS),
         {"reasons": list(REASONS)},
-        # That a row says an effort or a feel is the application's rule, not the table's.
+        *({"carbs_g": grams} for grams in (CARBS_MIN, CARBS_MAX)),
+        *({"gut": gut} for gut in (GUT_MIN, GUT_MAX)),
+        # That a row says anything at all is the application's rule, not the table's.
         {},
     ],
 )
@@ -36,10 +47,19 @@ def test_the_table_takes_every_word_the_application_offers(
 
     with Session(engine) as session:
         stored = session.scalars(select(ActivityCheckIn)).one()
-        assert {"effort": None, "feel": None, "reasons": []} | values == {
+        nothing: dict[str, Any] = {
+            "effort": None,
+            "feel": None,
+            "reasons": [],
+            "carbs_g": None,
+            "gut": None,
+        }
+        assert nothing | values == {
             "effort": stored.effort,
             "feel": stored.feel,
             "reasons": stored.reasons,
+            "carbs_g": stored.carbs_g,
+            "gut": stored.gut,
         }
 
 
@@ -50,6 +70,10 @@ def test_the_table_takes_every_word_the_application_offers(
         ({"effort": EFFORT_MAX + 1}, "ck_activity_check_in_effort"),
         ({"feel": "made up"}, "ck_activity_check_in_feel"),
         ({"reasons": ["heat", "made up"]}, "ck_activity_check_in_reasons"),
+        ({"carbs_g": CARBS_MIN - 1}, "ck_activity_check_in_carbs_g"),
+        ({"carbs_g": CARBS_MAX + 1}, "ck_activity_check_in_carbs_g"),
+        ({"gut": GUT_MIN - 1}, "ck_activity_check_in_gut"),
+        ({"gut": GUT_MAX + 1}, "ck_activity_check_in_gut"),
     ],
 )
 def test_the_table_refuses_any_other(

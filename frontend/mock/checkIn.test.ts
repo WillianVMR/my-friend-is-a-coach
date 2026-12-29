@@ -7,8 +7,14 @@ import {
   it,
   vi,
 } from 'vitest'
-import type { Calendar, CheckIn } from '../src/api/types.ts'
+import type {
+  ActivityDetail,
+  Calendar,
+  CheckIn,
+  PlannedSessionDetail,
+} from '../src/api/types.ts'
 import { mockBackend } from './backend.ts'
+import words from './words.json' with { type: 'json' }
 
 /** The mock's check-in: what each scene promises, and that what is said is kept. */
 
@@ -102,6 +108,82 @@ describe('the scenes of the check-in', () => {
     expect(ask('PUT', PATH, PAGE, { rating: nothing }).status).toBe(422)
   })
 
+  it('says what was taken beside the range of the session it carried out', () => {
+    const { body } = ask<CheckIn>('GET', PATH, `${PAGE}?check-in=fuel`)
+    const activity = ask<ActivityDetail>(
+      'GET',
+      '/api/v1/activities/cut-short',
+      PAGE,
+    ).body
+    expect(body.state).toBe('given')
+    expect(body.groups).toEqual(['rating', 'fuel'])
+    expect(body.fuel.answer).toEqual({ carbs_g: 90, gut: 3 })
+    expect(body.fuel.taken_g_per_hour).toBe(
+      Math.round((90 * 3600) / activity.moving_seconds!),
+    )
+    expect(body.fuel.target).toMatchObject({
+      kind: 'range',
+      low_g_per_hour: 30,
+      high_g_per_hour: 60,
+    })
+    // What the page of that session says of itself.
+    expect(
+      ask<PlannedSessionDetail>(
+        'GET',
+        `/api/v1/plan/sessions/${activity.planned!.session_id}`,
+        '/calendar',
+      ).body.fuel,
+    ).toEqual(body.fuel.target)
+  })
+
+  it.each([
+    ['key-swim', 'not_in_water'],
+    ['key-run', 'optional'],
+    ['long-ride&plan=triathlon', undefined],
+  ])('gives %s its own target, or none', (named, kind) => {
+    const [id, ...plan] = named.split('&')
+    const { fuel } = ask<CheckIn>(
+      'GET',
+      `/api/v1/activities/${id}/check-in`,
+      `/calendar/activity/${id}?${['check-in=fuel', ...plan].join('&')}`,
+    ).body
+    expect(fuel.answer).toEqual({ carbs_g: 90, gut: 3 })
+    expect(fuel.target?.kind).toBe(kind)
+  })
+
+  it('does not take what was logged alone for an answer', () => {
+    const page = `${PAGE}?check-in=fuel-alone`
+    const { body } = ask<CheckIn>('GET', PATH, page)
+    expect(body).toMatchObject({
+      state: 'none',
+      rating: { answer: null },
+      fuel: { answer: { carbs_g: 90, gut: 3 } },
+      answered_at: null,
+      changes: null,
+    })
+    expect(ask<CheckIn>('DELETE', PATH, page).body.fuel).toMatchObject({
+      answer: null,
+      taken_g_per_hour: null,
+    })
+  })
+
+  it("refuses what was taken in the server's words", () => {
+    const refused = (sent: object) => {
+      const { status, body } = ask<{ detail: string }>('PUT', PATH, PAGE, sent)
+      expect(status).toBe(422)
+      expect(words.map((one) => one.en)).toContain(body.detail)
+      return body.detail
+    }
+    expect(refused({ fuel: { carbs_g: 2001, gut: 11 } })).toMatch(/grams/)
+    for (const carbs_g of [50.5, -5]) {
+      expect(refused({ fuel: { carbs_g, gut: null } })).toBe(
+        'The carbohydrate taken is a whole number of grams from 0 to 2000',
+      )
+    }
+    expect(refused({ fuel: { carbs_g: 0, gut: 11 } })).toMatch(/gut/)
+    expect(refused({ rating: null, fuel: null })).toMatch(/log what you took/)
+  })
+
   it("keeps what is said, so a card's link goes and comes back", () => {
     const calendar = () =>
       ask<Calendar>(
@@ -120,6 +202,12 @@ describe('the scenes of the check-in', () => {
     ).toEqual(rating)
     expect(said()).toBe('given')
     expect(ask<CheckIn>('DELETE', path, page).body.state).toBe('asked')
+    expect(said()).toBe('asked')
+
+    const fuel = { carbs_g: 60, gut: null }
+    expect(
+      ask<CheckIn>('PUT', path, page, { rating: null, fuel }).body,
+    ).toMatchObject({ state: 'asked', fuel: { answer: fuel } })
     expect(said()).toBe('asked')
   })
 })

@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { PlannedSessionDetail } from '../api/types'
+import { checkInRoute } from '../test/checkIn'
 import { coachOffRoutes } from '../test/coach'
 import { loggedIn, stubBackend } from '../test/backend'
 import {
@@ -30,7 +31,13 @@ const json = (body: unknown) => () => Response.json(body)
 
 /** A logged-in backend that answers what the page of a planned session asks. */
 function backend(routes: Record<string, () => Response | Promise<Response>>) {
-  return stubBackend({ [ME]: loggedIn, ...coachOffRoutes, ...routes })
+  return stubBackend({
+    [ME]: loggedIn,
+    ...coachOffRoutes,
+    // The page reads what was taken during the activity that carried it out.
+    ...checkInRoute(planSessionExample.done!.activity_id),
+    ...routes,
+  })
 }
 
 /** The example with some of it changed. */
