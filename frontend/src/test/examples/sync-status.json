@@ -63,6 +63,20 @@
         "outcome": "wrong_key",
         "status_code": 401
       }
-    ]
+    ],
+    "fetch": {
+      "at": "2026-11-30T19:55:08Z",
+      "ended": "done",
+      "counts_known": true,
+      "listed": 9,
+      "here_already": 7,
+      "from_garmin": 1,
+      "unread": 0,
+      "waiting": 1,
+      "added": 1,
+      "days_filled": 2
+    },
+    "key_ends": "2027-06-30",
+    "key_warning": null
   }
 }

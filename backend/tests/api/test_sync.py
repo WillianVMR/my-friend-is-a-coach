@@ -1,6 +1,6 @@
 import math
 from collections.abc import Callable, Iterator
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import httpx2
@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.athlete.heart import WEIGHTINGS
 from app.db.locks import wait_for_lock
-from app.db.models import Account, GarminTry
+from app.db.models import Account, GarminFetch, GarminTry
 from app.ingestion.intervals import IntervalsClient
 from app.main import create_app
 from tests.accounts import an_athlete, whose
@@ -1553,7 +1553,14 @@ def test_with_a_garmin_key_and_no_try_yet_the_status_says_none(
 
     answer = api.get(STATUS)
 
-    assert answer.json()["garmin"] == {"granted": 0, "counted": 0, "tries": []}
+    assert answer.json()["garmin"] == {
+        "granted": 0,
+        "counted": 0,
+        "tries": [],
+        "fetch": None,
+        "key_ends": None,
+        "key_warning": None,
+    }
     assert "made-up-garmin-key" not in answer.text
 
 
@@ -1600,5 +1607,140 @@ def test_once_the_garmin_key_is_gone_the_status_says_nothing_of_the_tries(
 ) -> None:
     api.get(STATUS)
     add_tries(migrated_database, [("granted", 200)])
+
+    assert api.get(STATUS).json()["garmin"] is None
+
+
+# --- what Garmin lists, and when its key ends ----------------------------------------------
+
+NO_COUNTS = {
+    "listed": 0,
+    "here_already": 0,
+    "from_garmin": 0,
+    "unread": 0,
+    "waiting": 0,
+    "added": 0,
+    "days_filled": 0,
+}
+
+
+def add_fetch(
+    database_url: str, ended: str | None, began_at: datetime = NOW, **counts: int
+) -> None:
+    """One run of the owner's fetch from Garmin, a minute long when it ended."""
+    engine = create_engine(database_url)
+    with Session(engine) as session, session.begin():
+        session.add(
+            GarminFetch(
+                account_id=session.scalars(select(Account.id).where(Account.owner)).one(),
+                began_at=began_at,
+                ended_at=None if ended is None else began_at + timedelta(minutes=1),
+                ended=ended,
+                **counts,
+            )
+        )
+    engine.dispose()
+
+
+def test_the_status_shows_the_newest_fetch_from_garmin(
+    make_app_client: Callable[..., TestClient], migrated_database: str
+) -> None:
+    api = make_app_client(garmin_api_key="made-up-garmin-key")
+    api.get(STATUS)
+    counts = {
+        "listed": 9,
+        "here_already": 5,
+        "from_garmin": 2,
+        "unread": 1,
+        "waiting": 1,
+        "added": 2,
+        "days_filled": 3,
+    }
+    add_fetch(migrated_database, "done", NOW, **counts)
+    add_fetch(migrated_database, "other", NOW - timedelta(hours=3), listed=4)
+
+    fetch = api.get(STATUS).json()["garmin"]["fetch"]
+
+    assert datetime.fromisoformat(fetch.pop("at")) == NOW
+    assert fetch == {"ended": "done", "counts_known": True, **counts}
+
+
+@pytest.mark.parametrize(
+    ("ended", "known"),
+    [
+        ("done", True),
+        ("busy", True),
+        ("out_of_time", True),
+        ("rate_limited", False),
+        ("unauthorized", False),
+        ("unreachable", False),
+        ("other", False),
+        (None, False),
+    ],
+)
+def test_counts_of_a_fetch_that_may_not_have_read_the_list_are_not_known(
+    make_app_client: Callable[..., TestClient],
+    migrated_database: str,
+    ended: str | None,
+    known: bool,
+) -> None:
+    api = make_app_client(garmin_api_key="made-up-garmin-key")
+    api.get(STATUS)
+    add_fetch(migrated_database, ended)
+
+    fetch = api.get(STATUS).json()["garmin"]["fetch"]
+
+    del fetch["at"]
+    assert fetch == {"ended": ended, "counts_known": known, **NO_COUNTS}
+
+
+@pytest.mark.parametrize("ended", ["rate_limited", "unauthorized", "unreachable", "other", None])
+def test_counts_of_a_fetch_that_read_the_list_are_known_however_it_ended(
+    make_app_client: Callable[..., TestClient], migrated_database: str, ended: str | None
+) -> None:
+    api = make_app_client(garmin_api_key="made-up-garmin-key")
+    api.get(STATUS)
+    add_fetch(migrated_database, ended, listed=1, here_already=1)
+
+    fetch = api.get(STATUS).json()["garmin"]["fetch"]
+
+    assert (fetch["ended"], fetch["counts_known"], fetch["listed"]) == (ended, True, 1)
+
+
+@pytest.mark.parametrize(
+    ("days", "warning"), [(15, None), (14, "soon"), (0, "soon"), (-1, "ended")]
+)
+def test_the_status_warns_from_14_days_before_the_garmin_key_ends(
+    make_app_client: Callable[..., TestClient], days: int, warning: str | None
+) -> None:
+    # No athlete yet: today is the server's, in UTC.
+    ends = NOW.date() + timedelta(days=days)
+    api = make_app_client(garmin_api_key="made-up-garmin-key", garmin_key_ends=ends)
+
+    answer = api.get(STATUS)
+
+    garmin = answer.json()["garmin"]
+    assert (garmin["key_ends"], garmin["key_warning"]) == (ends.isoformat(), warning)
+    assert "made-up-garmin-key" not in answer.text
+
+
+def test_the_garmin_key_ends_on_the_athletes_calendar(
+    make_app_client: Callable[..., TestClient], server: FakeIntervals
+) -> None:
+    api = make_app_client(garmin_api_key="made-up-garmin-key", garmin_key_ends=date(2026, 11, 22))
+    serve_a_sync(server)
+    assert api.post(RUN).is_success
+    # Past midnight in UTC, and still the evening of the 22nd where the athlete is.
+    api.app.state.clock = lambda: datetime(2026, 11, 23, 2, 0, tzinfo=UTC)  # type: ignore[attr-defined]
+
+    assert api.get(STATUS).json()["garmin"]["key_warning"] == "soon"
+
+
+def test_without_a_garmin_key_the_status_says_nothing_of_the_fetch_nor_of_its_end(
+    make_app_client: Callable[..., TestClient], migrated_database: str
+) -> None:
+    api = make_app_client(garmin_key_ends=NOW.date())
+    api.get(STATUS)
+    add_fetch(migrated_database, "done", listed=1, here_already=1)
 
     assert api.get(STATUS).json()["garmin"] is None
