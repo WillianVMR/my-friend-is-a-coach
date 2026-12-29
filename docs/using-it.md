@@ -364,6 +364,11 @@ save is lost. The language belongs to your account and follows it to every devic
 Before you log in, and for as long as your account has never chosen, it is your browser's language,
 or the one that browser used here last, and English when it is none of the three.
 
+Published sessions take their names in Intervals.icu, and so on the watch, in the language saved
+here. An account that has never saved one keeps English names there, whatever the screen speaks. After
+you save another language, the coming sessions whose names change are sent again at the next publish,
+the daily one included, over anything you edited by hand on them in Intervals.icu.
+
 ## Thresholds
 
 The **Settings** screen keeps your thresholds, a group per sport: the bike's FTP,
