@@ -31707,7 +31707,8 @@ It has four pull requests:
   page, and it is not built: the athlete decided so on 2026-12-29, on the counts of that day
   (below, "The athlete's decision"). They had taken away its wait for the verdict on Garmin's
   door that same day.
-- **4.** The coach. It waits for the athlete's yes and for the paid real-call check (15.5).
+- **4.** The coach. The athlete said yes on 2026-12-29. It is not built yet, and nothing of it is
+  pushed before the athlete's paid real-call check held (15.5).
 
 **Pull request 1, the check-in recorded.** Built on 2026-12-29 on `check-in/record`: the table
 (migration 0047, 6), the rules (`app/athlete/check_in.py`), the three routes
@@ -31858,8 +31859,9 @@ workouts on the watch or would start, and answered "No, don't build it".
 - **What exists.** Nothing of the second half: no column, no migration, nothing in the sync or on
   the page. The check stays, as a command a person runs. The numbers R817 to R820, kept for the
   second half, stay unused.
-- **The four pull requests.** 1, 2 and the first half of 3 are built. 4, the coach, still waits for
-  the athlete's yes and for the paid real-call check (15.5).
+- **The four pull requests.** 1, 2 and the first half of 3 are built. 4, the coach, has the
+  athlete's yes of 2026-12-29 and is not built yet; it waits for the paid real-call check (15.5)
+  before its push.
 
 ---
 
