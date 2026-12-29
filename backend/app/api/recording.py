@@ -35,11 +35,20 @@ It reads stored rows, writes nothing and asks Intervals.icu nothing. The rules:
    altitude to look for them on; an empty list when there is one and it holds none. A
    climb says power by rule 4's condition and pace on a run alone. Each number is rounded
    once, by `nearest_whole`, from the climb's own: the gradient to a tenth of a percent, a
-   half going up. So a gain and the two altitudes beside it may differ by a metre.
+   half going up. So a gain and the two altitudes beside it may differ by a metre, and so
+   may a length and the two distances.
+12. **The gradient** of a point, wherever the altitude of rule 4 is drawn and there is a road
+   to read it on, is the slope of the grade factor's profile (`app.athlete.grade`, its own
+   functions) over its `WINDOW_M` metres centred on the distance the point reached, before
+   that distance is rounded. Towards the two ends of the road the window is held inside it.
+   It is as read, nothing cut off, in whole percent, a half going up: 2.5 is 3 and -2.5 is
+   -2. A point without a distance has none. Null as a whole without a distance or where the
+   profile is shorter than the window; when it is not null, the altitude and the distance
+   are not either.
 
-`drawn` is the arithmetic of rules 4 to 8 and `recording_climbs` that of rule 11, both
-pure: no database and no clock. They answer the response's own models, so they stand here
-rather than beside the thinning.
+`drawn` is the arithmetic of rules 4 to 8 and 12, with `gradients` for the last, and
+`recording_climbs` that of rule 11, all pure: no database and no clock. They answer the
+response's own models, so they stand here rather than beside the thinning.
 """
 
 import math
@@ -58,6 +67,7 @@ from app.adaptation.reads import channels
 from app.adaptation.thinned import thin
 from app.api.activities import NOT_FOUND, FlaggedStretch, flagged_stretches
 from app.api.matched import WORK_UNMEASURED, RecordingWork, recording_work, touches
+from app.athlete import grade
 from app.athlete.quality import HEART_RATE_FLOOR, POWER_CEILING_WATTS
 from app.athlete.thresholds import today_of
 from app.auth.accounts import session_athlete
@@ -127,6 +137,9 @@ class ClimbRow(BaseModel):
     # Whole metres, the gain from its start to its top.
     length_m: int
     gain_m: int
+    # Whole metres along the recording's distance, for the mark on the profile.
+    start_distance_m: int
+    end_distance_m: int
     # The gain over the length, to one decimal.
     gradient_percent: float
     # Whole metres climbed per hour of the clock.
@@ -174,6 +187,11 @@ class Recording(BaseModel):
     pace: PaceDrawn | None
     # Whole metres, the mean of each point.
     altitude: list[int | None] | None
+    # Whole percent, a descent below 0: the slope of the road around the distance each point
+    # reached. Null where the altitude or the distance is, and on a road too short for it.
+    gradient_percent: list[int | None] | None
+    # The metres a gradient is read over. Given exactly when the gradients are.
+    gradient_window_m: int | None
     # The work of the key session the activity carried out, step by step. Null unless drawn,
     # and for an activity that carried out no key session with a work step.
     work: RecordingWork | None
@@ -259,6 +277,8 @@ def _not_drawn(state: Literal["not_fetched", "refused", "none"], sentence: str) 
         heart_rate=None,
         pace=None,
         altitude=None,
+        gradient_percent=None,
+        gradient_window_m=None,
         work=None,
         climbs=None,
     )
@@ -321,6 +341,9 @@ def drawn(
         altitude = _whole(read["altitude"].mean)
     if power is None and heart_rate is None and pace is None and altitude is None:
         return None
+    gradient = None
+    if altitude is not None and "distance" in read:
+        gradient = gradients(read["distance"].last, time, used["distance"], used["altitude"])
     return Recording(
         state="drawn",
         sentence=None,
@@ -332,9 +355,29 @@ def drawn(
         heart_rate=heart_rate,
         pace=pace,
         altitude=altitude,
+        gradient_percent=gradient,
+        gradient_window_m=None if gradient is None else grade.WINDOW_M,
         work=None,
         climbs=None,
     )
+
+
+def gradients(
+    reached: Sequence[float | None],
+    time: Sequence[float],
+    distance: Sequence[float],
+    altitude: Sequence[float],
+) -> list[int | None] | None:
+    """The road's gradient at each distance reached (rule 12); None without a profile."""
+    profile = grade.profile_of(grade.rises_of(time, distance, altitude), grade.WINDOW_M)
+    if profile is None:
+        return None
+    return [
+        None
+        if point is None
+        else nearest_whole(grade.slope_at(*profile, point, grade.WINDOW_M) * 100)
+        for point in reached
+    ]
 
 
 def recording_climbs(
@@ -380,6 +423,8 @@ def climb_row(ascent: Ascent, flagged: Sequence[tuple[float, float]]) -> ClimbRo
         seconds=ascent.seconds,
         length_m=nearest_whole(ascent.length),
         gain_m=nearest_whole(ascent.gain),
+        start_distance_m=nearest_whole(ascent.start_m),
+        end_distance_m=nearest_whole(ascent.end_m),
         # Whole tenths of a percent, then the tenths as a percent.
         gradient_percent=nearest_whole(ascent.gradient * 1000) / 10,
         climb_rate_m_per_h=nearest_whole(climb_rate(ascent.gain, ascent.seconds)),

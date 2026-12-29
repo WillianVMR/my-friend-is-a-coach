@@ -1,7 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ComponentProps } from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { formatClock } from '../format'
 import { comesBefore } from '../test/read'
 import { LineChart } from './LineChart'
@@ -269,6 +269,212 @@ describe('a chart over the seconds of a recording', () => {
     expect(onChoose.mock.calls).toEqual(
       [19, 21, 30, 10, 0, 49].map((index) => [index, 'keys']),
     )
+  })
+})
+
+describe('a chart over the metres of a road', () => {
+  const road = (
+    metres: (number | null)[],
+    values: (number | null)[],
+    options: Partial<ComponentProps<typeof LineChart>> = {},
+  ) =>
+    record([], values, {
+      axis: { kind: 'distance', metres },
+      describe: () => '',
+      ...options,
+    })
+  const at = (share: number) => PLOT.left + share * (PLOT.right - PLOT.left)
+
+  it('gives every metre the same room, from the first to the last', () => {
+    const { corners } = road([200, 300, 1300, 2200], [1, 2, 3, 4])
+
+    const places = corners().map(({ x }) => x)
+    const wanted = [0, 0.05, 0.55, 1].map(at)
+    expect(places).toHaveLength(4)
+    places.forEach((x, index) => expect(x).toBeCloseTo(wanted[index]!, 1))
+  })
+
+  it.each([
+    [600, ['0 m', '100 m', '200 m', '300 m', '400 m', '500 m', '600 m']],
+    [2600, ['0 km', '0.5 km', '1 km', '1.5 km', '2 km', '2.5 km']],
+    [84_000, ['0 km', '20 km', '40 km', '60 km', '80 km']],
+    [900_000, ['0 km', '200 km', '400 km', '600 km', '800 km']],
+  ])('labels %i metres at round distances', (length, names) => {
+    const { bottom } = road([0, length], [1, 2])
+
+    expect(bottom().map((tick) => tick.name)).toEqual(names)
+  })
+
+  it('labels only what lies between a start and an end that are not round', () => {
+    const { bottom } = road([140, 1030], [1, 2])
+
+    expect(bottom().map((tick) => tick.name)).toEqual([
+      '0.2 km',
+      '0.4 km',
+      '0.6 km',
+      '0.8 km',
+      '1 km',
+    ])
+  })
+
+  describe('at the width of a phone', () => {
+    const PHONE = 327
+    beforeEach(() => {
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(
+        new DOMRect(0, 0, PHONE, 150),
+      )
+    })
+    afterEach(() => vi.restoreAllMocks())
+
+    it.each([
+      [8100, ['0 km', '2 km', '4 km', '6 km', '8 km']],
+      [7900, ['0 km', '2 km', '4 km', '6 km']],
+      [900, ['0 m', '200 m', '400 m', '600 m', '800 m']],
+      [84_000, ['0 km', '20 km', '40 km', '60 km', '80 km']],
+      [120_000, ['0 km', '50 km', '100 km']],
+    ])('labels %i metres', (length, names) => {
+      const { bottom } = road([0, length], [1, 2], { left: 48 })
+
+      expect(bottom().map((tick) => tick.name)).toEqual(names)
+    })
+
+    it('keeps every label clear of the next and of the edges', () => {
+      for (let length = 50; length < 400_000; length = length * 1.03 + 1) {
+        const { bottom } = road([0, length], [1, 2], { left: 48 })
+        const labels = bottom().map(({ x, name }) => {
+          const half = (name.length * 7) / 2
+          return { from: x - half, to: x + half }
+        })
+        cleanup()
+
+        expect(labels.length).toBeGreaterThanOrEqual(3)
+        expect(labels[0]!.from).toBeGreaterThanOrEqual(0)
+        expect(labels.at(-1)!.to).toBeLessThanOrEqual(PHONE)
+        labels.slice(1).forEach((label, index) => {
+          expect(label.from).toBeGreaterThan(labels[index]!.to)
+        })
+      }
+    })
+  })
+
+  it('draws a road from 0 when its first point is a few metres down it', () => {
+    const near = road([60, 40_000, 80_000], [1, 2, 3])
+    expect(near.bottom()[0]).toMatchObject({ name: '0 km', x: PLOT.left })
+    expect(near.corners()[1]!.x).toBeCloseTo(at(0.5), 1)
+    cleanup()
+
+    const far = road([2000, 40_000, 80_000], [1, 2, 3])
+    expect(far.bottom()[0]!.name).toBe('20 km')
+  })
+
+  it('draws no point without a distance, and breaks the lines there', () => {
+    const { chart, corners } = road([0, null, 100, 200], [1, 2, 3, 4], {
+      dots: true,
+      range: [1, 2, 3, 4].map((low) => ({ low, high: low + 1 })),
+    })
+
+    const line = chart.querySelector('path[data-series]')!.getAttribute('d')!
+    expect(line.match(/M/g)).toHaveLength(2)
+    expect(corners()).toHaveLength(3)
+    expect(chart.querySelectorAll('circle[data-mark]')).toHaveLength(3)
+    const shade = chart.querySelector('path[data-range]')!.getAttribute('d')!
+    expect(shade.match(/M/g)).toHaveLength(2)
+  })
+
+  it('marks the point shown, and nothing when it has no distance', () => {
+    const shown = road([0, 50, 100], [1, 2, 3], { shown: 1 })
+    expect(shown.chart.querySelector('circle')!.getAttribute('cx')).toBe(
+      String(at(0.5)),
+    )
+    const lines = shown.chart.querySelectorAll('line').length
+
+    const none = road([0, null, 100], [1, 2, 3], { shown: 1 })
+    expect(none.chart.querySelector('circle')).toBeNull()
+    expect(none.chart.querySelectorAll('line')).toHaveLength(lines - 1)
+  })
+
+  it('chooses the nearest point with a distance, the first of those at one place', () => {
+    const onChoose = vi.fn()
+    // A stop: the points 2 to 4 stand at 100 metres, the first of them silent.
+    const { chart } = road([0, null, 100, 100, 100, 200], [1, 2, 3, 4, 5, 6], {
+      drawnOnly: true,
+      onChoose,
+    })
+    const chosenAt = (share: number) => {
+      fireEvent.pointerMove(chart, { pointerType: 'mouse', clientX: at(share) })
+      return onChoose.mock.lastCall
+    }
+
+    expect(chosenAt(0.02)).toEqual([0, 'mouse'])
+    expect(chosenAt(0.45)).toEqual([2, 'mouse'])
+    expect(chosenAt(0.55)).toEqual([2, 'mouse'])
+    expect(chosenAt(0.95)).toEqual([5, 'mouse'])
+  })
+
+  it('steps with the keys over the points without a distance', async () => {
+    const user = userEvent.setup()
+    const onChoose = vi.fn()
+    const metres = [null, 0, null, null, 100, 200, null]
+    const { chart } = road(metres, [1, 2, 3, 4, 5, 6, 7], {
+      shown: 1,
+      onChoose,
+    })
+
+    chart.focus()
+    await user.keyboard('{ArrowRight}{ArrowLeft}{PageUp}{Home}{End}')
+    expect(onChoose.mock.calls.map(([index]) => index)).toEqual([4, 1, 5, 1, 5])
+  })
+
+  it('steps from a point that has no distance to the ones beside it', async () => {
+    const user = userEvent.setup()
+    const onChoose = vi.fn()
+    const { chart } = road([0, 50, null, 100, 200], [1, 2, 3, 4, 5], {
+      shown: 2,
+      onChoose,
+    })
+
+    chart.focus()
+    await user.keyboard('{ArrowLeft}{ArrowRight}')
+    expect(onChoose.mock.calls.map(([index]) => index)).toEqual([1, 3])
+  })
+
+  it('draws boxes between their metres, cut to the road, and no stretches', () => {
+    const { rects } = road([0, 500, 1000], [10, 20, 30], {
+      boxes: [
+        { from: 250, to: 500, low: 10, high: 20 },
+        { from: 800, to: 1500, low: 20, high: 30 },
+        { from: 1200, to: 1500, low: 20, high: 30 },
+      ],
+      stretches: [{ from: 100, to: 200 }],
+    })
+
+    const [first, second, ...others] = rects('data-box')
+    expect(others).toEqual([])
+    expect(first!.left).toBeCloseTo(at(0.25))
+    expect(first!.right).toBeCloseTo(at(0.5))
+    expect(second!.left).toBeCloseTo(at(0.8))
+    expect(second!.right).toBeCloseTo(PLOT.right)
+    expect(rects('data-stretch')).toEqual([])
+  })
+
+  it('takes the height and the left edge it is given', () => {
+    const { chart, corners } = road([0, 100], [1, 2], { height: 150, left: 48 })
+
+    expect(chart.getAttribute('height')).toBe('150')
+    expect(corners()[0]!.x).toBeCloseTo(48)
+  })
+
+  it('draws a road of one point, or of none, and chooses nothing on that one', () => {
+    const one = road([30], [200])
+    expect(one.corners()).toHaveLength(1)
+
+    const onChoose = vi.fn()
+    const none = road([null, null], [1, 2], { onChoose })
+    fireEvent.pointerMove(none.chart, { pointerType: 'mouse', clientX: 300 })
+    expect(onChoose).not.toHaveBeenCalled()
+    for (const { chart } of [one, none]) {
+      expect(chart.outerHTML).not.toContain('NaN')
+    }
   })
 })
 

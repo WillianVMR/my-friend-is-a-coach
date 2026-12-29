@@ -264,6 +264,75 @@ function agrees(recording: Recording) {
   }
 }
 
+/** The gradients, against the heights and the distances the charts show. */
+function slopes(recording: Recording) {
+  const { gradient_percent, gradient_window_m, altitude, distance_m } =
+    recording
+  expect(gradient_window_m).toBe(100)
+  expect(gradient_percent).toHaveLength(recording.seconds.length)
+  gradient_percent!.forEach((one, index) => {
+    expect(one === null).toBe(distance_m![index] === null)
+    expect(Number.isInteger(one ?? 0)).toBe(true)
+  })
+  for (const row of recording.climbs!.climbs) {
+    expect(
+      Math.abs(row.end_distance_m - row.start_distance_m - row.length_m),
+    ).toBeLessThanOrEqual(1)
+    // Its points on the road climb as steeply, on average, as the row says.
+    const on = gradient_percent!.filter((one, index) => {
+      const at = distance_m![index] ?? null
+      return (
+        one !== null &&
+        at !== null &&
+        at >= row.start_distance_m &&
+        at <= row.end_distance_m
+      )
+    }) as number[]
+    const mean = on.reduce((sum, one) => sum + one, 0) / on.length
+    expect(Math.abs(mean - row.gradient_percent)).toBeLessThan(1)
+    // And the box on the profile starts at the height of the road there.
+    const start = distance_m!.findIndex(
+      (at) => at !== null && at >= row.start_distance_m,
+    )
+    expect(Math.abs(altitude![start]! - row.from_altitude_m)).toBeLessThan(7)
+  }
+}
+
+describe('the gradients of a recording of the mock', () => {
+  it.each(['long-ride', 'key-run', 'long-ride?recording=flat'])(
+    'are given at each point of %s',
+    (address) => {
+      const [named, scene] = address.split('?')
+      const { recording } = open(named!, scene && `?${scene}`)
+      slopes(recording)
+    },
+  )
+
+  it('go down as well as up on the long ride, and stay low on the flat one', () => {
+    const of = (scene = '') =>
+      open('long-ride', scene).recording.gradient_percent!.filter(
+        (one) => one !== null,
+      )
+    expect(Math.min(...of())).toBeLessThan(-1)
+    expect(Math.max(...of())).toBeGreaterThan(3)
+    expect(Math.max(...of('?recording=flat').map(Math.abs))).toBeLessThan(3)
+  })
+
+  it.each([
+    'steady-ride',
+    'key-ride',
+    'key-swim',
+    'long-ride?recording=none',
+    'long-ride?recording=refused',
+    'long-ride?recording=not-fetched',
+  ])('are not there on %s', (address) => {
+    const [named, scene] = address.split('?')
+    const { recording } = open(named!, scene && `?${scene}`)
+    expect(recording.gradient_percent).toBeNull()
+    expect(recording.gradient_window_m).toBeNull()
+  })
+})
+
 describe('the climbs of a recording of the mock', () => {
   it("has a ride's one long climb, with power", () => {
     const { recording } = open('long-ride')

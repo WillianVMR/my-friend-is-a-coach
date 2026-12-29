@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type {
@@ -112,17 +112,19 @@ describe('a recording that is drawn', () => {
       Power: '182 W',
       'Heart rate': '118 bpm',
       Altitude: '742 m',
+      Gradient: '0%',
       Distance: '0.0 km',
     })
     expect(captions(recording)).toEqual([
       'Power (W)',
       'Heart rate (bpm)',
       'Altitude (m)',
+      'Altitude profile (m)',
     ])
     expect(screen.getAllByRole('slider')).toHaveLength(1)
     const [first, ...others] = pictures(recording)
     expect(first).toBe(await slider())
-    expect(others).toHaveLength(2)
+    expect(others).toHaveLength(3)
     for (const one of others) {
       expect(one).toHaveAttribute('aria-hidden', 'true')
     }
@@ -838,6 +840,8 @@ const CLIMB: ClimbRow = {
   seconds: 1500,
   length_m: 2140,
   gain_m: 118,
+  start_distance_m: 40,
+  end_distance_m: 80,
   gradient_percent: 5.6,
   climb_rate_m_per_h: 934,
   from_altitude_m: 742,
@@ -865,7 +869,7 @@ const CLIMB_HEADS = [
   'Heart rate',
 ]
 const CLIMB_BOXES =
-  'On the altitude chart, the shaded boxes are the climbs: each from its start to its top, as tall as the height gained.'
+  'On the altitude charts, the shaded boxes are the climbs: each from its start to its top, as tall as the height gained.'
 const RULE = 'A climb here is 500 m or longer at an average of 3% or steeper.'
 const ON_THE_CLOCK =
   "The time is on the recording's clock, so a pause on the way up counts."
@@ -1085,5 +1089,145 @@ describe('the climbs behind the altitude', () => {
     await climbsTable()
     expect(await boxes()).toEqual([0, 0])
     expect(screen.queryByText(CLIMB_BOXES)).toBeNull()
+  })
+})
+
+describe('the altitude over the road', () => {
+  /** The ride with the road's gradient, over a window that is not the one in use. */
+  const HILLY: Recording = {
+    ...RIDE,
+    gradient_percent: [0, 4, null, -3],
+    gradient_window_m: 120,
+  }
+  const PROFILE_NOTE =
+    'The altitude profile runs over distance, so the line is steeper where the road is steeper. The altitude chart above it runs over time.'
+  const GRADIENT_NOTE =
+    'The gradient at a point is read over a stretch of 120 m of road with the point in its middle.'
+
+  /** Where the point shown stands on a chart, by its dot; null without one. */
+  const dotOn = (chart: Element) => chart.querySelector('circle:last-of-type')
+
+  it('is one more chart after the altitude, by the metres of the road', async () => {
+    openWith({ ...HILLY, flags: [SPIKE] })
+
+    await slider()
+    const recording = await section()
+    expect(captions(recording)).toEqual([
+      'Power (W)',
+      'Heart rate (bpm)',
+      'Altitude (m)',
+      'Altitude profile (m)',
+    ])
+    const [, , clock, road] = pictures(recording)
+    const bottom = (chart: Element) =>
+      [...chart.querySelectorAll('[data-axis="bottom"]')].map(
+        (one) => one.textContent,
+      )
+    expect(bottom(clock!)).toEqual(['0:00:00', '0:00:10'])
+    expect(bottom(road!)).toEqual([
+      '0.2 km',
+      '0.4 km',
+      '0.6 km',
+      '0.8 km',
+      '1 km',
+    ])
+    // The same line in the same color, and nothing hatched on it.
+    const lineOf = (chart: Element) => chart.querySelector('path[data-series]')!
+    expect(lineOf(road!).getAttribute('stroke')).toBe(
+      lineOf(clock!).getAttribute('stroke'),
+    )
+    expect(clock!.querySelectorAll('rect[data-stretch]')).toHaveLength(1)
+    expect(road!.querySelector('rect[data-stretch]')).toBeNull()
+    expect(road).toHaveAttribute('aria-hidden', 'true')
+    expect(screen.getByText(PROFILE_NOTE)).toBeInTheDocument()
+    expect(screen.getByText(GRADIENT_NOTE)).toBeInTheDocument()
+  })
+
+  it('is not there without a gradient, nor is anything said of it', async () => {
+    openWith(RIDE)
+
+    await slider()
+    expect(pictures(await section())).toHaveLength(3)
+    expect(within(await section()).queryByText(/profile|gradient/i)).toBeNull()
+  })
+
+  it('gives the gradient of the moment, and says when it has none', async () => {
+    const user = userEvent.setup()
+    openWith(HILLY)
+    const chart = await slider()
+
+    chart.focus()
+    await user.keyboard('{ArrowRight}')
+    expect(figures(moment('0:00:05'))).toHaveProperty('Gradient', '4%')
+    expect(chart).toHaveAttribute(
+      'aria-valuetext',
+      'At 0:00:05: power 210 W, highest 260 W; heart rate 124 bpm, highest 126 bpm; altitude 744 m; gradient 4%; distance 0.1 km',
+    )
+
+    await user.keyboard('{ArrowRight}')
+    expect(figures(moment('0:00:10'))).toHaveProperty('Gradient', '–')
+    expect(chart.getAttribute('aria-valuetext')).toContain(
+      'gradient no reading',
+    )
+
+    await user.keyboard('{ArrowRight}')
+    expect(figures(moment('0:00:15'))).toHaveProperty('Gradient', '−3%')
+  })
+
+  it('has the gradient in the table of every point', async () => {
+    const user = userEvent.setup()
+    openWith(HILLY)
+    await user.click(
+      await screen.findByRole('button', { name: 'Show as table' }),
+    )
+
+    const rows = cellsOf(
+      screen.getByRole('table', { name: 'The recording, point by point' }),
+    )
+    expect(rows.map((row) => row.slice(-2))).toEqual([
+      ['Gradient', 'Distance'],
+      ['0%', '0.0 km'],
+      ['4%', '0.1 km'],
+      ['–', '–'],
+      ['−3%', '1.1 km'],
+    ])
+  })
+
+  it('moves the moment of every chart, and follows it', async () => {
+    const user = userEvent.setup()
+    openWith(HILLY)
+    const first = await slider()
+    const [, , clock, road] = pictures(await section())
+    const before = dotOn(clock!)!.getAttribute('cx')
+
+    // The far end of the road is the last point, though the pause lies before it.
+    fireEvent.pointerDown(road!, { pointerType: 'touch', clientX: 600 })
+    expect(moment('0:00:15')).toBeInTheDocument()
+    expect(first).toHaveAttribute('aria-valuenow', '3')
+    expect(dotOn(clock!)!.getAttribute('cx')).not.toBe(before)
+
+    first.focus()
+    await user.keyboard('{Home}')
+    expect(dotOn(road!)!.getAttribute('cx')).toBe('48')
+    // The pause has no place on the road.
+    await user.keyboard('{ArrowRight}{ArrowRight}')
+    expect(dotOn(road!)).toBeNull()
+  })
+
+  it('has the climbs behind it too, by where they lie on the road', async () => {
+    openWith({
+      ...HILLY,
+      climbs: climbing([
+        { ...CLIMB, start_distance_m: 580, end_distance_m: 1120 },
+      ]),
+    })
+
+    await slider()
+    expect(await boxes()).toEqual([0, 0, 1, 1])
+    const box = pictures(await section())[3]!.querySelector('rect[data-box]')!
+    // From half of the way to its end: 48 to 628 are 40 to 1120 metres.
+    expect(Number(box.getAttribute('x'))).toBeCloseTo(338)
+    expect(Number(box.getAttribute('width'))).toBeCloseTo(290)
+    expect(screen.getAllByText(CLIMB_BOXES)).toHaveLength(1)
   })
 })

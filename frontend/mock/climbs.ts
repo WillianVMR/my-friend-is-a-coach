@@ -5,10 +5,11 @@ import type {
 } from '../src/api/types.ts'
 
 /**
- * The climbs of an invented road: a copy of the server's rule for the mock's
- * invented roads only. The server's (`backend/app/adaptation/ascents.py`) is
- * the rule, and the app works no climb out. The copy is here so that each
- * climb's numbers and its box agree with the invented charts.
+ * The climbs of an invented road, and its gradients: a copy of the server's rule for the mock's
+ * invented roads only. The server's (`backend/app/adaptation/ascents.py`,
+ * and rule 12 of `backend/app/api/recording.py`) is the rule, and the app works
+ * neither out. The copy is here so that the numbers and the boxes agree
+ * with the invented charts.
  */
 
 /** One reading a second, null where there is none. */
@@ -36,13 +37,8 @@ interface Held {
   speed: Samples | null
 }
 
-/** Null where there is no road to look on, an empty list where it has no climb. */
-export function climbsOf(
-  metres: Samples,
-  altitude: Samples,
-  held: Held,
-  flags: FlaggedStretch[],
-): RecordingClimbs | null {
+/** The road by its distance and its height, null for one shorter than a window. */
+function roadOf(metres: Samples, altitude: Samples) {
   // Each distance further than all before it, with its height there.
   const road: { at: number; height: number }[] = []
   metres.forEach((at, second) => {
@@ -74,6 +70,45 @@ export function climbsOf(
     const share = (at - before.at) / (after.at - before.at)
     return before.height + share * (after.height - before.height)
   }
+  return { first, last, heightAt }
+}
+
+/** The metres a gradient is read over. */
+export const GRADIENT_WINDOW_M = WINDOW * GRID_M
+
+/**
+ * The road's gradient at each distance reached, in whole percent: over the
+ * window around it, held inside the road. Null without a road.
+ */
+export function gradientsOf(
+  metres: Samples,
+  altitude: Samples,
+  reached: Samples,
+): (number | null)[] | null {
+  const road = roadOf(metres, altitude)
+  if (road === null) return null
+  const { first, last, heightAt } = road
+  return reached.map((at) => {
+    if (at === null) return null
+    const low = Math.min(
+      Math.max(at - GRADIENT_WINDOW_M / 2, first.at),
+      last.at - GRADIENT_WINDOW_M,
+    )
+    const rise = heightAt(low + GRADIENT_WINDOW_M) - heightAt(low)
+    return Math.round((100 * rise) / GRADIENT_WINDOW_M)
+  })
+}
+
+/** Null where there is no road to look on, an empty list where it has no climb. */
+export function climbsOf(
+  metres: Samples,
+  altitude: Samples,
+  held: Held,
+  flags: FlaggedStretch[],
+): RecordingClimbs | null {
+  const road = roadOf(metres, altitude)
+  if (road === null) return null
+  const { first, last, heightAt } = road
   const steps = Math.floor((last.at - first.at) / GRID_M)
   const read = Array.from({ length: steps + 1 + WINDOW }, (_, point) =>
     heightAt(first.at + (point - HALF) * GRID_M),
@@ -127,6 +162,8 @@ export function climbsOf(
       seconds,
       length_m: length,
       gain_m: Math.round(gain),
+      start_distance_m: Math.round(first.at + start * GRID_M),
+      end_distance_m: Math.round(first.at + top * GRID_M),
       gradient_percent: Math.round((1_000 * gain) / length) / 10,
       climb_rate_m_per_h: Math.round((3_600 * gain) / seconds),
       from_altitude_m: Math.round(heights[start]!),

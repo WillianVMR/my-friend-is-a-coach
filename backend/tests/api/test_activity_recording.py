@@ -49,6 +49,8 @@ NOTHING_DRAWN = {
     "heart_rate": None,
     "pace": None,
     "altitude": None,
+    "gradient_percent": None,
+    "gradient_window_m": None,
     "work": None,
     "climbs": None,
 }
@@ -181,8 +183,10 @@ def test_a_ride_is_drawn(api: TestClient, engine: Engine, athlete: Athlete) -> N
         "heart_rate": {"mean": [130, 131, 132, 133], "highest": [130, 131, 132, 133]},
         "pace": None,
         "altitude": [700, 700, 701, 702],
+        # 24 m of road, too short to read a gradient or to look for a climb on.
+        "gradient_percent": None,
+        "gradient_window_m": None,
         "work": None,
-        # 24 m of road, too short to look for a climb on.
         "climbs": None,
     }
 
