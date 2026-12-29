@@ -234,6 +234,17 @@ run. The time leaves out a stop at the foot or at the top, and counts a pause on
 **Flagged** means here what it means for a repeat. Nothing is judged: the application does not
 say whether a climb went well. When the road has no such climb, one sentence says so.
 
+**The route of a workout outdoors.** Press **Show the route** under the charts to see the line
+you followed, with north at the top, where you started and finished, and the climbs as thicker,
+darker stretches. A dot on it is the moment shown in the charts: move along a chart and the dot
+moves, or move along the line and the charts follow. It is the shape of your route and nothing more:
+there is no map behind it, and nothing says where it is. The application asks Intervals.icu for
+it when you press, and keeps neither your positions nor the shape.
+
+Only a workout that came through Intervals.icu has the button, as one your watch sent there. A
+workout indoors or in a pool, and a file you uploaded, have none. If the recording holds no
+positions, or Intervals.icu cannot be reached, one sentence says so.
+
 ## Steady work
 
 The page of a ride on the trainer has one part more, **Steady work**, under the recording. In a
