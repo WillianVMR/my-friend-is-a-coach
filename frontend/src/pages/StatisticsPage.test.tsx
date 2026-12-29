@@ -643,6 +643,7 @@ describe('the group of the data checks', () => {
     '/api/v1/stats/compliance?weeks=12',
     '/api/v1/stats/distribution?weeks=12',
     '/api/v1/stats/load?sport=all',
+    '/api/v1/stats/pace-curve',
     '/api/v1/stats/power-curve',
     '/api/v1/stats/volume?weeks=12',
     '/api/v1/stats/wellness?days=90',
@@ -661,6 +662,7 @@ describe('the group of the data checks', () => {
       'Intensity',
       'Sessions done as planned',
       'Power curve',
+      'Pace curve',
       'Recovery signals',
     ]) {
       const section = await screen.findByRole('region', { name })
@@ -697,6 +699,7 @@ describe('the group of the data checks', () => {
       'Intensity',
       'Sessions done as planned',
       'Power curve',
+      'Pace curve',
       'Recovery signals',
       'Data checks',
     ])
