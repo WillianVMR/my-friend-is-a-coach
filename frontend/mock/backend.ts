@@ -3236,8 +3236,12 @@ function altitudeAt(
   total: number,
   flat: boolean,
 ): number {
-  const low = 740 + 9 * swing(moved, 900)
-  if (one.sport === 'run') return low + 14 * swing(moved, 1_500)
+  if (one.sport === 'run') {
+    return 740 + 9 * swing(moved, 900) + 14 * swing(moved, 1_500)
+  }
+  // The low hills are at their highest at the climb's top, so that the road
+  // goes on rising no further than where the rider stops.
+  const low = 740 + 9 * swing(moved - 0.55 * total + 900 / 4, 900)
   if (flat) return low
   const share = second / total
   const climbed =
@@ -3601,7 +3605,8 @@ function recording(
   const lastDone = done.at(-1)
   const stopFrom = lastDone
     ? Math.min(lastDone.from + lastDone.seconds + 60, moving)
-    : Math.round(total * 0.55)
+    : // Two seconds over the top, so that the climb's last metres are recorded.
+      Math.round(total * 0.55) + 2
   const stopped = (second: number) =>
     second >= stopFrom && second < stopFrom + total - moving
   const moved = (second: number) =>

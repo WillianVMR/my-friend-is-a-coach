@@ -5,10 +5,10 @@ import type {
 } from '../src/api/types.ts'
 
 /**
- * The climbs of an invented road, by the server's own rule
- * (`backend/app/adaptation/ascents.py`). The server works them out, never the
- * app; the stand-in does it in the server's place, so that each climb's
- * numbers and its box agree with the invented charts.
+ * The climbs of an invented road: a copy of the server's rule for the mock's
+ * invented roads only. The server's (`backend/app/adaptation/ascents.py`) is
+ * the rule, and the app works no climb out. The copy is here so that each
+ * climb's numbers and its box agree with the invented charts.
  */
 
 /** One reading a second, null where there is none. */
@@ -21,6 +21,10 @@ const DIP_SHARE = 0.2
 const FLAT_SHARE = 1 / 3
 const TRIM_GRADIENT = 0.02
 const GRID_M = 10
+/** A step along the road that takes more seconds than this is a stand. */
+const PAUSE_OVER = 10
+/** Two distances this near are the same one. */
+const HAIR = 1e-9
 /** The points of the grid in half a window of 100 metres. */
 const HALF = 5
 const WINDOW = 2 * HALF
@@ -39,12 +43,12 @@ export function climbsOf(
   held: Held,
   flags: FlaggedStretch[],
 ): RecordingClimbs | null {
-  // Each second that went further than all before it, with its height there.
-  const road: { at: number; height: number; second: number }[] = []
+  // Each distance further than all before it, with its height there.
+  const road: { at: number; height: number }[] = []
   metres.forEach((at, second) => {
     const height = altitude[second] ?? null
     if (at === null || height === null) return
-    if (at > (road.at(-1)?.at ?? -Infinity)) road.push({ at, height, second })
+    if (at > (road.at(-1)?.at ?? -Infinity)) road.push({ at, height })
   })
   const first = road[0]
   const last = road.at(-1)
@@ -79,6 +83,7 @@ export function climbsOf(
     meanOf(read.slice(point, point + WINDOW + 1)),
   )
 
+  const reached = reachedOf(metres)
   const climbs: ClimbRow[] = []
   let above = 0
   for (const [from, to] of walked(smoothed)) {
@@ -102,8 +107,12 @@ export function climbsOf(
     if ((100 * gain) / length < MIN_GRADIENT_PERCENT) continue
     above = top
 
-    const startsAt = road[reaching(first.at + start * GRID_M)]!.second
-    const endsAt = road[reaching(first.at + top * GRID_M)]!.second
+    const startsAt = Math.max(
+      setOff(reached, first.at + start * GRID_M),
+      climbs.at(-1)?.ends_at ?? 0,
+    )
+    const endsAt = arrived(reached, first.at + top * GRID_M)
+    if (endsAt <= startsAt) continue
     const seconds = endsAt - startsAt
     const over = (samples: Samples | null) => {
       const readings = (samples ?? [])
@@ -135,6 +144,53 @@ export function climbsOf(
     min_length_m: MIN_LENGTH_M,
     min_gradient_percent: MIN_GRADIENT_PERCENT,
   }
+}
+
+/** A distance further than any before it: the second it was reached, and the last one spent there. */
+interface Reached {
+  at: number
+  first: number
+  last: number
+}
+
+function reachedOf(metres: Samples): Reached[] {
+  const reached: Reached[] = []
+  metres.forEach((at, second) => {
+    if (at === null) return
+    const before = reached.at(-1)
+    if (!before || at > before.at) {
+      reached.push({ at, first: second, last: second })
+    } else before.last = second
+  })
+  return reached
+}
+
+const stands = (reached: Reached[], step: number) =>
+  reached[step + 1]!.first - reached[step]!.first > PAUSE_OVER
+
+/** When a climb from this distance starts: a stop at its foot, to `GRID_M`, is before it. */
+function setOff(reached: Reached[], start: number): number {
+  const beyond = reached.findIndex(({ at }) => at > start + HAIR)
+  const here = Math.max((beyond === -1 ? reached.length : beyond) - 1, 0)
+  let second = reached[here]!.last
+  for (let step = here; step < reached.length - 1; step += 1) {
+    if (step > here && reached[step + 1]!.at > start + GRID_M + HAIR) break
+    if (stands(reached, step)) second = reached[step + 1]!.first
+  }
+  return second
+}
+
+/** When a climb to this distance ends: a stop at its top, to `GRID_M`, is after it. */
+function arrived(reached: Reached[], top: number): number {
+  const beyond = reached.findIndex(({ at }) => at >= top - HAIR)
+  const there = beyond === -1 ? reached.length - 1 : beyond
+  let second = reached[there]!.first
+  const across = reached[there]!.at > top + HAIR ? there - 1 : null
+  for (let step = there - 1; step >= 0; step -= 1) {
+    if (step !== across && reached[step]!.at < top - GRID_M - HAIR) break
+    if (stands(reached, step)) second = reached[step]!.first
+  }
+  return second
 }
 
 const meanOf = (values: number[]) =>

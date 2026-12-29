@@ -276,6 +276,18 @@ describe('the climbs of a recording of the mock', () => {
     agrees(recording)
   })
 
+  it('leaves a stop at the summit out of the climb', () => {
+    const { recording } = open('long-ride')
+    const [row] = recording.climbs!.climbs
+
+    // Nothing was recorded for minutes at the top: the box ends as that begins.
+    const { seconds, altitude, point_seconds: each } = recording
+    const silent = seconds.filter((_, index) => altitude![index] === null)
+    expect(silent.length * each).toBeGreaterThan(300)
+    expect(Math.abs(silent[0]! - row!.ends_at)).toBeLessThanOrEqual(each)
+    expect(row!.climb_rate_m_per_h).toBeGreaterThan(600)
+  })
+
   it('has no power where the ride has none', () => {
     const { recording } = open('long-ride', '?sports=confirmed')
 
