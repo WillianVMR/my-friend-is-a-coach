@@ -183,9 +183,11 @@ Planning, which is the editor of a week, the preview of a change, the history, t
 report and "Adapt the rest of this week", step 7, the first half of Settings, which is the
 names of its sections, what is missing before a week, the profile, Intervals.icu, the files and
 the thresholds with what the training shows of them, step 8, its second half, which is the goal,
-availability, preferences, the coach's section and destinations, and step 9, the methodologies,
+availability, preferences, the coach's section and destinations, step 9, the methodologies,
 which is what the installed files say, a session's title with them, and the methodology section
-of Settings, are built (17). Nothing an athlete sees in production has changed: those screens
+of Settings, step 10, the older part of the Statistics screen and the numbers on a chart's axis,
+and step 11, the coach's panel and the list of what talking to the coach sends, are built (17).
+Nothing an athlete sees in production has changed: those screens
 and their sentences are translated, but only English is offered and Settings offers no language.
 A pace is shown and typed with the language's decimal mark since step 7, and an event's
 distance, a triathlon's legs and the weekly hours are typed with it since step 8 (4.4). The load
@@ -1410,9 +1412,8 @@ ruling of step 12" is the planner's.
   the month's cell, as "By hand" there. The words are one list, `sessionMarkWords` in
   `src/pages/planning/sessionWords.ts`, with the month's short forms beside it, which
   the page of a planned session reads too and, since step 4 of the languages, a
-  generated week on Planning; the preview of an edit, the history and the coach's
-  panel read its English (`sessionMarks` and `SESSION_MARKS` in `words.ts`) until
-  their own steps. A generated week whose newest
+  generated week on Planning, since step 6 the preview of an edit and the history,
+  and since step 11 the coach's panel. A generated week whose newest
   change left rules broken (`warnings`,
   16), or with no change the warning Generate stored for a load the athlete typed
   above the most (10.2, "A load taken as typed"), says "This week breaks a rule."
@@ -1444,8 +1445,8 @@ panel over the month, and the Calendar stays marked in the navigation.
   device.
 - **"Ask the coach about this"** (attach a workout, decided by the athlete on
   2026-12-15), under that line, attaches the activity to the next message to the
-  coach, by its name ("Untitled" for one without a name, as the title says; in English
-  here in every language, though the title is worded) and its day, and opens the
+  coach, by its name ("Untitled" for one without a name, as the title says, worded as
+  the title is since step 11 of the languages) and its day, and opens the
   coach's panel (4.6). It is there only while the coach is
   connected, as `GET /coach` says (16), and not while that is not known or on a
   screen shown outside the frame that holds the panel, as "Ask the coach to draft
@@ -1930,11 +1931,10 @@ is the rest of the screen: the row of a week's buttons with what they open, the 
 change, the history, "Adapt the rest of this week" and the weekly report. Since step 9
 (2026-12-29) so are a session's title and the names of templates and methodologies, each by its
 text (16, R686). In production only English is offered. The words this section quotes are the
-English ones, which those steps did not change. Still in English in every language: a title the
-coach wrote that is no template's name, the reason of a change or of a brief as the coach wrote
-it, and the message to the coach (R479). The names this section gives from
-`src/pages/planning/words.ts`, `briefLines.ts`, `reportWords.ts` and `SessionActions.tsx` are
-the English ones. A worded part calls the function beside each whose name ends in `Now`, or
+English ones, which those steps did not change. As the coach wrote them in every language: a title
+that is no template's name, and the reason of a change or of a brief. The message to the coach is
+worded since step 11 (the same day, R479). The names this section gives from
+`src/pages/planning/words.ts`, `reportWords.ts` and `SessionActions.tsx` are the English ones. A worded part calls the function beside each whose name ends in `Now`, or
 reads the catalog the English is taken from (`planWords.ts`, `briefLineWords.ts`,
 `editorWords.ts`, `historyWords.ts`, `reportBlockWords.tsx`).
 
@@ -2294,7 +2294,7 @@ history as built", below).
   under one line naming the brick, "Brick: bike, then run" (the kinds in words are
   "Bike, then run", "Swim, then bike", "Swim, then run" and "Swim, bike, then
   run", one list, `brickWords`, which Settings reads too, with `brickInLineWords` for
-  inside a line; the coach's panel reads its English, `BRICK_NAMES`), and each leg says its
+  inside a line; the coach's panel reads both since step 11 of the languages), and each leg says its
   place, "Brick, leg 1 of 2", beside its start, length and load.
   The screen finds a leg by the server's `brick` alone, never by its start or its
   sport. Each brick the week left out (`left_out`, 16) is said under the week's
@@ -2455,7 +2455,7 @@ history as built", below).
   - A generated week shows "Target load set by" after "Target load", what set the
     target in the Outline's words: "the plan's progression", "the limit on fitness
     gain", "the most your availability holds", or "this week's brief" when its brief
-    set it, with a capital where the words stand alone (`SET_BY_LABEL` and `SET_BY_NAMES` in `words.ts`; the words are of the
+    set it, with a capital where the words stand alone (`setByWords` in `planWords.ts`; the words are of the
     owner's plain-words pass of 2026-12-22). A week made
     with a brief lists, under "Set by you in this week’s brief", one line for each
     field the brief set (Load, Split, Bricks, Sports by day, Key sessions, Long
@@ -2477,8 +2477,8 @@ history as built", below).
     while the coach is connected, as `GET /coach` says (16), and nothing while that
     is not known or on a screen shown outside the frame that holds the panel. It
     opens the coach's panel on the conversation it shows and puts "Draft the brief
-    for the week Generate makes now." in the message box, in English in every
-    language until the step that words the coach's panel (R479), unsent, only while the
+    for the week Generate makes now." in the message box, in the language spoken since
+    step 11 of the languages, since it is the athlete's message (R479), unsent, only while the
     box is empty and no turn runs; the box takes the keyboard. While a turn runs it
     only opens the panel (a ruling of the orchestrator, 2026-12-08). A screen asks
     for the coach through `useAskCoach` (`src/layout/coach/askCoach.ts`), which the
@@ -3270,9 +3270,8 @@ missing activities and Garmin's door, the files, the thresholds, and what the ri
 and the swims show. Since step 8 (2026-12-29) so is the second half: the goal with its forms and
 the earlier goals, availability with its single days, preferences, the coach's section and
 destinations. Since step 9 (the same day) so is the methodology, and since step 9b (the same day)
-what each of its sources backs. One thing on the page is English in every language still, under a
-worded label: the list of what talking to the coach sends, until step 11 (R590). A source's title
-and author stay as published, and inside what it backs so do a field's path and a quotation (16).
+what each of its sources backs, and since step 11 (the same day) the list of what talking to the
+coach sends (R590). A source's title and author stay as published, and inside what it backs so do a field's path and a quotation (16).
 In production only English is offered. The words this section quotes are the English ones, which
 those steps did not change.
 
@@ -4096,8 +4095,8 @@ it, and the section works nothing out.
   (5.6).
 - **What talking to the coach sends**, a heading over the server's list
   (`sent_to_provider`, 15.5), one item per sentence, word for word, in its order.
-  Since step 8 of the languages the heading is worded, and the list under it is
-  English in every language until step 11 (R590).
+  Since step 8 of the languages the heading is worded, and since step 11 the list
+  under it is too, by the server (R590).
   Since 2026-12-22 the list is closed until its heading is pressed, on arrival at
   `/settings#coach` too: on a phone it was about a third of the page. It comes with
   the section's own read, so opening it asks for nothing.
@@ -4153,6 +4152,15 @@ every sentence about how a turn ended in `src/api/explain.ts`. The coach reads a
 explains, and since step C3 of the coach it can draft a week's brief, which the
 athlete generates from the draft's card (below); it changes nothing itself.
 Requests that change the plan are stage 4 (15.1).
+
+**Since step 11 of the languages** (2026-12-29; D23, 16, 17) the panel and its cards are worded in
+English, Portuguese and Spanish: the panel's own texts (`panelWords.ts` and `draftWords.tsx` in
+its folder), how a turn ended, what a tool reads, the refusals, and in the cards a session's
+title, a template's name and the broken rules. What the coach and the athlete write stays as
+written in every language: the reply, the reason of a draft, the purpose of a session, the
+athlete's messages, and a conversation's title. A title the coach wrote is worded only when it is
+an entry of the catalogs to the letter (R729). In production only English is offered. The words
+this section quotes are the English ones, which that step did not change.
 
 - **Where it opens.** The header has a button, Coach, on every screen (decided by
   the athlete on 2026-12-08). It opens and closes the panel. The panel is put on the
@@ -4287,6 +4295,7 @@ Requests that change the plan are stage 4 (15.1).
   and the number with a full stop, then "Check it before you rely on it."; for
   several, "The application did not give these numbers:" and the numbers,
   separated by commas, with a full stop, then "Check them before you rely on them."
+  In Portuguese and Spanish, where a decimal has a comma, "; " separates them.
   The numbers are as the server lists them.
 - **A draft of a week's brief** (step C3 of the coach,
   `frontend/src/layout/coach/DraftCard.tsx`). Under the last reply of a turn, one
@@ -4299,9 +4308,7 @@ Requests that change the plan are stage 4 (15.1).
   server's at each read. Part by part:
   - The heading "The coach's brief for the week of" its Monday "to" its Sunday.
   - One line for each part the brief set, in Planning's words and by Planning's
-    function (`briefLines`, `src/pages/planning/briefLines.ts`; in English in every
-    language until the panel is worded, where Planning itself calls `briefLinesNow`
-    since step 4 of the languages): Load, Split,
+    function (`briefLinesNow`, `src/pages/planning/briefLines.ts`): Load, Split,
     Bricks, Sports by day, Key sessions (by name, and level when one was asked),
     Long ride, Long run.
   - "Not set:" and the parts it did not set, in small letters, such as "Not set:
@@ -4330,8 +4337,6 @@ Requests that change the plan are stage 4 (15.1).
     them." when the server says the week was edited, and always "If this week was
     published, its events are removed from Intervals.icu at the next Publish.",
     with "Replace it" and "Keep it"; Keep it gives the keyboard back to the button.
-    Since step 4 of the languages the question is worded here too, among the card's
-    English lines.
   - **Generated:** "This week is planned with this brief." and a link "See it on
     Planning", which closes the panel; the week drafted is no longer shown, since
     Planning shows it as stored.
@@ -4372,10 +4377,7 @@ Requests that change the plan are stage 4 (15.1).
     wrote. A written session opens, from its own button "Purpose and steps", to its
     purpose and its steps, as the session's page says them (4.1). Then "Rules this
     week breaks", each rule where it is (the weekday and day, and the start of a
-    session's) and the server's sentence, as Planning lists a week's. The heading and
-    the sentences are in English in every language until the step of the languages that
-    words the panel (R505), and so are those of a brief's draft. So are a session's title
-    and a template's name on both cards (R690).
+    session's) and the server's sentence, as Planning lists a week's.
   - **Offered:** a button "Use this week" ("Using…" while it is sent). No question
     is asked first: the server reads the sessions from the stored draft, and the
     "Takes away:" list is the confirmation (a ruling of the checker of step C4).
@@ -4404,9 +4406,6 @@ Requests that change the plan are stage 4 (15.1).
     with the parts of Planning's impact panel (4.2), reused and not rebuilt
     (`frontend/src/pages/planning/impactParts.tsx`): the sessions that changed, the
     sums, fitness, fatigue and form on the week's Sunday, and the rules broken after.
-    Since step 5 of the languages those rules are worded here too, since step 6 all
-    these parts are, among the card's English lines, and since step 9 the sessions'
-    titles in them (R506, R543, R690).
   - **Offered:** a button "Apply this change" ("Applying…" while it is sent).
   - **Used:** "This week has this change." and a link "See it on Planning".
     **Replaced:** "A newer draft replaced this one." **Past:** "The week changed
@@ -19362,14 +19361,18 @@ would have to change the same number; the table is the list:
 | `WeekFound.title` (step 9) | `api/adapt_week.py` | `POST /adaptation/week/preview` |
 | `ReportSession.title`, `TemplateChange.name` (step 9) | `api/adaptation.py` | `GET /adaptation/report`, `GET /adaptation/planning`, `POST /adaptation/run` |
 | `OutsideSession.title` (step 9) | `api/publish.py` | `GET /publish/status` |
+| `CoachStatus.sent_to_provider` (step 11) | `api/coach.py` | `GET /coach` |
+| `TurnEnded.sentence`, `ShownAbout.title`, `ShownMessage.tools` (step 11) | `api/coach.py` | a conversation of the coach |
+| `ShownKey.name`, `ShownBrief.keys`, `ShownLeftOut.sentence`, `ShownDoubleLeftOut.sentence`, `ShownWarning.sentence`, `ShownBriefSession.title`, `ShownBriefSession.reason`, `ShownBriefWeek.limited_by`, `ShownDraftSession.title`, `ShownDraftSession.reason`, `ShownRemoved.title` (step 11) | `api/coach.py` | a conversation of the coach, in its drafts of a brief and of sessions |
+| `ToolEvent.label`, `StoppedEvent.detail`, `ErrorEvent.detail` (step 11) | `api/coach.py` | `POST /coach/conversations/{id}/messages`, in the events of its stream |
 | `CriticalPowerReading.no_fit` (pull request 1 of the curves) | `api/stats.py` | `GET /stats/power-curve` |
 | `CriticalSpeedReading.why` (pull request 1 of the curves) | `api/stats_pace_curve.py` | `GET /stats/pace-curve` |
 
 A conversation of the coach is `POST /coach/conversations` and
 `GET /coach/conversations/{id}`. Readiness, a target not shown and a session's reason are
-models that several screens share, so the routes of the coach's panel above carry these
-sentences worded already, among others still in English, until the step of that screen
-(R460). The same holds for the sentences of step 4: Settings shows what is
+models that several screens share, so the routes of the coach's panel above carried these
+sentences worded before step 11, the step of that screen, worded the others (R460).
+The same holds for the sentences of step 4: Settings shows what is
 missing before Generate and the note on the goal, and its refusals of a split and of a
 brick day are the brief's.
 
@@ -19445,29 +19448,22 @@ and has no entry of its own. Until step 5 the whole of it left in English (R471)
   sends them. A test holds that they have no entry and that no module of the application but
   `app/validation/outline.py` names `validate_outline`: the day one does, they need their
   entries first (R504).
-- The broken rules of the coach's draft of a brief and of its draft of a week's sessions
-  (`WeekWarning.sentence` in `app/chat/tools/week.py`), until step 11 of the languages, the
-  coach's panel. That model lives where the door may not be imported (R505).
 - Two or more missing things joined by a space in one refusal of Generate or of
   `GET /plan/brief`. One alone is worded, and so is each in the list of `GET /plan` (R471).
 - The two sentences of "Made from" in the wording a plan stored between 18 and 22 December
   2026, which has no entry (R437, R472).
-- Thirteen refusals that leave only on the coach's routes that use a draft: that the week
-  changed since the draft and that a session already trained is not changed by the coach
-  (`WEEK_CHANGED`, `TRAINED`), the ten of a week the coach wrote (`app/planner/written.py`)
-  and "A newer draft replaced this one" (`NEWER_DRAFT` in `app/api/coach.py`). They wait for
-  step 11: two of the coach's cards test that a refusal starts with their own English. A test
-  holds that they have no entry, with the sentences that never leave the server, an outcome's of 13.2 among them (R542).
+- The sentences that never leave the server, an outcome's of 13.2 among them, and the five that
+  `app/chat/sentences.py` says to the model alone, such as that a tool failed. A test holds that
+  they have no entry (R542).
 - The sentences of a weekly report stored between 18 and 22 December 2026 in one of eight
   earlier wordings, which have no entry (R437, R540), and the `what_counts` of one stored
   before pull request 2 of the check-in (R704).
 - A source's title and author (`GET /methodologies/{id}`), which stay as published, for good.
   Neither is typed `Sentence`.
-- A session's title and a template's name in the models of `app/chat`, which the coach's cards show,
-  until step 11 (R690).
-- What talking to the coach sends (`sent_to_provider` of `GET /coach`), which Settings shows
-  under a worded heading, until step 11. The field is not typed `Sentence` (R590).
-- The coach's free text in the reason of a change or of a brief (above, R541).
+- The coach's free text: its reply, the reason of a change, of a brief or of a draft (above, R541),
+  the purpose of a session it wrote, and the numbers of a reply that nothing supports. So do the
+  athlete's messages, and a conversation's title. None is typed `Sentence` but
+  `ChangeEntry.why` (R730).
 - The technical text of a sync's failed call, in `last_error` (above, R567).
 
 **What is stored is English and is read as English.** The coach's turn runs inside a
@@ -19477,7 +19473,12 @@ stored as the tool wrote it. A draft is found by comparing that stored result wi
 model writes now (15.5), which under another language would differ, and the draft would be
 lost. So the routes call the three readers of drafts only through one helper, `_found` in
 `app/api/coach.py`, which reads in English; what is found is worded when the answer is
-written (R461). What the coach reads did not change with step 4: a test holds the results of
+written (R461). The models of `app/chat`, where the door may not be imported, hold plain text, so
+since step 11 of the languages the answer carries nine models of the route's own, `ShownBrief`,
+`ShownBriefWeek`, `ShownDraftSession` and the six named beside them in the table. Each extends the
+tool's with the same fields in the same order, types its sentences `Sentence`, and is built by
+`_as_shown` once the draft is found (R734).
+What the coach reads did not change with step 4: a test holds the results of
 `get_plan`, `get_brief_options`, `propose_brief` and `propose_sessions` to the same bytes
 under the three languages, and a coach's draft generated under Portuguese or Spanish stores
 the rows an English request stores. Nor did it change with step 5: the same test holds those
@@ -19496,6 +19497,15 @@ for every installed methodology under the three languages (R713).
 holds a field typed `Sentence`, so what keeps its result English is the turn's own statement: a
 test holds that a turn asked for under Portuguese stores English rules, and that the draft read
 under Portuguese answers worded ones.
+
+**The stream of a turn is worded event by event** (step 11 of the languages). The route gives the
+stream an encoder, `encode_in_the_requests_language` in `app/api/coach.py`, which keeps the
+language and the catalogs of the request and speaks them only while one event is written. So the
+label of a tool and the sentence a turn ended with leave in the language asked for, while the run,
+its tools, what is stored and what the provider is sent stay English. A `text` event is a plain
+text and is never worded. Tests hold that the provider is sent, and the store keeps, the same
+bytes for a turn asked for in each of the three languages (`tests/api/test_coach_in_words.py`,
+R733).
 
 A sentence whose English starts with "Intervals.icu" starts so in every language. The
 frontend repeats what a 502 or a 503 says only when it starts with that name, so a
@@ -21476,7 +21486,8 @@ the key works is not asked. Then `provider` and `model`, null when not connected
 `turns_per_day`, the day's ceiling (`COACH_TURNS_PER_DAY`), and `turns_today`, the
 turns the athlete started today on their calendar, 0 before the first sync; and
 `sent_to_provider`, what talking to the coach sends, in sentences (15.5), which the
-Coach section of Settings shows as they come (4.4). Since step C2 its second
+Coach section of Settings shows as they come (4.4), in the language asked for since
+step 11 of the languages. Since step C2 its second
 sentence says that the instructions carry the coach notes of the methodology chosen,
 public text of the application. Since step 19 of stage 3 the sentence of
 `get_planned_session` names the heart rate ceiling of a step that has one and the
@@ -21703,6 +21714,9 @@ a continuation works after a workout is gone (a decision of the writer of the
 backend). Otherwise it answers 200 with
 `text/event-stream`, `Cache-Control: no-store` and `X-Accel-Buffering: no`: the turn
 as server-sent events, each an `event:` line and one `data:` line of JSON.
+
+Since step 11 of the languages the `label` and each `detail` below are in the language
+the request asks for, and the `text` is as the model wrote it.
 
 - `text`, `{"text": ...}`: a piece of the reply, as it comes.
 - `tool`, `{"label": ...}`: the coach is reading something, by its tool's label
@@ -29374,6 +29388,104 @@ What it leaves:
 - The states nobody has looked at on a screen in Portuguese or Spanish (R722).
 - The coach's panel (step 11) and the choice of a language (step 14).
 
+**Step 11, the coach's panel.** Built on 2026-12-29 on `languages/coach-panel`, cut from `main` at
+`7af1cf38`, beside step 10 in a worktree of its own. Step 10's branch, `languages/statistics` (pull
+request 147), was merged in after the fixes (`55774d4f`), so that the documents of the two do not
+collide: that one is merged first. Its pull request goes to `development`, as step 10's. No migration
+and no dependency. Risks R729 to R740, in [`docs/risks/languages.md`](risks/languages.md). In
+production only English is offered, so nothing an athlete sees has changed, and English reads as
+before.
+
+It words the coach's panel and what the server says in it:
+
+- The panel around a conversation: its names and buttons, its box, the earlier conversations, a
+  message's workouts, and the warning under a reply about numbers the application did not give.
+- How a turn ended, what a tool reads, and the refusals, the thirteen of step 6 among them (R542).
+- The cards of the three drafts whole, with the titles, the templates' names and the broken rules.
+- The list of what talking to the coach sends, on Settings (R590), and the message Planning puts in
+  the coach's box, which is the athlete's (R479).
+
+It leaves, on purpose, what somebody writes: the model's reply, the coach's reason and a session's
+purpose, the athlete's messages, a conversation's title, and the numbers the application did not give
+(R730).
+
+**Nothing under `backend/app/chat` changed**: no prompt, no tool's description, schema or result,
+nothing stored and nothing sent to a provider. So no check with a real call was owed, and none was run.
+
+On the server:
+
+- **One new catalog**, `coach.yaml`, of fixed entries: how a turn ended, what the routes refuse,
+  "Untitled", what refuses a draft, the tools' labels, and the eighteen sentences of what is sent.
+  `tests/words/coach.py` lists them from the code's own constants.
+- **The fields** are in the table of 16, all in `app/api/coach.py`.
+- **A stored draft is answered in models of the route's own.** The tools' models live where the door
+  may not be imported, so nine models extend them with the same shape on the wire and type their
+  sentences. They are built once the draft is found under English (16, R734).
+- **The stream is worded event by event**, as each is encoded. The run, its tools, the store, the check
+  of the numbers and the call of the provider stay in English, and the reply's text is never worded
+  (16, R733). `coach_stream.py` changed in comments only.
+
+On the frontend:
+
+- **Two words files**, `panelWords.ts` and `draftWords.tsx` in `src/layout/coach`. What the cards share
+  with Planning they read from Planning's worded forms.
+- **A card compares a sentence with the server's in the language spoken**, to say a refusal once: "A
+  newer draft replaced this one.", and "The week changed since this draft.", which begins the server's
+  longer one. "Untitled" is said by both sides too. `draftWords.languages.test.ts` holds the three over
+  `frontend/mock/words.json` (R732).
+- **What a turn is doing is a code in the state**, worded when it is drawn.
+- **The numbers under a reply are joined by "; "** in Portuguese and Spanish, since a decimal comma
+  would run into ", ".
+- **Thirteen English exports with no reader left are gone** (R595), and twenty-five that tests alone
+  read were left (R738).
+- **The mock words the events' `label` and `detail`** as the server does, never the text. Its scenes are
+  picked by English words, but for Planning's message, known in the three languages (R737). Its replies
+  stay English, as a model's reply is not worded.
+
+**Tests.** No English test was edited. Tests of the lane's own that held a text of the panel English now
+hold what is true. New ones hold every worded field in the three languages, the drafts' answer to the
+bytes of the tool's result but for what is worded, and that the model reads and the store holds the same
+bytes whatever language a turn is asked for in. On the frontend each part of the panel has its
+`*.languages.test.tsx`. The test of `mock/words.test.ts` that pairs every entry with every entry that
+holds "; " has a limit of 30 seconds of its own now, since its work grows with the catalog (R736). One
+commit of the branch, `83036723`, does not pass the type check alone; only the head was checked.
+
+**Read back by models.** The step's 118 lines were written out in Portuguese and Spanish without the
+English and read by two readers apart, one for each language. A third model set both beside the English.
+
+- The meaning was another in two lines of Portuguese and three of Spanish: in both the sentence on what
+  is sent of the weekly report, which contradicted itself; in Portuguese the heading of the card of a
+  change, which could be read as a change of coach; in Spanish "salida larga", which lost the bike, and
+  "the load the methodology fills".
+- 18 lines of Portuguese and 20 of Spanish were changed after it, most of them among the long sentences
+  of what is sent. The glossary's words were kept.
+- The English of the weekly report's sentence is loose, "never the effort" being true only through a far
+  "themselves", and was not changed.
+- The third model read the code behind the long sentences only where a reader doubted (R739).
+- What is still open is in `docs/glossary.md`, section 4.
+
+**The checker's look in the mock**, on invented data.
+
+- Portuguese at 375 px: the panel; a turn refused, at its length limit, cut short, at the provider's
+  limit, and with numbers not given; the cards of a brief and of sessions. Spanish at 375 px: the cards
+  of a change and of a brief, and the panel with the coach not connected. Portuguese at 1280 px: the
+  cards of a change and of sessions. Settings' list of what is sent in both languages at 375 px, after
+  the changes that followed the reading back.
+- Nothing leaves the panel, and the page is not widened. A title the coach wrote that is an entry to the
+  letter is worded among titles that stay English (R729).
+- Not looked at: an API key refused, a provider overloaded or out of reach and the refusals of a week the
+  coach wrote, for which the mock has no scene; Spanish at 1280 px; and English (R740).
+
+How it was checked: to be written.
+
+What it leaves:
+
+- The athlete had not read the Portuguese of this step when it was written, and what the athlete changes
+  goes into a later step. Spanish still has no reader (R443, R739).
+- What the coach is told and what it names, in its own step (12): the prompt names two buttons of the
+  cards in English (R731), and nothing holds the language the model answers in (R730).
+- The name published to Intervals.icu (step 13) and the choice of a language (step 14).
+
 ### Garmin as a second source
 
 Begun after stage 5 and outside its list, because Intervals.icu may stop passing on
@@ -30622,8 +30734,8 @@ here.
 | R456 | A recording's moving time is chosen by agreement with Intervals.icu, whose rule for gaps is not published (7.6, step G3 of the Garmin connection). For a run it rests on 5 runs, and the rule taken misses one of them | The rule may be wrong for runs, and a run's load follows its moving time | Open: the cause of the miss is not known. The check keeps a line for each other way to count it. Run it again when there are more runs, and change the choice if another agrees more often |
 | R457 | A pool swim's lap times from the file are more than a second shorter than Intervals.icu's on 102 of 166 work laps, 6 of them by more than 5%, whichever of five ways a lap is timed (7.6, step G3 of the Garmin connection) | The CSS from laps (8.4) reads Intervals.icu's times. If a file ever becomes the source of the laps, the same swims would give other times and may give another CSS | Open: the cause is not known, nor which of the two is right. Nothing reads a file's laps today. Settle it before anything does |
 | R458 | A kind of activity that `src/activityTypeWords.ts` does not hold shows its English name among Portuguese or Spanish words (step 3 of the languages) | An athlete reads an English word on a card and on the page of an activity | The English name is readable, split into words, and the map holds every type the server knows. Open: Intervals.icu may send others |
-| R459 | The title of a session stays English inside a translated line until step 9 of the languages, the methodologies, and what the coach names stays English until step 12 (step 3 of the languages) | A line on the Calendar is half in one language and half in another | Closed for the title on 2026-12-29 by step 9, which words it by its text wherever a page shows it (16, R686). In the coach's cards it stays English until step 11 (R690), and what the coach names until step 12 |
-| R460 | Planning and the coach's panel show translated pieces, a reason, a readiness line, the steps of a draft, an edit made outside, among English ones, because they share models and components with the Calendar's pages (16, step 3 of the languages). Since step 4 Planning's week is worded itself, and since step 6 the whole of Planning (R473), and Settings and the coach's panel share pieces with it too: the note on the goal, what is missing before Generate, some refusals, and the question before a week is replaced. Since step 8 the whole of Settings is worded but the methodology, worded since step 9 except what each source backs (R688), and the list of what talking to the coach sends, English until step 11 (R590) | A screen in two languages at once, in the mock and in a test | Accepted until the steps of those screens. Nothing an athlete sees: only English is offered until the last step |
+| R459 | The title of a session stays English inside a translated line until step 9 of the languages, the methodologies, and what the coach names stays English until step 12 (step 3 of the languages) | A line on the Calendar is half in one language and half in another | Closed for the title on 2026-12-29 by step 9, which words it by its text wherever a page shows it (16, R686). Closed for the coach's cards on the same day by step 11 (R690). What the coach names in its reply stays English until step 12 |
+| R460 | Planning and the coach's panel show translated pieces, a reason, a readiness line, the steps of a draft, an edit made outside, among English ones, because they share models and components with the Calendar's pages (16, step 3 of the languages). Since step 4 Planning's week is worded itself, and since step 6 the whole of Planning (R473), and Settings and the coach's panel share pieces with it too: the note on the goal, what is missing before Generate, some refusals, and the question before a week is replaced. Since step 8 the whole of Settings is worded but the methodology, worded since step 9 except what each source backs (R688), and the list of what talking to the coach sends, English until step 11 (R590) | A screen in two languages at once, in the mock and in a test | Closed on 2026-12-29 by step 11, which words the coach's panel, the last of those screens, and that list. What stays as written in the panel is the model's own text and the athlete's (R729, R730) |
 | R461 | The coach's turn is in English by a statement in `app/api/coach_stream.py`, and stored drafts are read in English through one helper of `app/api/coach.py` (16, step 3 of the languages) | A new way to run a turn, or a new reader of stored tool results, that does not do the same stores another language or loses a draft | Tests hold both as they are. Open for what is new: the test over the syntax knows the three readers by name and looks only at `app/api` |
 | R462 | A sentence that holds a number of a constant (90 minutes, 21 days, 92 days, since step 4 the 115% of a weekly rule, and since pull request D of the Statistics lane the 4 of 7 nights of an average) is a fixed entry of a catalog, not a template (step 3 of the languages) | When the constant changes the English changes, the entry no longer matches, and the sentence is English in every language until the catalog follows | The test over the step's list builds its sentences from the constants, so it fails first |
 | R463 | Two refusals the mock words itself, "No such choice" and "The period is not one", are not the server's and are in no catalog (step 3 of the languages) | They stay English in the mock, and may be taken for missing translations | Accepted: the server never says them |
@@ -30636,13 +30748,13 @@ here.
 | R470 | A text with no last full stop is worded when the same text with one is an entry (`app/words/catalog.py`, 16, step 4 of the languages) | A short text that is by chance another sentence without its stop would be worded where it was meant to stay English | Open. Only an entry whose own English ends in a stop is taken so, and the loader refuses two entries that differ only by that stop |
 | R471 | The refusal of a week that says what is "In the way" stayed English whole until step 5 of the languages, and several missing things joined in one refusal stay English (16, step 4 of the languages) | An English sentence after a worded one, inside a Portuguese or Spanish screen | Closed for the first by step 5 on 2026-12-23, which words it with the rules it lists (16). Nothing is planned for the second, which only a page behind the server can meet, since Planning lists what is missing in place of the button. Nothing an athlete sees: only English is offered until the last step |
 | R472 | A plan stored between 18 and 22 December 2026 holds two sentences of "Made from" in an earlier wording, which has no entry (R437, step 4 of the languages) | Those two sentences are English in every language on such a plan | Accepted: a plan is made again each week, and only English is offered until the last step |
-| R473 | The weekly report, the week's editor, its history and "Adapt the rest of this week" stayed English on a worded Planning until step 6 of the languages, with worded sentences of the server among them (step 4 of the languages) | Planning was in two languages at once, in the mock and in a test | Closed by step 6 on 2026-12-28, which words the four. What stayed English on Planning then was a session's title and a template's name, worded since step 9 (R686), the coach's free text (R541) and the message to the coach (R479) |
+| R473 | The weekly report, the week's editor, its history and "Adapt the rest of this week" stayed English on a worded Planning until step 6 of the languages, with worded sentences of the server among them (step 4 of the languages) | Planning was in two languages at once, in the mock and in a test | Closed by step 6 on 2026-12-28, which words the four. What stayed English on Planning then was a session's title and a template's name, worded since step 9 (R686), the coach's free text (R541) and the message to the coach, worded since step 11 (R479) |
 | R474 | "Publishing is turned off on this service." is said by the screen and by the server, each from its own catalog (`publishWords.tsx`, `publishing.yaml`, step 4 of the languages) | The two could come to say it in different words | A frontend test holds the screen's three wordings to `frontend/mock/words.json`. It fails first when a catalog changes and the words are not exported again. Since step 6 "Ask the coach to change this session." is said by both sides too (`editorWords.ts`, `editor.yaml`), and a test holds it the same way |
 | R475 | Sentences of the server name buttons in the frontend's words: "Gerar de novo", "Refaça", "destrave", "Sincronize" (`generate.yaml`, step 4 of the languages), since step 6 “Gerar”, "Pré-visualize", "aplique" and "adapte" (`report.yaml`, `editor.yaml`, `adapt.yaml`), and since step 7 "importe o histórico" and "Sincronize" (`sync.yaml`, `files.yaml`) | A button renamed in a catalog of the frontend leaves the server's sentence naming the old one | Open: no test holds the two together |
 | R476 | What stopped a week's easy training is twenty fixed entries, one for each case and each training (`week.yaml`, step 4 of the languages) | A new case or a new training in `app/planner/week.py` has no entry and leaves in English | The test over the step's list builds the sentences from the application's own tables, so it fails until the entry is written |
 | R477 | Zero takes the singular in Portuguese, "0 evento removido", by the browser's own plural rule (`plural`, step 4 of the languages) | Grammars allow it, but many Brazilians write the plural, and it may read as a mistake | Left as the rule gives it. Accepted by the athlete on 2026-12-23 with the reading of the Portuguese, where it was marked. Put to the athlete again with step 7, where it is seen often (R573) |
 | R478 | Step 4 of the languages adds words of Spanish that only a reader can settle, listed in `docs/glossary.md`, section 4, and Spanish has no reader (R443) | "Carrera suave" may be read as a race, and "competición" stands beside "prueba" | Shipped unread, by the plan. Open until a Spanish-speaking athlete reads them |
-| R479 | "Draft the brief for the week Generate makes now." goes to the coach in English from a worded page (4.2, step 4 of the languages) | The athlete finds an English message in the box, and it is shown in the conversation in English | Accepted until step 11 of the languages, the coach's panel. Nothing an athlete sees: only English is offered until the last step |
+| R479 | "Draft the brief for the week Generate makes now." goes to the coach in English from a worded page (4.2, step 4 of the languages) | The athlete finds an English message in the box, and it is shown in the conversation in English | Closed on 2026-12-29 by step 11 of the languages: the box takes the message in the language spoken, since it is the athlete's (4.2) |
 | R480 | On Statistics what was done and what was planned are counted by different rules (4.3, pull request A of the Statistics lane). Done is the recorded moving time and the load each activity brings, of every sport, unplanned activities included; planned is the length and the planned load of the sessions that stand | A week trained as planned can show other hours and another load on the two sides, and the difference may be read as a fault | Accepted: the two stand side by side, with no difference shown and no verdict (the athlete's second pick, 17) |
 | R481 | A session paired with an activity that gives neither a time nor a load to judge it by has no class (13.1), so Statistics counts it as "Not judged yet" for as long as that holds, also in a week long gone (4.3, pull request A of the Statistics lane) | "Yet" promises a verdict that may never come, and the session is in no share | Left as it is: the note under the chart says when a session is not judged yet, this case included |
 | R482 | What Statistics says a week had planned is its newest plan as it stands after every edit, not as it was first generated, and a session skipped or deleted is in neither the planned amounts nor the counts (4.3, 13.1, pull request A of the Statistics lane) | A week with several sessions skipped can show a high share done as planned, and less planned than was first generated | Accepted: the matching reads the sessions that stand, and the Calendar's planned figures do too. Once a day has passed, the editor refuses to change its sessions, but for the skip of one not done while its week is under way (13.2) |
@@ -30661,8 +30773,8 @@ here.
 | R502 | A fault of our own reader on a file from Garmin is not remembered (7.8, step G5 of the Garmin connection) | The same file would be asked for at every run, spending requests and one of the run's few files | Open: Part B is to settle it before the fetch runs. The check met no such fault in 40 files |
 | R503 | A value of a template that is wholly entries joined by "; " is worded entry by entry, whatever the template (`Catalogs._listed`, 16, step 5 of the languages) | A new entry whose English is a piece of a check between two "; " would give a list of checks two readings, and the list would then leave in English | Open. The whole value must be entries, with exactly one way of reading it, and the test that proves the checks split one way fails first |
 | R504 | The rules of an outline (`B-*`, `P-*`) have no words in Portuguese and Spanish, on purpose (16, step 5 of the languages) | A route that came to send one would send it in English | Nothing sends them today. A test fails the day a module of the application asks for them |
-| R505 | The coach's draft of a brief and its draft of a week's sessions show their broken rules in English from the server until step 11 of the languages, while the mock shows them worded, since it words any text that is an entry (16, step 5 of the languages) | A look at the mock shows more than the server does there | Accepted until step 11, the coach's panel. Nothing an athlete sees: only English is offered until the last step |
-| R506 | Broken rules turn to the language asked for inside the editor's preview, "Adapt the rest of this week", the history and the coach's card of changes, which stayed English until step 6 of the languages, the card until step 11 (step 5 of the languages) | A screen in two languages at once, in the mock and in a test | Closed for Planning by step 6 on 2026-12-28, which words the first three. Accepted for the coach's card until step 11, with more of it worded since step 6 (R543). Nothing an athlete sees: only English is offered until the last step |
+| R505 | The coach's draft of a brief and its draft of a week's sessions show their broken rules in English from the server until step 11 of the languages, while the mock shows them worded, since it words any text that is an entry (16, step 5 of the languages) | A look at the mock shows more than the server does there | Closed on 2026-12-29 by step 11: the answer carries models of the route's own whose sentence is worded (16, R734), and `tests/api/test_coach_drafts_in_words.py` holds it |
+| R506 | Broken rules turn to the language asked for inside the editor's preview, "Adapt the rest of this week", the history and the coach's card of changes, which stayed English until step 6 of the languages, the card until step 11 (step 5 of the languages) | A screen in two languages at once, in the mock and in a test | Closed for Planning by step 6 on 2026-12-28, which words the first three, and for the coach's card by step 11 on 2026-12-29 (R543) |
 | R507 | Of the 62 sentences of the rules a week can break the mock shows four (step 5 of the languages) | The others were read, twice and by models, and never seen on a screen, so a line that reads or fits badly there would not be known | Open. Many of `S-TARGET`, `S-LENGTH` and `S-BRICK` may be out of an athlete's reach, which was not proven |
 | R508 | A check names its rule as met ("Cross-sport rules hold"), so after "In the way:" it can read as a contradiction, and two checks hold "; " themselves, so each reads as two rules in the list (10.2, step 5 of the languages) | The athlete may misread what stopped a week, in the three languages | Open. The translations follow the English: mending it is a change to the English |
 | R509 | Rules the English states as facts are said as what may be in Portuguese and Spanish ("não podem ter", "só pode ter", "precisa ser"), as in step 4 (step 5 of the languages) | Whoever reads both languages meets a different mood | Accepted: said word for word, a rule reads as a contradiction beside a week that breaks it |
@@ -30698,8 +30810,8 @@ here.
 | R539 | A found repeat whose moment on the recording is no finite number has no place on the clock (13.1, step P2 of the page of an activity) | Its row gives what it held and a dash for its start and end, it has no box, and it is never marked as flagged | Accepted: no such recording has been seen, and the page opens where it would have failed |
 | R540 | Weekly reports stored from 2026-12-18 to 2026-12-22 may hold eight earlier wordings that no entry of the catalogs knows (R437, 16, step 6 of the languages) | Such a report shows those sentences in English in every language | Accepted: no entry is written for text the application no longer says. No screen lists such a row today, since the report shown is the latest of the week judged |
 | R541 | The reason of a change in the history, `ChangeEntry.why`, holds the engine's sentence or the coach's free text in one field (16, step 6 of the languages) | A history in Portuguese or Spanish can hold a reason in English | Accepted. The coach's text is worded when it is exactly an entry's English, which says the same thing, and never otherwise |
-| R542 | Thirteen refusals leave in English on the coach's routes until step 11 of the languages: `WEEK_CHANGED`, `TRAINED`, the ten of `app/planner/written.py` and `NEWER_DRAFT` (16, step 6 of the languages) | Two of the coach's cards test that a refusal starts with their own English. An entry for one of these sentences before the cards are worded would break that, and no test of a route would fail for it | Accepted until step 11, which words the refusals and the cards together. What stops an entry before that is the test that names the thirteen as having no words (`tests/words/test_real_catalogs.py`) |
-| R543 | The parts of the preview of a change are worded inside the coach's card of changes, whose own heading, "Why:" and buttons stay English until step 11; since step 9 the sessions' titles in it are worded too (R690; 4.6, step 6 of the languages) | A card in two languages at once, in the mock and in a test | Accepted until step 11. `ChangesDraftCard.languages.test.tsx` holds the card in Portuguese as it is, so that it is a decision and not a surprise. Nothing an athlete sees: only English is offered until the last step |
+| R542 | Thirteen refusals leave in English on the coach's routes until step 11 of the languages: `WEEK_CHANGED`, `TRAINED`, the ten of `app/planner/written.py` and `NEWER_DRAFT` (16, step 6 of the languages) | Two of the coach's cards test that a refusal starts with their own English. An entry for one of these sentences before the cards are worded would break that, and no test of a route would fail for it | Closed on 2026-12-29 by step 11, which words the thirteen in `coach.yaml` and the cards with them. The cards now compare in the language spoken, and a test holds the two sides together (R732) |
+| R543 | The parts of the preview of a change are worded inside the coach's card of changes, whose own heading, "Why:" and buttons stay English until step 11; since step 9 the sessions' titles in it are worded too (R690; 4.6, step 6 of the languages) | A card in two languages at once, in the mock and in a test | Closed on 2026-12-29 by step 11, which words the rest of the card. `ChangesDraftCard.languages.test.tsx` holds it in Portuguese and Spanish |
 | R544 | The history leaves out a kind of change said twice by the words shown, not by the codes (4.2, step 6 of the languages) | Where two kinds share a word in one language only, one change reads as one kind there and as two in another | Accepted: it was so in English, and a word said twice in one line says nothing more |
 | R545 | The editor's words for a window of time and the preview's five names of a threshold are its own, beside the English ones Settings has (`windowWords` in `editorWords.ts`, `snapshotThresholdWords` in `previewWords.ts`, step 6 of the languages) | The two screens could come to say one window or one threshold in different words | Closed for the thresholds by step 7 of the languages on 2026-12-28: `snapshotThresholdWords` is gone, and the preview reads the one catalog of the nine thresholds, in the words it had (`src/pages/settings/thresholdWords.ts`, R572). Closed for a window by step 8 on 2026-12-29: `windowWords` and `windowInWords` are in `src/pages/settings/windows.ts` alone, and the editor reads them there |
 | R546 | Eight English names that the screens read before step 6 of the languages are kept as exports: `CHANGE_KINDS`, `DRAFTED_BY`, `PLAN_BRIEF_BY` and `ACTION_NAMES` (`words.ts`), `LOAD_VERDICT_WORDS`, `LOAD_UNJUDGED_WORDS` and `NOT_CLASSED` (`reportWords.ts`), and `ASK_THE_COACH` (`SessionActions.tsx`). Each takes its value from the English of a catalog, and nothing reads them now, neither a page nor a test | They may be taken for what the screen shows, and code that read one would be English in every language | Open: whoever needs one of these words reads its catalog |
@@ -30746,12 +30858,12 @@ here.
 | R587 | Over a year on a phone the bottom axis of the chart shows one label (4.3, pull request D of the Statistics lane) | The athlete cannot tell the months from the axis | Open, small: the day shown stands as text above the chart, and the table names every day |
 | R588 | The mock has no scene of a period with no value of a signal (17, pull request D of the Statistics lane) | "No night in this period has this signal." was not looked at | Left as it is: a test holds it |
 | R589 | The lines and the flag of a past day are worked out when read, from the values stored now (8.7, pull request D of the Statistics lane) | A night that arrived late, or was corrected, makes the section flag a day the Calendar did not when it was today, or the reverse | By design, as every number worked out when read. What readiness said on a day is kept nowhere |
-| R590 | The sentences of what talking to the coach sends stay English under a worded heading until step 11 of the languages, and their field is not typed `Sentence` (`sent_to_provider`, 4.4, 16, step 8 of the languages) | A Portuguese or Spanish reader of Settings meets a block of English there | Accepted until step 11, which words the coach's panel and these with it. Nothing an athlete sees: only English is offered until the last step |
+| R590 | The sentences of what talking to the coach sends stay English under a worded heading until step 11 of the languages, and their field is not typed `Sentence` (`sent_to_provider`, 4.4, 16, step 8 of the languages) | A Portuguese or Spanish reader of Settings meets a block of English there | Closed on 2026-12-29 by step 11: the field is a list of `Sentence`, and the eighteen sentences are entries of `coach.yaml` (16, R739) |
 | R591 | The refusals of a weekday and of a single day are fixed entries of sentences the code builds, and the sentences of the goal and of availability hold their bounds as digits: 80 characters, 0.1 to 100 km, 4 windows (16, step 8 of the languages) | A fault, a word or a bound that changes makes a sentence with no entry, and a new fault needs its sixteen wordings, eight in each language, before it can ship | Accepted: the test over the step's list fails until the entries follow |
 | R592 | The load of a week's brief on Planning stays a number field, so it does not take the language's decimal mark by the application's rule (4.4, step 8 of the languages). The cost the plan of the languages gave for typed decimals said that such fields become text fields, and the step changed no field's type | One field that can hold a decimal does not follow the rule of D23 | Open, the athlete's to decide: it is put to the athlete with the step |
 | R593 | A number field, such as the load of a brief or a share of a split, shows and reads what the browser's own language decides, not the application's (step 8 of the languages) | A browser set to English shows a point inside a Portuguese screen | Open. Of these fields the load alone can hold a decimal (R592) |
 | R594 | "1.000 km" in a refusal is written by hand in Portuguese and in Spanish, while the formatter writes "1000" for a number of four digits in Spanish (step 8 of the languages) | The two forms differ, and a reader in Mexico or Central America reads the point as a decimal mark | Open. Spanish has no reader (R443), and nobody has asked for the other form |
-| R595 | English exports still stand beside the catalogs: `SPORT_NAMES`, `SPOKEN` and `SOURCES` of the thresholds for Statistics, and `WEEKDAY_NAMES`, `BRICK_NAMES` and Planning's `SPORT_NAMES` for the coach's cards alone (step 8 of the languages) | A change to one that forgets the catalog is caught only where a test reads both | Closed for the thresholds by step 10 of the languages on 2026-12-29: the three are gone, and Statistics reads the catalog. Open for the coach's cards, whose three go with step 11 |
+| R595 | English exports still stand beside the catalogs: `SPORT_NAMES`, `SPOKEN` and `SOURCES` of the thresholds for Statistics, and `WEEKDAY_NAMES`, `BRICK_NAMES` and Planning's `SPORT_NAMES` for the coach's cards alone (step 8 of the languages) | A change to one that forgets the catalog is caught only where a test reads both | Closed for the thresholds by step 10 of the languages on 2026-12-29: the three are gone, and Statistics reads the catalog. Closed for the coach's cards by step 11 the same day: their three are gone too. The English exports that tests alone read are R738 |
 | R596 | A line of whole sentences grows by doubling: the opening of the preferences has eight forms in each language, and the line of an earlier goal 108 (step 8 of the languages) | One more preference or clause doubles the entries | Accepted. Past that, the line must be rebuilt from clauses that each stand alone |
 | R597 | Two rules of the stylesheet on `:lang()` change the layout in Portuguese and Spanish only: a window's row takes two lines on a wide screen, and the choices of a brick stand in fewer columns (`settings.module.css`, step 8 of the languages) | They were seen in one browser, and no test has a layout. English cuts its three longest kinds of brick at desktop width, which is from before the languages and was left | Open: the English choices are a follow-up |
 | R598 | The hidden end of a name follows a colon or a comma in Portuguese and Spanish, "Alterar: sábado, 5 de dezembro de 2026" (step 8 of the languages) | It was read as text and by the tests' names, and nobody listened to it with a screen reader | Open |
@@ -30836,7 +30948,7 @@ here.
 | R687 | The sentences the code builds about a methodology are entries of the values the installed files hold today (16, step 9 of the languages) | A methodology installed later by whoever runs the application sends its sentences, names and descriptions in English until entries are written | Accepted. A shipped file that changes a value or a text fails the catalogs' test until its entry follows, since the list is made from the files (`tests/words/methodologies.py`) |
 | R688 | What a source of a methodology backs stayed English after a worded label until step 9b of the languages (4.4, step 9 of the languages) | A Portuguese or Spanish reader of Settings met English in every source | Closed on 2026-12-29 by step 9b, which words it (16, 17). A source's title and author stay as published for good, and so do a field's path and a quotation inside what it backs (R710) |
 | R689 | The catalog finds a text without the line breaks at its end, and the mock's wording has the same rule in code of its own (`app/words/catalog.py`, `frontend/mock/words.ts`, 16, step 9 of the languages) | A change to one without the other makes the mock and the server differ | Each side's tests hold its own. Change both together |
-| R690 | A session's title is English in the coach's cards and worded on the pages, but in a draft of changes read back in a conversation, whose titles are worded already (4.6, 16, step 9 of the languages) | One session has two names, on the page and in the panel beside it | Accepted until step 11, which words the panel. Nothing an athlete sees: only English is offered until the last step |
+| R690 | A session's title is English in the coach's cards and worded on the pages, but in a draft of changes read back in a conversation, whose titles are worded already (4.6, 16, step 9 of the languages) | One session has two names, on the page and in the panel beside it | Closed on 2026-12-29 by step 11, which words the titles and the names in all the cards by their text, as the pages do. A title the coach wrote that is no entry stays as written in both (R686, R729) |
 | R691 | The name published to Intervals.icu stays the stored English, while the screen's title is worded (14.2, step 9 of the languages) | "Edited outside" shows our title in the athlete's language beside an event named in English on Intervals.icu | Accepted until step 13 of the languages |
 | R692 | The athlete had not read the Portuguese of step 9 of the languages when it was written, nor that of steps 5 to 8 (R601), and Spanish has no reader (R443); six of its names now differ from the glossary the athlete saw (17) | A wrong or odd wording reaches the catalogs before anybody has read it | Open. What the athlete changes goes into a later step |
 | R693 | A description writes its numbers as words, as the English does, and the rule on digits sees only digits (step 9 of the languages) | A translation that turns "ten" into "10" is refused at the start; one that turns "ten" into "twelve" is not | Open. The reading back compared every number this time, and nothing holds it for a later edit |
