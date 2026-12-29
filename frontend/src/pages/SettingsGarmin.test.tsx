@@ -72,7 +72,7 @@ const FETCH: GarminFetchShown = {
   at: '2026-11-30T20:15:02Z',
   ended: 'done',
   counts_known: true,
-  // Seven values, the first no sum of the others.
+  // Seven values, the first not the sum of the four parts a screen might add up.
   listed: 23,
   here_already: 11,
   from_garmin: 5,

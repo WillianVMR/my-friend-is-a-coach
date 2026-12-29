@@ -1648,7 +1648,7 @@ def test_the_status_shows_the_newest_fetch_from_garmin(
     api = make_app_client(garmin_api_key="made-up-garmin-key")
     api.get(STATUS)
     counts = {
-        # Seven values, the first no sum of the others.
+        # Seven values, the first not the sum of the four parts a screen might add up.
         "listed": 23,
         "here_already": 11,
         "from_garmin": 5,
