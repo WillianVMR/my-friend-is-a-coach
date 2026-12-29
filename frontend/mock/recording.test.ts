@@ -9,6 +9,7 @@ import {
 } from 'vitest'
 import type {
   ActivityDetail,
+  ClimbRow,
   PlannedSessionDetail,
   Recording,
   RepeatRow,
@@ -16,7 +17,7 @@ import type {
 import { mockBackend } from './backend.ts'
 
 /**
- * The planned work on the mock's recordings: each scene answers what its
+ * The planned work and the climbs on the mock's recordings: each scene answers what its
  * comment promises, and its rows agree with what its charts show. The day is
  * set, and the last test asks for a year of weeks, since the mock invents by
  * the day.
@@ -68,7 +69,7 @@ const rises = (rows: RepeatRow[]) => rows.map((row) => row.hr_rise)
 function drawnIn(
   { seconds, point_seconds: each }: Recording,
   values: (number | null)[],
-  { starts_at: from, ends_at: to }: RepeatRow,
+  { starts_at: from, ends_at: to }: Pick<RepeatRow, 'starts_at' | 'ends_at'>,
 ): number {
   const inside = values.filter(
     (value, index) =>
@@ -206,6 +207,134 @@ describe('the planned work on a recording of the mock', () => {
       expect(rows('key-ride', '?recording=short')).toHaveLength(6)
       expect(rows('key-ride', '?recording=flagged')[1]!.flagged).toBe(true)
       expect(open('key-swim').recording.work!.unmeasured!.case).toBe('swim')
+    }
+  })
+})
+
+/** A chart's readings at the points that lie wholly inside a climb. */
+const inside = (
+  { seconds, point_seconds: each }: Recording,
+  values: (number | null)[],
+  { starts_at: from, ends_at: to }: ClimbRow,
+) =>
+  values.filter(
+    (value, index) =>
+      value !== null && seconds[index]! >= from && seconds[index]! + each <= to,
+  ) as number[]
+
+/** Each climb's numbers, against each other and against what the charts show. */
+function agrees(recording: Recording) {
+  const { climbs, min_length_m, min_gradient_percent } = recording.climbs!
+  const { power, pace, heart_rate, altitude, distance_m } = recording
+  for (const row of climbs) {
+    expect(row.length_m).toBeGreaterThanOrEqual(min_length_m)
+    expect(row.gradient_percent).toBeGreaterThanOrEqual(min_gradient_percent)
+    expect(row.seconds).toBe(row.ends_at - row.starts_at)
+    expect((100 * row.gain_m) / row.length_m).toBeCloseTo(
+      row.gradient_percent,
+      0,
+    )
+    const anHour = (3_600 * row.gain_m) / row.seconds
+    expect(Math.abs(anHour - row.climb_rate_m_per_h)).toBeLessThan(12)
+
+    // The box sits on the hill: from its foot to its top,
+    // give or take the point its first or last second is in.
+    const heights = inside(recording, altitude!, row)
+    expect(Math.abs(heights[0]! - row.from_altitude_m)).toBeLessThan(7)
+    expect(Math.abs(heights.at(-1)! - row.to_altitude_m)).toBeLessThan(7)
+    expect(Math.max(...heights)).toBeLessThan(row.to_altitude_m + 7)
+    const way = inside(recording, distance_m!, row)
+    const each = recording.point_seconds * 4
+    const gone = way.at(-1)! - way[0]!
+    expect(row.length_m - gone).toBeGreaterThanOrEqual(-10)
+    expect(row.length_m - gone).toBeLessThan(3 * each)
+
+    const beats = drawnIn(recording, heart_rate!.mean, row)
+    expect(Math.abs(beats - row.heart_rate!)).toBeLessThan(2)
+    if (power === null) expect(row.power).toBeNull()
+    else {
+      const watts = drawnIn(recording, power.mean, row)
+      expect(Math.abs(watts - row.power!)).toBeLessThan(3)
+    }
+    if (pace === null) expect(row.pace).toBeNull()
+    else {
+      const held = drawnIn(recording, pace.mean, row)
+      expect(Math.abs(held - row.pace!)).toBeLessThan(12)
+    }
+  }
+}
+
+describe('the climbs of a recording of the mock', () => {
+  it("has a ride's one long climb, with power", () => {
+    const { recording } = open('long-ride')
+
+    expect(recording.climbs!.climbs).toHaveLength(1)
+    const [row] = recording.climbs!.climbs
+    expect(row).toMatchObject({ pace: null, flagged: false })
+    expect(row!.power).not.toBeNull()
+    expect(row!.gain_m).toBeGreaterThan(350)
+    agrees(recording)
+  })
+
+  it('has no power where the ride has none', () => {
+    const { recording } = open('long-ride', '?sports=confirmed')
+
+    expect(recording.climbs!.climbs.map((row) => row.power)).toEqual([null])
+    agrees(recording)
+  })
+
+  it('has none on a flat ride, which is not the same as not looked for', () => {
+    const { recording } = open('long-ride', '?recording=flat')
+
+    expect(recording.altitude).not.toBeNull()
+    expect(recording.climbs).toEqual({
+      climbs: [],
+      min_length_m: 500,
+      min_gradient_percent: 3,
+    })
+  })
+
+  it('flags the climb, and lists why on the page', () => {
+    const { activity, recording } = open('long-ride', '?recording=flagged')
+
+    expect(recording.climbs!.climbs.map((row) => row.flagged)).toEqual([true])
+    expect(recording.flags).toEqual(activity.flags)
+    expect(activity.flags.map((flag) => flag.kind)).toContain('hr_dropout')
+  })
+
+  it("has a run's low hills, with a pace and no power", () => {
+    const { recording } = open('key-run')
+
+    expect(recording.climbs!.climbs.length).toBeGreaterThan(0)
+    for (const row of recording.climbs!.climbs) {
+      expect(row.power).toBeNull()
+      expect(row.pace).not.toBeNull()
+    }
+    agrees(recording)
+  })
+
+  it.each([
+    'key-ride',
+    'key-swim',
+    'key-ride?recording=refused',
+    'long-ride?recording=none',
+    'long-ride?recording=not-fetched',
+  ])('were not looked for on %s', (address) => {
+    const [named, scene] = address.split('?')
+    const { recording } = open(named!, scene && `?${scene}`)
+    expect(recording.climbs).toBeNull()
+  })
+
+  it('keep their promises from week to week', () => {
+    // An activity's invented length comes round again every five weeks.
+    for (let week = 1; week <= 10; week += 1) {
+      vi.setSystemTime(Date.UTC(2026, 11, 30 - 7 * week, 12))
+      const ride = open('long-ride').recording
+      const run = open('key-run').recording
+      expect(ride.climbs!.climbs).toHaveLength(1)
+      expect(run.climbs!.climbs.length).toBeGreaterThan(0)
+      agrees(ride)
+      agrees(run)
     }
   })
 })
