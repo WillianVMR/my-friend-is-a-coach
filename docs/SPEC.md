@@ -7828,11 +7828,22 @@ prints counts only, in this order:
    power apart at 3%, 5% and 10%, the variability at 1.03, 1.05 and 1.10.
 4. How far ours lies from theirs, in bands (within 1 point, 2, 5, and more), and how many have
    opposite signs: once under the default limits, and once over the whole recording with no
-   limit, which is nearest to how theirs is made.
+   limit.
+5. How far ours lies from theirs over the recording less a warm-up of 0, 5, 10, 15 or 20
+   minutes and a cool-down of 0, 5 or 10 minutes, with no other limit: for each pair, the
+   rides compared and how many lie within 1 point and within 2.
+6. How many records name both a warm-up and a cool-down of their own, and the bands of part 4
+   for ours over the recording less those two lengths, with no other limit.
 
-**It has not been run yet.** Intervals.icu's value is read from the stored record, under
-`decoupling` and only where it is a JSON number. **Verify:** whether the stored records carry
-that name. The command says how many do, and works with none.
+Intervals.icu's value is read from the stored record, under `decoupling` and only where it is
+a JSON number. The first run confirmed that name (R674). The two lengths of part 6 are read
+the same way, under `icu_warmup_time` and `icu_cooldown_time`, taken as seconds. **Verify:**
+both names are guesses, from memory of their API (R679). The command says how many records
+hold both, prints neither value, and works with none.
+
+**It was run for the first time on 2026-12-29**, with parts 1 to 4 alone. Parts 5 and 6 were
+added after that run and because of it, and have not been run on real training. The counts,
+and what they settle, are in 8.10.
 
 **Measured on 2026-11-30**, on the local copy of a year of trainer rides:
 
@@ -8050,7 +8061,9 @@ order:
    sample stands for the seconds until the next one, and a pause is no time.
 2. **The stretch** is every second after the first 600 *recorded*. A pause in the warm-up does
    not shorten it, so on the recording's own clock the stretch may start later than 600. It
-   goes to the end of the recording. With no second left the ride is too short.
+   goes to the end of the recording, less a cool-down counted in the same recorded seconds,
+   which is 0 by default: only the command of 8.8 asks with another, so the page of an
+   activity leaves nothing out of the end. With no second left the ride is too short.
 3. **A reading.** A second is kept when its power is a number, not negative and no spike
    (7.4), its heart rate is 30 or more, and its place on the clock is known. Zero watts is a
    reading.
@@ -8073,13 +8086,15 @@ within it.
 | Limit | Name | Default |
 |---|---|---|
 | Left out of the start, in seconds recorded | `WARM_UP_SECONDS` | 600 |
+| Left out of the end, in seconds recorded | `COOL_DOWN_SECONDS` | 0 |
 | The fewest seconds kept, so that a half is 20 minutes | `KEPT_SECONDS_MIN` | 2,400 |
 | The largest share of the stretch with no reading | `MISSING_SHARE_MAX` | 0.10 |
 | How far apart the halves' mean power may be, as a share of the first's | `HALVES_APART_MAX` | 0.05 |
 | The highest normalized power over mean power | `VARIABILITY_MAX` | 1.05 |
 
-**No source gives any of the five.** They are defaults, to be settled by the counts of the
-command of 8.8 and then accepted by the athlete. Neither is done yet (R666).
+**No source gives any of the limits.** The cool-down of 0 leaves nothing out. The other five
+are defaults until the athlete accepts each of them, which has not happened (R666). The first
+counts, below, settle none of them.
 
 - **Plain mean power**, not normalized power. It is how Intervals.icu describes its own, so
   ours can be held against theirs; TrainingPeaks uses normalized power. On a stretch this
@@ -8090,6 +8105,54 @@ command of 8.8 and then accepted by the athlete. Neither is done yet (R666).
 - **Worked out when read, stored nowhere.** `MODEL_VERSION` stays as it is and no activity is
   due again, so a changed limit shows at the next read, on past rides too.
 - **Intervals.icu's own value** is read by the command of 8.8 alone, and shown nowhere.
+
+**The first run of the check.** The command of 8.8 was run on 2026-12-29 by another working
+session of this project, called lane A, and not by the athlete. It read the local development
+copy, the first import of four weeks before: 269 activities, of which 134 are rides on the
+trainer with measured power. The athlete was asked that day and let the counts stand, which
+accepts no number.
+
+All 134 rides have a time and a power stream, and 132 hold Intervals.icu's `decoupling` as a
+number. Under the default limits:
+
+| Measured | Holes | Too short | Not steady | No heart rate |
+|---|---|---|---|---|
+| 5 | 3 | 79 | 45 | 2 |
+
+With one limit changed and the others at their defaults, the rides measured:
+
+| Limit | Rides measured at each value |
+|---|---|
+| Left out of the start | 0 min: 5; 5 min: 7; 10 min: 5; 15 min: 4; 20 min: 0 |
+| The least time kept | 30 min: 10; 40 min: 5; 60 min: 1 |
+| The halves' power apart | 3%: 4; 5%: 5; 10%: 7 |
+| The highest variability | 1.03: 0; 1.05: 5; 1.10: 13 |
+
+Ours against Intervals.icu's, in points whatever the sign of the difference:
+
+| Ours | Compared | Within 1 | Over 1 to 2 | Over 2 to 5 | Over 5 | Of opposite signs |
+|---|---|---|---|---|---|---|
+| Under the default limits | 5 | 0 | 1 | 1 | 3 | 2 |
+| Over the whole recording, with no limit | 132 | 17 | 21 | 56 | 38 | 25 |
+
+What these counts settle:
+
+- The name `decoupling` is in the stored record (R674).
+- On this copy Steady work gives a number on 5 of the 134 rides. Most of the others are too
+  short or not steady, and the largest count that one limit changed alone gives is 13.
+
+What they do not settle:
+
+- **The value of any limit.** Five measured rides rank nothing.
+- **Whether our formula is Intervals.icu's.** It is not verified: over the whole recording the
+  two numbers are more than 1 point apart on 115 of the 132 rides compared (R673, R680). The
+  likely cause, which has not been shown, is that Intervals.icu leaves out a warm-up and a
+  cool-down taken from a setting of the athlete's there, while ours leaves out ten minutes at
+  the start and nothing at the end. Users and staff say so on its forum, and no official
+  description was found.
+
+Parts 5 and 6 of the command (8.8) are there to find that out. They need one more run, which
+is the athlete's.
 
 ---
 
@@ -30003,9 +30066,9 @@ sentences of the server's (`steady.yaml`), and the command `app.athlete.decoupli
 (8.8). No migration, no dependency, nothing stored, `MODEL_VERSION` as it was, nothing
 published changed, and no tool of the coach gains a field. Risks R666 to R678.
 
-- **Not done:** the command was not run, on any database with real training. The five limits
-  are not accepted: the athlete does that after its counts (R666). The athlete has not read
-  the Portuguese or the Spanish (R678).
+- **Not done** in that pull request: the command was not run, on any database with real
+  training (its first run is below). The five limits are not accepted: the athlete does that
+  after its counts (R666). The athlete has not read the Portuguese or the Spanish (R678).
 - **Not built here:** the benchmark session, its series and its chart on Statistics, which are
   later pull requests of the same lane; the same measure for a run; a trend of every steady
   ride.
@@ -30018,6 +30081,15 @@ and the frontend's lint, format check, type check and whole suite. All passed. T
 backend suite was left to CI on the pull request. The checker looked at the section in the
 mock, on invented data, at a wide screen and at phone width, in the three languages: measured,
 fallen and risen, and two of the states not measured.
+
+**The lengths left out, and the first run of the check.** Built on 2026-12-29 on
+`benchmarks/check-lengths`, a small pull request with no migration. The command had been run
+that day for the first time, by another working session and not by the athlete, and its counts
+are recorded in 8.10. They show our number and Intervals.icu's apart on most rides, so the
+rule takes a cool-down to leave out, 0 by default, and the command gains its parts 5 and 6
+(8.8), which look for the seconds theirs may leave out. The page of an activity says exactly
+what it said. The five limits are still not accepted (R666). The next run is the athlete's.
+Risks R679 and R680, in [`risks/fuel-benchmarks.md`](risks/fuel-benchmarks.md).
 
 ### Fuelling
 
@@ -30785,15 +30857,15 @@ here.
 | R663 | The athlete has not read the Portuguese of the part Fuel, and Spanish has no reader (R443; step F1) | Wrong or odd words on the page once the languages are offered | Open. The terms are in `docs/glossary.md`, under Sessions and their steps. Nothing an athlete sees: only English is offered until the last step of the languages |
 | R664 | The mock answers `fuel` from a small table of its own (step F1) | The table can drift from the file, and a look at the mock would show amounts the server does not give | Left as it is: everything of the mock is invented. A test holds the examples the two sides share to the rule |
 | R665 | The length is the planned one, and a brick's includes its swim and a leg the athlete skipped (10.7, step F1) | With the ride of a brick skipped, its run alone is still advised as after the ride; a session that runs longer than planned has no other target | Left as it is: the page speaks of the plan. A deleted leg does not count |
-| R666 | Every limit of a steady ride's decoupling is a default no source gives, and none was measured: the 10 minutes left out, the 40 minutes kept, the tenth with no reading, the 5% between the halves and the 1.05 of variability (8.10) | A ride a person would call steady is not measured, or an uneven one is | Open. The athlete runs `python -m app.athlete.decoupling_check` (8.8), which counts what each limit alone changes, and then accepts the limits or changes them |
+| R666 | Every limit of a steady ride's decoupling is a default no source gives, and no count has settled one: the 10 minutes left out, the 40 minutes kept, the tenth with no reading, the 5% between the halves and the 1.05 of variability (8.10) | A ride a person would call steady is not measured, or an uneven one is | Open. `python -m app.athlete.decoupling_check` (8.8) counts what each limit alone changes. Its first run was on 2026-12-29, by another working session of this project and not by the athlete, on the local copy of the first import. The athlete let its counts stand that day, which accepts no number, and the counts (8.10) settle no limit's value. Each limit stays a default until the athlete accepts it or changes it |
 | R667 | The stretch goes to the end of the recording (8.10): nothing finds a cool-down or a hard finish, and only the two limits of steadiness keep them out | A short cool-down or a last effort inside those limits lies in the second half and moves the number | Accepted for this pull request. A benchmark session, when it is built, has a planned steady stretch to measure instead |
 | R668 | Halves up to 5% apart in power count as steady, and heart rate is not in proportion to power: a rider's ratio changes with the power alone (8.10) | A second half ridden a little easier shows a fall, and one ridden a little harder a rise, with no drift of the heart rate. By the writer's arithmetic on a made-up rider, whose heart rate is 60 beats and 0.4 for each watt, going from 200 W to 190 W gives 2.2% | Open. The page shows the power of both halves beside the number. The command counts what 3% in place of 5% would leave out |
 | R669 | Pauses are taken out before the ride is cut into halves (8.10) | The heart rate recovers in a long pause, and the seconds after it count as if the ride had gone on, so the number says less than the ride cost | Accepted. No limit on pauses is written, and the command does not count them |
 | R670 | The heart rate follows power late, and no lag is allowed for (8.10) | A change of power near the middle, or a pause, puts some of one half's heart rate in the other's. Over halves of 20 minutes or more the effect is small, which was not measured | Accepted: a lag would be one more number with no source |
 | R671 | One flagged gap or heart-rate dropout anywhere in the stretch is enough for "Too much of this ride's recording is missing or flagged to measure its steady work.", though up to a tenth of the seconds may have no reading (8.10) | A ride of three hours with one dropout of ten seconds is not measured, and the sentence sounds like more | Open. The command counts the rides with holes, but not how many are so for a flag alone |
 | R672 | Heat, a fan, drinking, caffeine, sleep and a rising body temperature move the heart rate as much as fitness does (4.1, 8.10) | The number is read as fitness, or as its loss, when it was a warm room | By design it is not judged, and it is compared with nothing. The page does not name these causes |
-| R673 | Our number may differ from the one Intervals.icu shows for the same ride: the warm-up we leave out, the limits, and what theirs leaves out by a setting of the athlete's (8.8, 8.10) | Two numbers of one name for one ride, on two sites | By design. The command says how far apart they are, as counts; theirs is shown nowhere here |
-| R674 | **Verify:** the name `decoupling` in Intervals.icu's stored record. It is from their public description, and nobody has seen it on a record of this account (8.8) | The command has nothing to compare, and the lane rests on our formula alone | Settled by the first run of the command, which says how many records hold it as a number. It works with none |
+| R673 | Our number may differ from the one Intervals.icu shows for the same ride: the warm-up we leave out, the limits, and what theirs leaves out by a setting of the athlete's (8.8, 8.10) | Two numbers of one name for one ride, on two sites | By design. The command says how far apart they are, as counts. On its first run, on 2026-12-29, 17 of the 132 rides compared over the whole recording were within 1 point and 38 were more than 5 apart; of the 5 compared under the default limits none was within 1 (8.10). That our formula is theirs is not verified (R680). Theirs is shown nowhere here |
+| R674 | The name `decoupling` in Intervals.icu's stored record was taken from their public description, before anybody had seen it on a record of this account (8.8) | The command would have had nothing to compare, and the lane would have rested on our formula alone | Settled: confirmed by the first run of the command, on 2026-12-29, where 132 of the 134 records hold it as a number (8.10) |
 | R675 | **Verify:** the cost on the free host. Three channels of the whole recording are decoded and laid on seconds at each opening of a trainer ride's page, beside the recording's own read, which decodes them too (8.10, 16) | The page of a long ride is slower, and a sleepy service slower still | Open: nothing was timed. The section is read by itself, so the rest of the page does not wait for it. Anything that is no ride on the trainer is answered before a channel is read |
 | R676 | The page of every activity asks this read, a run's and a swim's too, to be told that there is nothing to say (4.1, 16) | One more request at each opening; and a read that fails says so on a page that would have had no such section | Accepted. The other way is for the page to decide which activities have it, and that is the server's |
 | R677 | A limit changed later changes what past rides say, since nothing is stored (8.10) | A ride whose number the athlete remembers says another, or none | By design, as every number worked out when read |
