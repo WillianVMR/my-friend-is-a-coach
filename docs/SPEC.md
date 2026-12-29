@@ -18604,10 +18604,9 @@ no catalog holds leaves in English whatever the header asks.
 
 The `detail` of an `HTTPException` is worded whatever route raises it, once a catalog holds
 its sentence. A sentence inside an answer is worded only where its field is
-typed `Sentence`. Twelve fields are since step 3 of the languages, thirteen more since
-step 4, one more since step 5, one more since step P1 of the page of an activity, sixteen more
-since step 6, three more since pull request C of the Statistics lane, seven more since step 7,
-six more since pull request D of the Statistics lane, and two more since step 8, 61 in all (17):
+typed `Sentence`. The first were typed so in step 3 of the languages, and each step since
+added its own (17). They are counted nowhere in this document, since every step that adds one
+would have to change the same number; the table is the list:
 
 | Field | Module | Answered by |
 |---|---|---|

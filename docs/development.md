@@ -28,6 +28,36 @@ The database tests drop and recreate a database named `coach_test` on the server
 `TEST_DATABASE_URL` (default: the Compose database). Tests that need no database run
 with `uv run pytest -m "not db"`.
 
+### Before a push
+
+The whole backend suite takes about an hour of one processor core, and a machine that
+several branches are built on runs one such suite at a time. So it is CI's to run, on the
+pull request, and nobody runs it whole before a push (the athlete's decision of 2026-12-29).
+Before a push, run:
+
+- lint, format check and type check of the side that changed;
+- the tests of the files the change touched, and of what reads them;
+- for a backend test file added or changed, the same files once more with no database to
+  reach (`TEST_DATABASE_URL` naming a port nothing listens on), since a test that needs a
+  database and lacks the `db` mark passes wherever one is running and fails in CI;
+- the frontend's whole suite when the frontend changed: it takes under two minutes.
+
+A change of documents alone needs no test run. After `main` is merged into a branch, run
+again only what the merged changes can affect. A pull request is ready to merge when its
+CI is green, not before: CI is the only run of the whole suite.
+
+### Documents that several branches change
+
+Branches built side by side all write in `docs/SPEC.md`, `docs/glossary.md` and
+`CLAUDE.md`, and every line two of them change is a conflict for whichever merges second.
+To keep those few:
+
+- Write no running count of what a document or the code holds ("59 in all", "It holds 509
+  terms"). The list or the table is the count, and a number every branch must raise is a
+  conflict at every merge.
+- A branch's risks take numbers from a range set aside for it before it starts.
+- A branch's changes to `CLAUDE.md` go in together, as one commit at its end.
+
 ### Checking the reader of FIT files
 
 ```bash

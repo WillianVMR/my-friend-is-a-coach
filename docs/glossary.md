@@ -1,20 +1,20 @@
 # Glossary of the languages
 
 The terms of the application in English, Brazilian Portuguese and Spanish: every translator and
-every reader of a translation works from it (decision D23 of [SPEC.md](SPEC.md)). The athlete read
-the draft on 2026-12-23 and said to go on, so its choices stand until one is changed; a term changed
-here is changed in every catalog in the same commit. The athlete read the Portuguese of steps 2, 3
-and 4 of the languages the same day and accepted each as written. Step 5 was pushed with its
-Portuguese read twice by models (the blind reading back) and not yet by the athlete, who reads it on
-the pull request or after; what the athlete changes goes into the next step. Step 6 was pushed the
-same way on 2026-12-28, with step 5 still not read by the athlete, and so was step 7, with steps 5
-and 6 still not read, and step 8 on 2026-12-29, with steps 5, 6 and 7 still not read. A row marked
-**?** (131 of them) is one the drafter was least sure of, and the first to look at again. The
-translations come from a model's knowledge of the two languages, with no outside source, and Spanish
-has had no reader (R443): remarks on what is said in one country or another are for a speaker to
-judge.
+every reader of a translation works from it (decision D23 of [SPEC.md](SPEC.md)). The athlete
+read the draft on 2026-12-23 and said to go on, so its choices stand until one is changed; a
+term changed here is changed in every catalog in the same commit. The athlete read the
+Portuguese of steps 2, 3 and 4 of the languages the same day and accepted each as written.
+Step 5 was pushed with its Portuguese read twice by models (the blind reading back) and not yet
+by the athlete, who reads it on the pull request or after; what the athlete changes goes into
+the next step. Step 6 was pushed the same way on 2026-12-28, with step 5 still not read by the
+athlete, and so was step 7, with steps 5 and 6 still not read. Step 8 was pushed the same way on
+2026-12-29, with steps 5, 6 and 7 still not read. A row marked **?**
+is one the drafter was least sure of, and the first to look at again. The translations come from a model's knowledge of the two languages, with
+no outside source, and Spanish has had no reader (R443): remarks on what is said in one country
+or another are for a speaker to judge.
 
-It holds 554 terms and 39 names. Paths are short: `P/` is `frontend/src/pages/`, `S/` is
+Paths are short: `P/` is `frontend/src/pages/`, `S/` is
 `frontend/src/`, `B/` is `backend/app/`. The paths in the "Where the app says it" column were
 true on 2026-12-22, when the glossary was drafted, and are not kept up; those of the rows
 added by steps 2 to 5 of the languages were true on 2026-12-23, and those of steps 6 and 7 on
