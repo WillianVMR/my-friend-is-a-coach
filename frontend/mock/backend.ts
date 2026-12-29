@@ -8622,6 +8622,8 @@ function saveProfile(
     // The framework's own answer to a body it cannot take: a list, no sentence.
     return { status: 422, body: { detail: [{ msg: 'Not sports' }] } }
   }
+  // As the server does: no athlete is said before a number that cannot be.
+  if (!hasAthlete(inputs, history)) return NO_ATHLETE
   const { hot_from_c, altitude_from_m } = sent as ConditionNumbers
   const said = { hot_from_c, altitude_from_m }
   const refused = NUMBER_BOUNDS.find(({ of, least, most }) => {
@@ -8632,7 +8634,6 @@ function saveProfile(
     )
   })
   if (refused) return { status: 422, body: { detail: refused.sentence } }
-  if (!hasAthlete(inputs, history)) return NO_ATHLETE
   storedNumbers.set(`${inputs} ${sportScene}`, said)
   storedSports.set(
     `${inputs} ${sportScene}`,
