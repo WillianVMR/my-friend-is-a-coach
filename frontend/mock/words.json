@@ -560,6 +560,16 @@
     "es": "Esfuerzo valorado en 9 o 10, por eso esta sesión no cuenta para el próximo nivel."
   },
   {
+    "en": "This recording is set aside. Mark the one that counts.",
+    "pt": "Este registro foi deixado de lado. Marque o que conta.",
+    "es": "Este registro se dejó de lado. Marca el que cuenta."
+  },
+  {
+    "en": "A temperature is a whole number from -40 to 60",
+    "pt": "Uma temperatura é um número inteiro de -40 a 60",
+    "es": "Una temperatura es un número entero de -40 a 60"
+  },
+  {
     "en": "There is no such session in this week",
     "pt": "Esse treino não existe nesta semana",
     "es": "Esa sesión no existe en esta semana"

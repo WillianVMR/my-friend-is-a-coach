@@ -3205,6 +3205,14 @@ function activity(
     duplicate_group: listed.duplicate_group,
     choice: said.get(id)?.choice ?? null,
     copies,
+    conditions: {
+      temperature_c: null,
+      temperature_source: null,
+      altitude_m: null,
+      hot: { marked: false, by: null, removed: false },
+      at_altitude: { marked: false, by: null, removed: false },
+      said: { hot: null, at_altitude: null, temperature_c: null },
+    },
     flags: [
       ...flagged(serial, one),
       ...(recordingScene !== 'flagged' || seconds === null || elapsed === null

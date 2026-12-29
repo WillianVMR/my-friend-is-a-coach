@@ -1,0 +1,8 @@
+{
+  "temperature_c": 24,
+  "temperature_source": "weather",
+  "altitude_m": 2350,
+  "hot": { "marked": true, "by": "check_in", "removed": false },
+  "at_altitude": { "marked": true, "by": "hand", "removed": false },
+  "said": { "hot": null, "at_altitude": true, "temperature_c": null }
+}
