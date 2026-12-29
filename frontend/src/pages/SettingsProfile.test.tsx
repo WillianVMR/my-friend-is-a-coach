@@ -55,10 +55,10 @@ const refused = (status: number, detail: string) => () =>
 /** The profile of an athlete who practices the bike alone. */
 const BIKE_ALONE: Profile = { ...profileExample, sports: ['bike'] }
 
-/** What the server answers before the first sync: no athlete. */
 /** The two numbers of the conditions, none set. */
 const NO_LINES = { hot_from_c: null, altitude_from_m: null }
 
+/** What the server answers before the first sync: no athlete. */
 const NO_ATHLETE: Profile = {
   timezone: null,
   sports: [],
@@ -682,5 +682,66 @@ describe('the other screens after the profile is saved', () => {
 
     await screen.findByRole('group', { name: 'Numbers' })
     expect(asked()).toBe(2)
+  })
+})
+
+describe('the two numbers that mark a workout', () => {
+  const HOT = 'Count a session as hot from, °C'
+  const ALTITUDE = 'Count a session as at altitude from, m'
+  const fieldOf = (section: HTMLElement, name: string) =>
+    within(section).getByRole('spinbutton', { name })
+  const LINES = { hot_from_c: 28, altitude_from_m: 1800 }
+
+  it('stand in their fields as stored, with one hint, and empty for none', async () => {
+    const { section } = await open({
+      [PROFILE]: json({ ...BIKE_ALONE, ...LINES, altitude_from_m: null }),
+    })
+
+    expect(fieldOf(section, HOT)).toHaveValue(28)
+    expect(fieldOf(section, ALTITUDE)).toHaveValue(null)
+    for (const name of [HOT, ALTITUDE]) {
+      expect(fieldOf(section, name)).toHaveAccessibleDescription(
+        /^Leave a field empty for none\. .* A mark changes no number of your training\.$/,
+      )
+    }
+  })
+
+  it('are sent with the rest, an emptied one as none, and stand as answered', async () => {
+    const { section, calls, user } = await open({
+      [PROFILE]: json({ ...BIKE_ALONE, ...LINES }),
+      [SAVE]: json({ ...BIKE_ALONE, hot_from_c: 30, altitude_from_m: null }),
+    })
+
+    await user.clear(fieldOf(section, HOT))
+    await user.type(fieldOf(section, HOT), '30')
+    await user.clear(fieldOf(section, ALTITUDE))
+    await user.click(within(section).getByRole('button', { name: 'Save' }))
+
+    expect(await within(section).findByText('Saved.')).toBeInTheDocument()
+    expect(writes(calls)[0]?.body).toEqual({
+      sports: ['bike'],
+      hr_weighting: null,
+      hot_from_c: 30,
+      altitude_from_m: null,
+    })
+    expect(fieldOf(section, HOT)).toHaveValue(30)
+    expect(fieldOf(section, ALTITUDE)).toHaveValue(null)
+  })
+
+  it('checks nothing itself: it shows the server’s sentence and keeps what was typed', async () => {
+    const { section, calls, user } = await open({
+      [PROFILE]: json({ ...BIKE_ALONE, ...LINES }),
+      [SAVE]: refused(422, 'Made-up: not a temperature'),
+    })
+
+    await user.clear(fieldOf(section, HOT))
+    await user.type(fieldOf(section, HOT), '61.5')
+    await user.click(within(section).getByRole('button', { name: 'Save' }))
+
+    expect(await within(section).findByRole('alert')).toHaveTextContent(
+      'Made-up: not a temperature',
+    )
+    expect(writes(calls)[0]?.body).toMatchObject({ hot_from_c: 61.5 })
+    expect(fieldOf(section, HOT)).toHaveValue(61.5)
   })
 })

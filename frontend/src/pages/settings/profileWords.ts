@@ -17,6 +17,11 @@ export const profileWords = catalog({
     noWeighting: 'None',
     weightingHelp:
       'The constant of the heart-rate load (Banister’s TRIMP). Heart-rate loads of ours are worked out once it is set.',
+    /** The two numbers that mark a workout, each with its unit. */
+    hotFrom: 'Count a session as hot from, °C',
+    altitudeFrom: 'Count a session as at altitude from, m',
+    numbersHelp:
+      'Leave a field empty for none. The temperature marks only rides and runs outdoors, the altitude any session, and you can mark any session by hand on its page. A mark changes no number of your training.',
     /** What a screen reader calls the figure, and the figure's name. */
     yourTimeZone: 'Your time zone',
     timeZone: 'Time zone',
@@ -33,6 +38,10 @@ export const profileWords = catalog({
     noWeighting: 'Nenhuma',
     weightingHelp:
       'A constante da carga por frequência cardíaca (TRIMP de Banister). Nossas cargas por frequência cardíaca são calculadas depois que ela é definida.',
+    hotFrom: 'Contar um treino como no calor a partir de, °C',
+    altitudeFrom: 'Contar um treino como em altitude a partir de, m',
+    numbersHelp:
+      'Deixe um campo vazio para não usar nenhum valor. A temperatura marca só pedais e corridas ao ar livre, a altitude marca qualquer treino, e você pode marcar qualquer treino manualmente na página dele. Uma marca não altera nenhum número dos seus treinos.',
     yourTimeZone: 'Seu fuso horário',
     timeZone: 'Fuso horário',
     timeZoneFrom: 'Ele vem do Intervals.icu a cada sincronização. Altere-o lá.',
@@ -48,6 +57,10 @@ export const profileWords = catalog({
     noWeighting: 'Ninguna',
     weightingHelp:
       'La constante de la carga por frecuencia cardíaca (TRIMP de Banister). Nuestras cargas por frecuencia cardíaca se calculan una vez que está definida.',
+    hotFrom: 'Contar un entrenamiento como con calor desde, °C',
+    altitudeFrom: 'Contar un entrenamiento como en altitud desde, m',
+    numbersHelp:
+      'Deja un campo vacío para no usar ningún valor. La temperatura marca solo sesiones en bici y de carrera al aire libre, la altitud marca cualquier entrenamiento, y puedes marcar a mano cualquier entrenamiento en su página. Una marca no cambia ningún número de tu entrenamiento.',
     yourTimeZone: 'Tu zona horaria',
     timeZone: 'Zona horaria',
     timeZoneFrom:
