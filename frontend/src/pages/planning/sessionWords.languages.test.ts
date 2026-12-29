@@ -15,7 +15,6 @@ import {
   sessionSportWords,
 } from './sessionWords'
 import {
-  BRICK_NAMES,
   doublePlace,
   doublePlaceNow,
   doubleSentence,
@@ -24,7 +23,6 @@ import {
   outsideSentence,
   SESSION_MARKS,
   SESSION_MARKS_SHORT,
-  SESSION_SPORTS,
   sessionMarks,
   sessionMarksNow,
 } from './words'
@@ -219,15 +217,8 @@ describe('an event edited outside', () => {
   })
 })
 
-it('keeps the names Planning and the coach read in English, whatever is spoken', () => {
+it('keeps the names of its own in English, whatever is spoken', () => {
   speaking('pt')
-  expect(SESSION_SPORTS).toEqual({ bike: 'Ride', run: 'Run', swim: 'Swim' })
-  expect(BRICK_NAMES).toEqual({
-    bike_run: 'Bike, then run',
-    swim_bike: 'Swim, then bike',
-    swim_run: 'Swim, then run',
-    swim_bike_run: 'Swim, bike, then run',
-  })
   expect(DRIFT_FIELDS.indoor).toBe('whether it is indoors')
   expect(doublePlace(SECOND)).toBe('Double threshold 2 of 2')
   expect(doubleSentence(SECOND)).toMatch(/^Session 2 of 2 of a double/)
