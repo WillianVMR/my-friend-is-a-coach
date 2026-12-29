@@ -32,19 +32,27 @@ its own, a template's levels, so a climb of the road is an `Ascent` here.) The r
    `TRIM_GRADIENT`, the start moves one point on; then the same at the end, the top moving
    back. What gets shorter than `WINDOW_M` is no climb. It is **kept** when it is at least
    `MIN_LENGTH_M` long and its gain over its length is at least `MIN_GRADIENT`.
-6. **On the clock**, the recording's own (`app.adaptation.thinned`, rule 2). A pause on the
-   way up is counted; a stop at the foot or at the summit is not. An end mostly lies between
-   two samples, one on each side of it. A climb starts at the last sample at or before its
-   start, so after a stand there; but when the next sample, the first beyond it, comes more
-   than `PAUSE_OVER` seconds later (`app.adaptation.measured`), the recording was paused at
-   the foot, and it starts at that next one. It ends when a distance at or beyond its top
-   was first reached; but when that is more than `PAUSE_OVER` seconds after the last
-   distance at or before the top was first reached, the athlete stopped just short of it,
-   and it ends when that one was. The start is to the whole second before and the end to the
-   whole second after: a moment that is a whole second is itself. A climb never starts
-   before the one before it ended. Its seconds are its end less its start. One that does not
-   end after it starts, as when the whole climb lies between two samples or the time goes
-   backwards, has no place on the clock and is left out.
+6. **On the clock**, the recording's own (`app.adaptation.thinned`, rule 2). A stop on the
+   way up is counted; a stop at the foot or at the summit is not. An end is known only to
+   `GRID_M`, so a stop that near to it, on the climb's side, is at the end too. The road's
+   distances are taken in order, each farther than the one before, with the moment it was
+   first reached. A **stand** is a step from one to the next that takes more than
+   `PAUSE_OVER` seconds (`app.adaptation.measured`), whether the time jumps or the samples
+   go on at one distance.
+   - The climb **ends** when the first distance at or beyond its top was reached. With a
+     stand among the steps before that one, it ends when the earliest stand began, at the
+     moment that step's first distance was reached. The steps looked at begin no more than
+     `GRID_M` before the top; the step across the top is looked at however long it is.
+   - The climb **starts** at the last moment recorded before the road went beyond its start.
+     With a stand among the steps after that, it starts when the latest stand was over, at
+     the moment that step's second distance was reached. The steps looked at end no more
+     than `GRID_M` after the start; the step that leaves it is looked at however long it is.
+
+   The start is to the whole second before and the end to the whole second after: a moment
+   that is a whole second is itself. A climb never starts before the one before it ended.
+   Its seconds are its end less its start. One that does not end after it starts, as when
+   the whole climb lies between two samples or the time goes backwards, has no place on the
+   clock and is left out.
 7. **What it held** is read as a repeat's window is (`app.adaptation.repeats`, rule 3, by
    its own function), over the recording's seconds whose moment is from its start up to but
    not including its end. A channel that is not as long as the time channel is none.
@@ -246,31 +254,37 @@ def _reached(time: Sequence[float], distance: Sequence[float]) -> list[_Reached]
     return reached
 
 
-def _set_off(reached: Sequence[_Reached], point: float) -> float:
+def _stands(reached: Sequence[_Reached], step: int) -> bool:
+    """Whether the step from this distance to the next is a stand (rule 6)."""
+    return reached[step + 1].first - reached[step].first > PAUSE_OVER
+
+
+def _set_off(reached: Sequence[_Reached], start: float) -> float:
     """The moment a climb that starts at this distance starts (rule 6)."""
-    beyond = bisect.bisect_right(reached, point + ON_THE_BOUND, key=lambda one: one.metres)
-    if beyond == 0:
-        return reached[0].first
-    here = reached[beyond - 1].last
-    if beyond < len(reached) and reached[beyond].first - here > PAUSE_OVER:
-        return reached[beyond].first
-    return here
+    beyond = bisect.bisect_right(reached, start + ON_THE_BOUND, key=lambda one: one.metres)
+    here = max(beyond - 1, 0)
+    moment = reached[here].last
+    for step in range(here, len(reached) - 1):
+        if step > here and reached[step + 1].metres > start + GRID_M + ON_THE_BOUND:
+            break
+        if _stands(reached, step):
+            moment = reached[step + 1].first
+    return moment
 
 
-def _arrived(reached: Sequence[_Reached], point: float) -> float:
+def _arrived(reached: Sequence[_Reached], top: float) -> float:
     """The moment a climb whose top is at this distance ends (rule 6)."""
-    beyond = bisect.bisect_left(reached, point - ON_THE_BOUND, key=lambda one: one.metres)
-    if beyond == len(reached):
-        return reached[-1].first
-    there = reached[beyond].first
-    # A sample on the top itself, to a hair, is the one that reached it.
-    if (
-        beyond > 0
-        and reached[beyond].metres > point + ON_THE_BOUND
-        and there - reached[beyond - 1].first > PAUSE_OVER
-    ):
-        return reached[beyond - 1].first
-    return there
+    there = bisect.bisect_left(reached, top - ON_THE_BOUND, key=lambda one: one.metres)
+    there = min(there, len(reached) - 1)
+    moment = reached[there].first
+    # A sample on the top itself, to a hair, has no step across it.
+    across = there - 1 if reached[there].metres > top + ON_THE_BOUND else None
+    for step in range(there - 1, -1, -1):
+        if step != across and reached[step].metres < top - GRID_M - ON_THE_BOUND:
+            break
+        if _stands(reached, step):
+            moment = reached[step].first
+    return moment
 
 
 def _grid(at: Sequence[float], height: Sequence[float]) -> tuple[list[float], list[float]]:

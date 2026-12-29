@@ -292,11 +292,10 @@ def test_with_no_stop() -> None:
     [
         # The first sample beyond the foot is at 101 + 300 s, and the summit at 300 + 300.
         (on_the_points(), 500, PAUSED, (401, 600)),
-        # The last sample on the foot is at 100 + 300 s.
-        (on_the_points(), 500, STANDING, (400, 600)),
-        # The same from 488 m: 99 + 300, and 98 + 300.
+        (on_the_points(), 500, STANDING, (401, 600)),
+        # From 488 m the next is 493, at 99 + 300.
         (between_the_points(), 488, PAUSED, (399, 601)),
-        (between_the_points(), 488, STANDING, (398, 601)),
+        (between_the_points(), 488, STANDING, (399, 601)),
     ],
 )
 def test_a_stop_at_the_foot_is_not_counted(
@@ -319,11 +318,70 @@ def test_a_stop_on_the_way_up_is_counted(shown: str) -> None:
 
 
 @both_ways
-def test_a_stop_a_sample_farther_from_an_end_is_on_the_way_up(shown: str) -> None:
-    """At 493 m, past the point of the foot, and at 1,493, with the sample at 1,498 between it
-    and the point of the summit."""
-    assert times(stopped(between_the_points(), 493, shown)) == (98, 601)
-    assert times(stopped(between_the_points(), 1493, shown)) == (98, 601)
+def test_a_stop_within_ten_metres_of_an_end_is_not_counted(shown: str) -> None:
+    """At 493 m, 3 past the start, the next sample is at 498, at 100 + 300 s. At 1,493, 7 short
+    of the top and with a sample at 1,498 between, it was reached at 299."""
+    assert times(stopped(between_the_points(), 493, shown)) == (400, 601)
+    assert times(stopped(between_the_points(), 1493, shown)) == (98, 299)
+
+
+@both_ways
+def test_the_edge_of_the_ten_metres(shown: str) -> None:
+    """After the start, the step from 505 m ends at 510, 10 m on, at 102 + 300 s; the one from
+    510 ends beyond. Before the top, the step from 1,490 (298 s) begins 10 m short of it, and
+    the one from 1,485 is farther. So is the one from 1,488 to 1,493, though it ends nearer."""
+    assert times(stopped(on_the_points(), 505, shown)) == (402, 600)
+    assert times(stopped(on_the_points(), 510, shown)) == (100, 600)
+    assert times(stopped(on_the_points(), 1490, shown)) == (100, 298)
+    assert times(stopped(on_the_points(), 1485, shown)) == (100, 600)
+    assert times(stopped(between_the_points(), 1488, shown)) == (98, 601)
+
+
+@both_ways
+def test_of_two_stops_by_an_end_neither_is_counted(shown: str) -> None:
+    """300 s at 500 m and at 505: it starts at 510, at 102 + 600. The same at 1,490 and 1,495:
+    it ends at 298."""
+    foot = stopped(stopped(on_the_points(), 505, shown), 500, shown)
+    summit = stopped(stopped(on_the_points(), 1495, shown), 1490, shown)
+
+    assert times(foot) == (702, 900)
+    assert times(summit) == (100, 298)
+
+
+@both_ways
+def test_setting_off_slowly_after_a_stop(shown: str) -> None:
+    """Samples 1 s apart at 501, 503 and 506 m between those at 500 and 510 (100 and 104 s),
+    and so at 1,491, 1,493 and 1,496 before the summit. Stopped at 503, the next is 506, at
+    103 + 300 s. Stopped at 1,491, it was reached at 301 s, 1 s after 1,490."""
+    near = [one + ahead for one in (500, 1490) for ahead in (0, 1, 3, 6)]
+    distance = sorted({5.0 * k for k in range(401)} - {505.0, 1495.0} | {float(m) for m in near})
+    made = (
+        [float(second) for second in range(len(distance))],
+        distance,
+        [100 + 0.05 * min(max(one - 500, 0), 1000) for one in distance],
+    )
+    # 104 s at 510 m, 196 more to 1,490 and 4 more to the summit.
+    assert times(made) == (100, 304)
+
+    assert times(stopped(made, 503, shown)) == (403, 604)
+    assert times(stopped(made, 1491, shown)) == (100, 301)
+
+
+@both_ways
+def test_a_step_across_an_end_is_looked_at_however_long_it_is(shown: str) -> None:
+    """Samples 25 m and 5 s apart, at 25 k - 20 m at 5 k s, up 5% from 505 to 1,505 m and down
+    again. The start is the point at 500, between 480 (100 s) and 505; the top the one at
+    1,500, between 1,480 (300 s) and 1,505, 20 m short of it."""
+    distance = [0.0] + [25.0 * k - 20 for k in range(1, 80)]
+    made = (
+        [5.0 * k for k in range(80)],
+        distance,
+        [100 + 0.05 * (max(m - 505, 0) - 3 * max(m - 1505, 0)) for m in distance],
+    )
+    assert times(made) == (100, 305)
+
+    assert times(stopped(made, 480, shown)) == (405, 605)
+    assert times(stopped(made, 1480, shown)) == (100, 300)
 
 
 @both_ways
