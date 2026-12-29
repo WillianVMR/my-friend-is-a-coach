@@ -852,6 +852,8 @@ export interface CalendarActivity {
    * Which stretches they are is on the activity's own page.
    */
   flags: FlagKind[]
+  /** A recent workout with no answer yet, one that has it, or neither. */
+  check_in: 'asked' | 'given' | null
 }
 
 /** What a week adds up to, from its activities that count. */
@@ -1227,6 +1229,66 @@ export interface PaceDrawn {
   fastest: (number | null)[]
   /** Where the pace axis ends on its slow side: one and a half times the pace of the seconds that moved. */
   axis_slowest: number
+}
+
+/** How a workout felt, by the server's code. */
+export type Feel = 'strong' | 'good' | 'normal' | 'poor' | 'weak'
+
+/** Why it went as it did. */
+export type CheckInReason =
+  | 'too_hard'
+  | 'tired'
+  | 'slept_badly'
+  | 'ill'
+  | 'short_of_food'
+  | 'heat'
+  | 'no_time'
+  | 'pain'
+  | 'equipment'
+
+export interface RatingAnswer {
+  effort: number | null
+  feel: Feel | null
+  /** In the order the form offers them. */
+  reasons: CheckInReason[]
+}
+
+/** What the check-in's form offers, and the answer. */
+export interface RatingGroup {
+  effort_min: number
+  effort_max: number
+  feels: Feel[]
+  reasons: CheckInReason[]
+  /** The feels after which the form asks why. */
+  reason_after: Feel[]
+  /** The session was done in part, so the form asks why at once. */
+  reason_at_once: boolean
+  /** Null while there is none, and for a copy set aside. */
+  answer: RatingAnswer | null
+}
+
+/** How the athlete said a completed workout went, and what may be said of it. */
+export interface CheckIn {
+  /**
+   * asked: a recent workout with no answer. given: it has one. none: it has
+   * none and is not asked about, and takes one all the same. set_aside: a
+   * copy, which takes none.
+   */
+  state: 'asked' | 'given' | 'none' | 'set_aside'
+  /** Why it takes no answer, in the server's words. Null unless `set_aside`. */
+  not_asked: string | null
+  /** The groups the form draws, in order. One for now. */
+  groups: 'rating'[]
+  rating: RatingGroup
+  /** When the answer was last changed, in UTC. Null without one. */
+  answered_at: string | null
+  /** What the answer changes, in the server's words. Null unless `given`. */
+  changes: string | null
+}
+
+/** The whole check-in, as it is sent. */
+export interface CheckInSent {
+  rating: RatingAnswer
 }
 
 /**

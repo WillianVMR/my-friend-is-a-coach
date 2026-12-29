@@ -11,6 +11,7 @@ import {
   type RecordedCall,
   type StreamPart,
 } from '../test/backend'
+import { besideAnActivity } from '../test/activityPage'
 import { coachOffRoutes } from '../test/coach'
 import { noReportRoutes } from '../test/report'
 import { nothingToOfferRoutes } from '../test/editOptions'
@@ -23,7 +24,6 @@ import {
   planWeeksExample,
   publishStatusExample,
 } from '../test/examples'
-import { recordingRoute } from '../test/recording'
 import { renderApp } from '../test/render'
 import { onAPhone } from '../test/viewport'
 
@@ -118,7 +118,7 @@ function backend(routes: Record<string, Handler> = {}) {
     ...noReportRoutes,
     [PLANNED]: json(planSessionExample),
     [ACTIVITY]: json(activityExample),
-    ...recordingRoute(activityExample.id),
+    ...besideAnActivity(activityExample.id),
     [LIST]: json(LISTED),
     [ONE]: json(coachConversationExample),
     ...routes,
@@ -530,7 +530,7 @@ describe('the chips of a sent message', () => {
         id: activity.id,
         name: activity.title,
       }),
-      ...recordingRoute(activity.id),
+      ...besideAnActivity(activity.id),
     })
     renderApp(`/calendar/activity/${activityExample.id}`)
     await user.click(await screen.findByRole('button', { name: 'Coach' }))

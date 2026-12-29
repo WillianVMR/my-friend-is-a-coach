@@ -2,12 +2,12 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, it } from 'vitest'
 import type { Recording } from '../../api/types'
+import { besideAnActivity } from '../../test/activityPage'
 import { loggedIn, stubBackend } from '../../test/backend'
 import { coachOffRoutes } from '../../test/coach'
 import { activityExample, activityRecordingExample } from '../../test/examples'
 import { accountLanguageRoutes, speaking } from '../../test/language'
 import { figures } from '../../test/read'
-import { recordingRoute } from '../../test/recording'
 import { renderApp } from '../../test/render'
 import { wordsNow } from '../../words/catalog'
 import { recordingWords, repeatsWords } from './recordingWords'
@@ -108,7 +108,7 @@ it.each(SAID)('draws what was recorded in $language', async (said) => {
     ...coachOffRoutes,
     [`GET /api/v1/activities/${activityExample.id}`]: () =>
       Response.json(activityExample),
-    ...recordingRoute(activityExample.id, RECORDING),
+    ...besideAnActivity(activityExample.id, { recording: RECORDING }),
   })
   renderApp(`/calendar/activity/${activityExample.id}`)
 
@@ -209,13 +209,15 @@ it.each(REPEATS)('has the repeats in $language', async (said) => {
     ...coachOffRoutes,
     [`GET /api/v1/activities/${activityExample.id}`]: () =>
       Response.json(activityExample),
-    ...recordingRoute(activityExample.id, {
-      ...activityRecordingExample,
-      work: {
-        ...work,
-        repeats: work.repeats.map((row) =>
-          row.number === 3 ? { ...row, found: false, starts_at: null } : row,
-        ),
+    ...besideAnActivity(activityExample.id, {
+      recording: {
+        ...activityRecordingExample,
+        work: {
+          ...work,
+          repeats: work.repeats.map((row) =>
+            row.number === 3 ? { ...row, found: false, starts_at: null } : row,
+          ),
+        },
       },
     }),
   })

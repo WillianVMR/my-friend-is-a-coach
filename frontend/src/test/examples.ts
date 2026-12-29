@@ -8,6 +8,7 @@ import type {
   AvailabilityOverrides,
   Backfill,
   Calendar,
+  CheckIn,
   CoachDoneEvent,
   CoachErrorEvent,
   CoachStatus,
@@ -56,6 +57,7 @@ import type {
   WeekHistory,
   WellnessTrend,
 } from '../api/types'
+import activityCheckIn from './examples/activity-check-in.json'
 import activityFile from './examples/activity-file.json'
 import activityGarmin from './examples/activity-garmin.json'
 import activityRecording from './examples/activity-recording.json'
@@ -167,6 +169,7 @@ const checkedCalendar: AsJson<Calendar> = calendar
 const checkedActivity: AsJson<ActivityDetail> = activity
 const checkedActivityRun: AsJson<ActivityDetail> = activityRun
 const checkedActivityFile: AsJson<ActivityDetail> = activityFile
+const checkedActivityCheckIn: AsJson<CheckIn> = activityCheckIn
 const checkedActivityRecording: AsJson<Recording> = activityRecording
 const checkedActivityGarmin: AsJson<ActivityDetail> = activityGarmin
 const checkedFileStored: AsJson<FileStored> = fileStored
@@ -263,6 +266,8 @@ export const activityRunExample = checkedActivityRun as ActivityDetail
 export const activityFileExample = checkedActivityFile as ActivityDetail
 /** The first seconds of a ride outdoors, with a stretch flagged as a power spike. */
 export const activityRecordingExample = checkedActivityRecording as Recording
+/** How a workout went, answered: an effort and a feel, and no reason. */
+export const activityCheckInExample = checkedActivityCheckIn as CheckIn
 /** An outdoor ride fetched from Garmin, which Intervals.icu has not. */
 export const activityGarminExample = checkedActivityGarmin as ActivityDetail
 /** What a file of a ride and a run became, the run being another recording of one here. */

@@ -9,6 +9,7 @@ import type {
   MatchKind,
   PlannedSessionDetail,
 } from '../api/types'
+import { besideAnActivity } from '../test/activityPage'
 import { coachOffRoutes } from '../test/coach'
 import { loggedIn, stubBackend } from '../test/backend'
 import { itIs } from '../test/clock'
@@ -19,7 +20,6 @@ import {
 } from '../test/examples'
 import { figures } from '../test/read'
 import { shown } from '../test/read'
-import { recordingRoute } from '../test/recording'
 import { renderApp } from '../test/render'
 import { onAPhone } from '../test/viewport'
 import { MATCH_WORDS, MISSED, UNPLANNED, matchWords } from './calendar/match'
@@ -49,7 +49,7 @@ function backend(routes: Record<string, () => Response | Promise<Response>>) {
   return stubBackend({
     [ME]: loggedIn,
     ...coachOffRoutes,
-    ...recordingRoute(ACTIVITY_ID),
+    ...besideAnActivity(ACTIVITY_ID),
     ...routes,
   })
 }
@@ -76,6 +76,7 @@ const FRIDAY_RIDE: CalendarActivity = {
   counts: true,
   duplicate_group: null,
   flags: [],
+  check_in: null,
 }
 
 /** The example's weeks with the Friday ride on its day. */
