@@ -206,6 +206,14 @@ export function formatPercent(percentage: number): string {
   return `${whole().format(percentage)}${percentSign()}`
 }
 
+/**
+ * How steep a road is, in percent to the tenth the server gives: 5.6 as 5.6%,
+ * 5 as 5.0%, so that the rows of a table line up.
+ */
+export function formatGradient(percentage: number): string {
+  return `${formatNumber(percentage)}${percentSign()}`
+}
+
 /** A share as a percentage without its sign: 0.97 as 97. */
 const percentNumber = (share: number) =>
   percent()
@@ -509,6 +517,16 @@ export function formatDistance(metres: number, sport: string): string {
  */
 export function formatMetres(metres: number): string {
   return `${whole().format(metres)} m`
+}
+
+/** The length of a stretch of road: 850 m, and from a kilometre up 2.1 km. */
+export function formatRoadLength(metres: number): string {
+  return metres < 1000 ? formatMetres(metres) : formatDistance(metres, 'bike')
+}
+
+/** Whole metres climbed in an hour: 934 m/h, 1,050 m/h. */
+export function formatClimbRate(metresPerHour: number): string {
+  return `${whole().format(metresPerHour)} m/h`
 }
 
 const kilometresAsSent = inEachLanguage(

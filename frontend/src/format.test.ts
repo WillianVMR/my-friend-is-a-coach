@@ -1,13 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import {
+  formatClimbRate,
   formatDayOfInstant,
   formatDurationToTheSecond,
   formatFactor,
+  formatGradient,
   formatUpToOneDecimal,
   formatKilometres,
   formatMetres,
   formatPace,
   formatRange,
+  formatRoadLength,
   formatSecondsChangeRange,
   formatShareChange,
   formatShareRange,
@@ -200,5 +203,25 @@ describe('a distance in whole metres', () => {
   it('writes the metres rounded, with a separator for thousands', () => {
     expect(formatMetres(920)).toBe('920 m')
     expect(formatMetres(7400.4)).toBe('7,400 m')
+  })
+})
+
+describe('the numbers of a climb', () => {
+  it('writes a gradient with its tenth, a zero too', () => {
+    expect(formatGradient(5.6)).toBe('5.6%')
+    expect(formatGradient(5)).toBe('5.0%')
+    expect(formatGradient(12.4)).toBe('12.4%')
+  })
+
+  it('writes a length under a kilometre in metres, and from there in kilometres', () => {
+    expect(formatRoadLength(500)).toBe('500 m')
+    expect(formatRoadLength(999)).toBe('999 m')
+    expect(formatRoadLength(1000)).toBe('1.0 km')
+    expect(formatRoadLength(12_340)).toBe('12.3 km')
+  })
+
+  it('writes the metres climbed in an hour', () => {
+    expect(formatClimbRate(934)).toBe('934 m/h')
+    expect(formatClimbRate(1050)).toBe('1,050 m/h')
   })
 })
