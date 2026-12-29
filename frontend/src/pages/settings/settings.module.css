@@ -801,6 +801,14 @@
     flex: 1 1 auto;
     flex-wrap: nowrap;
   }
+
+  /*
+   * The names of the sports and of the button are longer in these two: where
+   * they do not fit beside the times they go under them, all on one line.
+   */
+  .windowRow:is(:lang(pt), :lang(es)) {
+    flex-wrap: wrap;
+  }
 }
 
 /* --- the days that differ ------------------------------------------------- */
