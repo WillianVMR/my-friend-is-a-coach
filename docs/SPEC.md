@@ -29776,7 +29776,21 @@ Intervals.icu. No number of the training changes. The coach is given none of it,
 and no tool, schema or prompt changed. Risks R653 to R655 and R747 to R755, in
 `docs/risks/statistics.md`; R646 is changed in the table of 18.
 
-CHECKS_TO_FILL
+Checked on 2026-12-29, by the checker's own runs, with no whole backend suite before the push
+(`docs/development.md`, "Before a push"): that is CI's, on the pull request. With `development`
+merged in, on the head the pull request was opened from: the backend tests of the files touched
+and of what reads them, every migration test, the check-in's, the examples', the words' and the
+coach's tools' among them, with a database and with none reachable; ruff, format and mypy. The
+frontend's whole suite ran twice on a machine where several lanes were testing at once, and both
+times everything passed but two tests that timed out, one of `mock/recording.test.ts` and one of
+`mock/words.test.ts`, which this change does not touch and which pass when their files are run
+alone; it was not run a third time, and CI is the proof for them. Lint, format, type check and
+build passed. The checker looked at the part in the mock at desktop width in English and
+Portuguese and at phone width in Spanish: the default scene, a temperature typed, the weather's,
+a ride with nothing recorded, a mark set and removed by hand, a refused temperature, and a
+check-in saved with the reason heat, which marked the ride at once. A copy set aside and an
+indoor ride were not looked at and are held by tests alone. Not run: any command against real
+training, and the real-call check of the coach, since no tool, schema or prompt changed.
 
 **Pull request S** was built on 2026-12-29 on `statistics/strength-log` (1.5, D25, 4.3, 8.6, 16):
 
