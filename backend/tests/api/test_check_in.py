@@ -517,18 +517,23 @@ def a_key_ride(
     reason: Reason = "key",
     template_id: str | None = SHORT,
     seconds: int = 3600,
-    day: date = TUE,
+    day: date | None = None,
+    tuesday: date = TUE,
     **columns: Any,
 ) -> uuid.UUID:
-    """Tuesday's session of an hour and a load of 60, and a ride of `seconds`, its load as
-    long, that day or on another: the ride."""
+    """A Tuesday's session of an hour and a load of 60, its week generated, and a ride of
+    `seconds`, its load as long, that day or on another: the ride."""
     step = ftp_step("work", 3600, (0.56, 0.75), (140, 188))
-    planned = Made(TUE, time(7, 0), "A made-up ride", 60.0, step, reason=reason, level=level)
+    planned = Made(tuesday, time(7, 0), "A made-up ride", 60.0, step, reason=reason, level=level)
     (one,) = store_plan(
-        two.engine, two.owner_id, MON, [planned], made_at=datetime(2026, 11, 20, tzinfo=UTC)
+        two.engine,
+        two.owner_id,
+        tuesday - timedelta(days=1),
+        [planned],
+        made_at=datetime(2026, 8, 20, tzinfo=UTC),
     )
     edited(two.engine, one, template_id=template_id, **columns)
-    return add(two, day, moving_seconds=seconds, intervals_load=seconds // 60)
+    return add(two, day or tuesday, moving_seconds=seconds, intervals_load=seconds // 60)
 
 
 def changes(two: TwoAccounts, ride: uuid.UUID, effort: int | None = 9) -> str | None:
@@ -585,6 +590,35 @@ def test_an_effort_of_9_changes_nothing_where_no_level_would_have_moved(
 ) -> None:
     choose(two)
     assert changes(two, a_key_ride(two, **case)) == KEPT
+
+
+def test_an_effort_changes_nothing_once_its_template_was_planned_at_another_level(
+    two: TwoAccounts,
+) -> None:
+    choose(two)
+    earlier = a_key_ride(two, level=1, tuesday=TUE - timedelta(weeks=1))
+    assert changes(two, earlier) == EFFORT_SENTENCE
+
+    # The next one at the same level: both are in the run.
+    later = a_key_ride(two, level=1)
+    assert changes(two, earlier) == changes(two, later) == EFFORT_SENTENCE
+
+    # This week's is planned a level higher, today, and is not ridden yet.
+    a_key_ride(two, level=2, tuesday=TODAY, day=TODAY - timedelta(days=30))
+    assert changes(two, earlier) == changes(two, later) == KEPT
+
+
+def test_an_effort_changes_nothing_on_a_session_older_than_the_runs_weeks(
+    two: TwoAccounts,
+) -> None:
+    """The week to be made is of Monday 7 December, and its run reads from Monday 14
+    September, 12 weeks before."""
+    choose(two)
+    first = a_key_ride(two, tuesday=date(2026, 9, 15))
+    before = a_key_ride(two, tuesday=date(2026, 9, 8))
+
+    assert changes(two, first) == EFFORT_SENTENCE
+    assert changes(two, before) == KEPT
 
 
 @pytest.mark.parametrize("chosen", [None, "no_longer_installed"])

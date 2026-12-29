@@ -60,7 +60,6 @@ from app.adaptation.weekly import (
     climbs_of,
     outcome_of,
     runs_of,
-    standing_level,
 )
 from app.athlete.check_in import Recording, answers_of
 from app.athlete.grade import DESCENTS, WINDOW_M, cost_ratios
@@ -489,12 +488,7 @@ def adaptation(
         ).one()
     )
 
-    history = [
-        KeySession(
-            id=one.id, template_id=one.template_id, level=one.level, day=one.day, start=one.start
-        )
-        for one in key_sessions_planned(session, athlete_id, week, methodology)
-    ]
+    history = _history(session, athlete_id, week, methodology)
     climbs = climbs_of(methodology)
     in_runs = [one for run in runs_of(history, week, climbs).values() for one in run.sessions]
     found = _found(session, athlete, in_runs, week, today=today)
@@ -538,6 +532,18 @@ def adaptation(
     )
 
 
+def _history(
+    session: Session, athlete_id: uuid.UUID, week: Week, methodology: LoadedMethodology
+) -> list[KeySession]:
+    """The key sessions the weekly rules read for the week to be made, `week`."""
+    return [
+        KeySession(
+            id=one.id, template_id=one.template_id, level=one.level, day=one.day, start=one.start
+        )
+        for one in key_sessions_planned(session, athlete_id, week, methodology)
+    ]
+
+
 def _found(
     session: Session,
     athlete: Athlete,
@@ -577,30 +583,26 @@ def effort_holds_a_level(
     out from counting towards its template's next level.
 
     `session_id` and `session_day` are of that session, as the matching paired it, and
-    `effort` is that of the workout's answer. True when the weekly rules, read with the
-    methodology chosen as installed, read that session (`key_sessions_planned`), its template
-    climbs (`climbs_of`), it stands below the last level, and its outcome is `rated_hard`. No
-    query for an effort below `EFFORT_HOLDS`. Writes nothing."""
+    `effort` is that of the workout's answer. The weekly rules are read with the methodology
+    chosen as installed, for the week after the one that holds `today`. True when that session
+    is in its template's run there (`runs_of`), the run stands below the last level, and the
+    session's outcome is `rated_hard`. A session of a level the template has since left, or
+    older than `RUN_WEEKS`, moves no level any more. No query for an effort below
+    `EFFORT_HOLDS`. Writes nothing."""
     if effort is None or effort < EFFORT_HOLDS:
         return False
     chosen = standing(stored_choice(session, athlete.id), installed).chosen
     if chosen is None:
         return False
     methodology = installed[chosen]
-    # The rules of a week to be made read the sessions of the weeks before it.
-    after = week_of(session_day + timedelta(days=DAYS_IN_A_WEEK))
-    planned = next(
-        (
-            one
-            for one in key_sessions_planned(session, athlete.id, after, methodology)
-            if one.id == session_id
-        ),
-        None,
-    )
-    climb = None if planned is None else climbs_of(methodology).get(planned.template_id)
-    if planned is None or climb is None:
-        return False
-    if standing_level(planned.level, climb.levels) == climb.levels - 1:
+    climbs = climbs_of(methodology)
+    week = week_of(today + timedelta(days=DAYS_IN_A_WEEK))
+    runs = runs_of(_history(session, athlete.id, week, methodology), week, climbs)
+    if not any(
+        run.level < climbs[template_id].levels - 1
+        and any(one.id == session_id for one in run.sessions)
+        for template_id, run in runs.items()
+    ):
         return False
     matching = matches(session, athlete, session_day, session_day, today=today)
     known = _known(
