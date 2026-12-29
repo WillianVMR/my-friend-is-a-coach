@@ -8,6 +8,7 @@ import type {
   AvailabilityOverrides,
   Backfill,
   Calendar,
+  CheckIn,
   CoachDoneEvent,
   CoachErrorEvent,
   CoachStatus,
@@ -58,6 +59,7 @@ import type {
   WeekHistory,
   WellnessTrend,
 } from '../api/types'
+import activityCheckIn from './examples/activity-check-in.json'
 import activityFile from './examples/activity-file.json'
 import activityGarmin from './examples/activity-garmin.json'
 import activityRecording from './examples/activity-recording.json'
@@ -172,6 +174,7 @@ const checkedCalendar: AsJson<Calendar> = calendar
 const checkedActivity: AsJson<ActivityDetail> = activity
 const checkedActivityRun: AsJson<ActivityDetail> = activityRun
 const checkedActivityFile: AsJson<ActivityDetail> = activityFile
+const checkedActivityCheckIn: AsJson<CheckIn> = activityCheckIn
 const checkedActivityRecording: AsJson<Recording> = activityRecording
 const checkedActivitySteady: AsJson<SteadyWork> = activitySteady
 const checkedActivityGarmin: AsJson<ActivityDetail> = activityGarmin
@@ -239,13 +242,16 @@ export const paceCurveExample = checkedPaceCurve as PaceCurve
 export const powerCurveExample = checkedPowerCurve as PowerCurve
 export const dataCheckExample = checkedDataCheck as DataCheck
 export const curveCheckExample = checkedCurveCheck as PowerCurveCheck
-/** Three weeks: one no plan generated, one whole beside its plan, and the one under way. */
+/**
+ * Three weeks: one no plan generated, with a strength session, one whole beside its plan, and
+ * the one under way.
+ */
 export const volumeExample = checkedVolume as Volume
 /** Three weeks: one no plan generated, one whole, and the one under way, most of it open. */
 export const complianceExample = checkedCompliance as Compliance
 /**
- * The same three weeks as the volume's: one no plan generated, one whole beside its plan and
- * its aim with a run not counted by pace, and the one under way, thin by power and pace.
+ * The volume's three weeks but for its strength: one no plan generated, one whole beside its
+ * plan and its aim with a run not counted by pace, and the one under way, thin by power and pace.
  */
 export const distributionExample = checkedDistribution as Distribution
 /**
@@ -272,6 +278,8 @@ export const activityFileExample = checkedActivityFile as ActivityDetail
 export const activityRecordingExample = checkedActivityRecording as Recording
 /** The steady work of a ride on the trainer, measured: power over heart rate fell. */
 export const activitySteadyExample = checkedActivitySteady as SteadyWork
+/** How a workout went, answered: an effort and a feel, and no reason. */
+export const activityCheckInExample = checkedActivityCheckIn as CheckIn
 /** An outdoor ride fetched from Garmin, which Intervals.icu has not. */
 export const activityGarminExample = checkedActivityGarmin as ActivityDetail
 /** What a file of a ride and a run became, the run being another recording of one here. */

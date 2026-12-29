@@ -12,6 +12,7 @@ from app.db.models import Athlete, WellnessDay
 from tests.accounts import TwoAccounts
 from tests.api.made_up_plans import store_plan
 from tests.api.test_athlete import on_a_line, ride, run
+from tests.api.test_calendar import add
 from tests.api.test_stats import (
     CURVE_CHECK,
     DATA_CHECK,
@@ -123,6 +124,18 @@ def test_the_volume_is_the_accounts_own(two: TwoAccounts) -> None:
     assert [week["planned"] for week in theirs["weeks"]] == [None] * 12
     unbind(two)
     assert two.second.get(VOLUME).json() == {"today": None, "sports": [], "weeks": []}
+
+
+def test_the_strength_of_the_volume_is_the_accounts_own(two: TwoAccounts) -> None:
+    two.app.state.clock = lambda: NOW
+    with Session(two.engine) as session:
+        mine = session.get_one(Athlete, two.owner_id)
+        theirs = session.get_one(Athlete, two.second_id)
+        for athlete, kind in ((mine, "WeightTraining"), (theirs, "Pilates")):
+            add(two.engine, athlete, NOW.date(), sport="other", type=kind, moving_seconds=1800)
+
+    assert two.owner.get(VOLUME).json()["sports"] == ["strength"]
+    assert two.second.get(VOLUME).json()["sports"] == ["other"]
 
 
 def test_the_compliance_is_the_accounts_own(two: TwoAccounts) -> None:

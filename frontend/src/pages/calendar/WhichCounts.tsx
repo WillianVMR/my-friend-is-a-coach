@@ -6,6 +6,7 @@ import {
   type ActivityDetail,
   type Said,
 } from '../../api/activities'
+import { checkInKey } from '../../api/checkIn'
 import { explain } from '../../api/explain'
 import { syncStatusKey } from '../../api/sync'
 import { thresholdProposalsKey } from '../../api/thresholds'
@@ -50,6 +51,8 @@ export function WhichCounts({ activity }: { activity: ActivityDetail }) {
         queryKey: ['activities'],
         predicate: (query) => query.queryKey[1] !== activity.id,
       })
+      // Whether this one takes a check-in goes by whether it counts.
+      void client.invalidateQueries({ queryKey: checkInKey(activity.id) })
       void client.invalidateQueries({ queryKey: ['calendar'] })
       void client.invalidateQueries({ queryKey: ['stats'] })
       void client.invalidateQueries({ queryKey: syncStatusKey })

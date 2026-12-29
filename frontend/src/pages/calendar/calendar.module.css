@@ -283,6 +283,22 @@
   font-style: italic;
 }
 
+/* The way to a check-in not given yet, as wide as its words. */
+.asksHowItWent {
+  justify-self: start;
+  color: var(--lane);
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+
+.asksHowItWent:hover {
+  color: var(--lane-deep);
+}
+
+.list .asksHowItWent {
+  font-size: 0.8125rem;
+}
+
 /* A recording with a flagged stretch: a mark at the end of the first line. */
 .flagged {
   margin-left: auto;

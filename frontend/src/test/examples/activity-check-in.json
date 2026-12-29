@@ -1,0 +1,26 @@
+{
+  "state": "given",
+  "not_asked": null,
+  "groups": ["rating"],
+  "rating": {
+    "effort_min": 1,
+    "effort_max": 10,
+    "feels": ["strong", "good", "normal", "poor", "weak"],
+    "reasons": [
+      "too_hard",
+      "tired",
+      "slept_badly",
+      "ill",
+      "short_of_food",
+      "heat",
+      "no_time",
+      "pain",
+      "equipment"
+    ],
+    "reason_after": ["poor", "weak"],
+    "reason_at_once": false,
+    "answer": { "effort": 7, "feel": "good", "reasons": [] }
+  },
+  "answered_at": "2026-11-24T18:20:00Z",
+  "changes": "Kept with this workout. It changes nothing in your plan."
+}

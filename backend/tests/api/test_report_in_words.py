@@ -20,7 +20,8 @@ from app.db.models import AdaptationReport
 from tests.adaptation.test_report_store import NOW, an_athlete, the_week
 from tests.adaptation.test_weekly_reads import SHORT, three_weeks
 from tests.api import test_adaptation as adaptation
-from tests.api.test_calendar_in_words import answer, in_each_language
+from tests.api.made_up_plans import edited
+from tests.api.test_calendar_in_words import SHORT_INTERVALS, answer, in_each_language
 
 pytestmark = pytest.mark.db
 
@@ -92,6 +93,28 @@ def test_a_report_is_stored_in_english_and_read_in_the_language_asked_for(
     assert said(answer(api, header, "adaptation/report")) == worded
     # English, read by a request that names no language.
     assert said(answer(api, None, "adaptation/report")) == said(row.content)
+
+
+@in_each_language
+def test_the_titles_and_the_templates_of_a_report(
+    api: TestClient, engine: Engine, header: str | None, language: str
+) -> None:
+    week = the_week(engine, an_athlete(engine))
+    edited(engine, week[0], title="Short intervals")
+
+    run(api, header)
+
+    report = answer(api, header, "adaptation/report")
+    # The easy ride's title is no template's name.
+    assert [one["title"] for one in report["sessions"]] == [
+        SHORT_INTERVALS[language],
+        "A made-up easy ride",
+    ]
+    (level,) = [one for one in report["changes"] if one["part"] == "template"]
+    assert (level["template_id"], level["name"]) == (SHORT, SHORT_INTERVALS[language])
+    # The report keeps the English.
+    (row,) = adaptation.stored(engine)
+    assert row.content["sessions"][0]["title"] == "Short intervals"
 
 
 def test_the_next_run_under_another_language_finds_the_same_report(

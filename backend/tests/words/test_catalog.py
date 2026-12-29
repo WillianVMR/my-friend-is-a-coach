@@ -3,9 +3,12 @@
 from pathlib import Path
 
 import pytest
+from pydantic import BaseModel
 
 from app.words.catalog import CATALOGS_DIR, CatalogError, Catalogs, Entry, load_catalogs
-from app.words.languages import LANGUAGES
+from app.words.door import Sentence
+from app.words.languages import LANGUAGES, Language
+from app.words.wording import speaking, using
 
 KEYS = "an entry has exactly the keys en, pt and es"
 
@@ -113,6 +116,7 @@ def test_a_key_written_twice_in_an_entry_is_refused(tmp_path: Path) -> None:
         (entry("", "Um pote", "Una olla"), "en is blank"),
         (entry("A pot", "Um pote", "Una olla "), "es has spaces at its ends"),
         (entry(" A pot", "Um pote", "Una olla"), "en has spaces at its ends"),
+        (entry(r"A pot\n", "Um pote", "Una olla"), "en has spaces at its ends"),
         ('- en: "No"\n  pt: "Não"\n  es: no\n', "es is not text"),
         (
             entry("A {thing}", "Um {coisa}", "Una {thing}"),
@@ -342,3 +346,93 @@ def test_a_value_of_the_two_lengths_that_holds_the_separator_leaves_as_before(va
     assert own.worded(f"Name must be 1 to {value} characters long", "es") == (
         f"El nombre debe tener de 1 a {value} caracteres"
     )
+
+
+# --- a text that ends in line breaks ----------------------------------------------------------
+
+FOLDED = Catalogs(
+    [
+        Entry(
+            en="A cup is full. Drink it first.",
+            pt="Uma xícara está cheia. Beba primeiro.",
+            es="Una taza está llena. Bébela primero.",
+        ),
+        Entry(en="A pot waits for {day}.", pt="Um pote espera {day}.", es="Una olla espera {day}."),
+        Entry(en="Blue {thing}", pt="{thing} azul", es="{thing} azul"),
+        Entry(en="Tuesday", pt="terça-feira", es="martes"),
+    ]
+)
+
+
+@pytest.mark.parametrize("breaks", ["", "\n", "\n\n"], ids=["none", "one", "two"])
+@pytest.mark.parametrize(
+    ("text", "pt", "es"),
+    [
+        (
+            "A cup is full. Drink it first.",
+            "Uma xícara está cheia. Beba primeiro.",
+            "Una taza está llena. Bébela primero.",
+        ),
+        (
+            "A cup is full. Drink it first",
+            "Uma xícara está cheia. Beba primeiro",
+            "Una taza está llena. Bébela primero",
+        ),
+        ("A pot waits for Tuesday.", "Um pote espera terça-feira.", "Una olla espera martes."),
+        # The breaks are the text's, never the end of a template's last value.
+        ("Blue Tuesday", "terça-feira azul", "martes azul"),
+    ],
+    ids=["with its stop", "without it", "a template's", "a value at the end"],
+)
+def test_a_text_that_ends_in_line_breaks_keeps_them(
+    text: str, pt: str, es: str, breaks: str
+) -> None:
+    said: dict[Language, str] = {"en": text, "pt": pt, "es": es}
+
+    for language in LANGUAGES:
+        assert FOLDED.worded(f"{text}{breaks}", language) == f"{said[language]}{breaks}"
+    assert FOLDED.knows(f"{text}{breaks}")
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "A cup is full.\nDrink it first.",
+        "A cup is full.\nDrink it first.\n",
+        "\nA cup is full. Drink it first.",
+        # A space after the text is no line break.
+        "A cup is full. Drink it first. \n",
+        "A cup is empty.\n",
+        "\n",
+    ],
+)
+def test_a_line_break_anywhere_else_makes_another_text(text: str) -> None:
+    assert [FOLDED.worded(text, language) for language in LANGUAGES] == [text] * 3
+    assert not FOLDED.knows(text)
+
+
+def test_a_text_with_a_line_break_inside_is_found_as_a_whole() -> None:
+    two_lines = Catalogs([Entry(en="A cup.\nA pot.", pt="Uma xícara.\nUm pote.", es="Una.\nOtra.")])
+
+    assert two_lines.worded("A cup.\nA pot.", "pt") == "Uma xícara.\nUm pote."
+    assert two_lines.worded("A cup.\nA pot.\n", "pt") == "Uma xícara.\nUm pote.\n"
+
+
+class _NeverAsked(Catalogs):
+    def worded(self, text: str, language: Language) -> str:
+        raise AssertionError("a catalog was asked for English")
+
+
+class _Said(BaseModel):
+    said: Sentence
+
+
+def test_english_leaves_the_door_as_it_came_with_no_catalog_asked() -> None:
+    text = "A cup is full. Drink it first.\n"
+
+    with using(_NeverAsked(FOLDED.entries)), speaking("en"):
+        assert _Said(said=text).model_dump_json() == '{"said":"A cup is full. Drink it first.\\n"}'
+    with using(FOLDED), speaking("pt"):
+        assert _Said(said=text).model_dump(mode="json") == {
+            "said": "Uma xícara está cheia. Beba primeiro.\n"
+        }

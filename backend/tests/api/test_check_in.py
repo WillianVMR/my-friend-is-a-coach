@@ -1,0 +1,614 @@
+"""How a workout went: its three routes and the Calendar's word on it (spec 4.1 and 16).
+
+Every activity, session and answer here is made up. It is noon on Tuesday 1 December 2026
+where the athletes live, in São Paulo, three hours behind UTC.
+"""
+
+import itertools
+import logging
+import time as clock
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, date, datetime, time, timedelta
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import Engine, delete, select, text
+from sqlalchemy.orm import Session
+
+from app.api.check_in import CheckIn
+from app.athlete.check_in import EFFORT_OUT_OF_RANGE, FEELS, KEPT, NOTHING_ANSWERED, REASONS
+from app.athlete.check_in import SET_ASIDE as SET_ASIDE_SENTENCE
+from app.db.locks import wait_for_lock
+from app.db.models import Activity, ActivityCheckIn, Athlete
+from tests.accounts import TwoAccounts
+from tests.api.test_matched import MON, Week, statements
+from tests.api.unbound import unbind
+
+pytestmark = pytest.mark.db
+
+NOW = datetime(2026, 12, 1, 15, 0, tzinfo=UTC)
+LATER = NOW + timedelta(hours=2)
+TODAY = date(2026, 12, 1)
+
+NOT_FOUND = {"detail": "No such activity. It may be gone from Intervals.icu"}
+SET_ASIDE = {"detail": "This recording is set aside. Answer on the one that counts"}
+
+# An answer with every part of it, and what it is stored as.
+AN_ANSWER = {"rating": {"effort": 8, "feel": "poor", "reasons": ["heat", "tired", "heat"]}}
+AS_STORED = {"effort": 8, "feel": "poor", "reasons": ["tired", "heat"]}
+
+_numbers = itertools.count(700001)
+
+
+@pytest.fixture(autouse=True)
+def noon(two: TwoAccounts) -> None:
+    two.app.state.clock = lambda: NOW
+
+
+def add(
+    two: TwoAccounts,
+    day: date = TODAY,
+    *,
+    athlete_id: uuid.UUID | None = None,
+    at: str = "10:00",
+    **values: Any,
+) -> uuid.UUID:
+    """An activity of the owner's on `day`, started at `at` in UTC."""
+    values.setdefault("intervals_id", f"i{next(_numbers)}")
+    values.setdefault("sport", "bike")
+    values.setdefault("type", "VirtualRide")
+    with Session(two.engine) as session, session.begin():
+        activity = Activity(
+            athlete_id=athlete_id or two.owner_id,
+            start_time=datetime.combine(day, time.fromisoformat(at), tzinfo=UTC),
+            local_date=day,
+            raw={},
+            **values,
+        )
+        session.add(activity)
+        session.flush()
+        return activity.id
+
+
+def add_two_copies(two: TwoAccounts, day: date = TODAY) -> tuple[uuid.UUID, uuid.UUID]:
+    """Two recordings of one workout: the one that counts, then the one set aside."""
+    group = uuid.uuid7()
+    return (
+        add(two, day, dedup_group_id=group),
+        add(two, day, dedup_group_id=group, is_canonical=False, at="10:01"),
+    )
+
+
+def said_of(two: TwoAccounts, activity_id: uuid.UUID, effort: int, at: datetime = NOW) -> None:
+    """A row as an earlier answer left it."""
+    with Session(two.engine) as session, session.begin():
+        session.add(ActivityCheckIn(activity_id=activity_id, effort=effort, answered_at=at))
+
+
+def rows(two: TwoAccounts) -> dict[uuid.UUID, tuple[int | None, str | None, list[str], datetime]]:
+    with Session(two.engine) as session:
+        return {
+            row.activity_id: (row.effort, row.feel, row.reasons, row.answered_at.astimezone(UTC))
+            for row in session.scalars(select(ActivityCheckIn))
+        }
+
+
+def url(activity_id: uuid.UUID) -> str:
+    return f"/api/v1/activities/{activity_id}/check-in"
+
+
+def read(client: TestClient, activity_id: uuid.UUID) -> dict[str, Any]:
+    answer = client.get(url(activity_id))
+    assert answer.status_code == 200, answer.text
+    body: dict[str, Any] = answer.json()
+    return body
+
+
+def save(client: TestClient, activity_id: uuid.UUID, body: dict[str, Any]) -> dict[str, Any]:
+    answer = client.put(url(activity_id), json=body)
+    assert answer.status_code == 200, answer.text
+    said: dict[str, Any] = answer.json()
+    return said
+
+
+# --- reading, saving and removing -------------------------------------------------------------
+
+
+def test_a_recent_ride_is_asked_about_with_what_the_form_offers(two: TwoAccounts) -> None:
+    assert read(two.owner, add(two)) == {
+        "state": "asked",
+        "not_asked": None,
+        "groups": ["rating"],
+        "rating": {
+            "effort_min": 1,
+            "effort_max": 10,
+            "feels": list(FEELS),
+            "reasons": list(REASONS),
+            "reason_after": ["poor", "weak"],
+            "reason_at_once": False,
+            "answer": None,
+        },
+        "answered_at": None,
+        "changes": None,
+    }
+
+
+def test_an_answer_is_kept_and_read_back(two: TwoAccounts) -> None:
+    ride = add(two)
+
+    kept = save(two.owner, ride, AN_ANSWER)
+
+    assert kept["state"] == "given"
+    assert kept["rating"]["answer"] == AS_STORED
+    assert kept["answered_at"] == "2026-12-01T15:00:00Z"
+    assert kept["changes"] == KEPT
+    assert read(two.owner, ride) == kept
+    assert rows(two) == {ride: (8, "poor", ["tired", "heat"], NOW)}
+
+
+@pytest.mark.parametrize("body", [{"rating": {"effort": 3}}, {"rating": {"feel": "strong"}}])
+def test_one_of_the_two_is_an_answer(two: TwoAccounts, body: dict[str, Any]) -> None:
+    kept = save(two.owner, add(two), body)
+
+    assert (
+        kept["rating"]["answer"] == {"effort": None, "feel": None, "reasons": []} | body["rating"]
+    )
+
+
+def test_an_old_workout_of_another_sport_takes_an_answer_too(two: TwoAccounts) -> None:
+    yoga = add(two, date(2025, 3, 4), sport="other", type="Yoga")
+
+    assert read(two.owner, yoga)["state"] == "none"
+    assert save(two.owner, yoga, AN_ANSWER)["state"] == "given"
+
+
+def test_the_same_answer_twice_writes_nothing(two: TwoAccounts) -> None:
+    ride = add(two)
+    first = save(two.owner, ride, AN_ANSWER)
+    two.app.state.clock = lambda: LATER
+
+    assert save(two.owner, ride, AN_ANSWER) == first
+    assert rows(two)[ride][-1] == NOW
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        {"effort": 7, "feel": "poor", "reasons": ["tired", "heat"]},
+        {"effort": 8, "feel": "weak", "reasons": ["tired", "heat"]},
+        {"effort": 8, "feel": "poor", "reasons": ["tired"]},
+        {"effort": 8, "feel": None, "reasons": []},
+    ],
+)
+def test_a_changed_answer_replaces_it_whole(two: TwoAccounts, changed: dict[str, Any]) -> None:
+    ride = add(two)
+    save(two.owner, ride, AN_ANSWER)
+    two.app.state.clock = lambda: LATER
+
+    said = save(two.owner, ride, {"rating": changed})
+
+    assert said["rating"]["answer"] == changed
+    assert said["answered_at"] == "2026-12-01T17:00:00Z"
+    assert len(rows(two)) == 1
+
+
+@pytest.mark.parametrize(("days_ago", "state"), [(0, "asked"), (6, "asked"), (7, "none")])
+def test_a_removed_answer_is_gone_and_removing_it_again_is_the_same(
+    two: TwoAccounts, days_ago: int, state: str
+) -> None:
+    ride = add(two, TODAY - timedelta(days=days_ago))
+    before = read(two.owner, ride)
+    save(two.owner, ride, AN_ANSWER)
+
+    for _ in range(2):
+        removed = two.owner.delete(url(ride))
+        assert removed.status_code == 200
+        assert removed.json() == before
+        assert rows(two) == {}
+    assert before["state"] == state
+    assert read(two.owner, ride) == before
+
+
+def test_the_day_is_the_athletes_and_not_the_servers(two: TwoAccounts) -> None:
+    """At 01:00 UTC on the 8th it is still the 7th in São Paulo, six days after the 1st."""
+    ride = add(two)
+
+    two.app.state.clock = lambda: datetime(2026, 12, 8, 1, 0, tzinfo=UTC)
+    assert read(two.owner, ride)["state"] == "asked"
+    two.app.state.clock = lambda: datetime(2026, 12, 8, 4, 0, tzinfo=UTC)
+    assert read(two.owner, ride)["state"] == "none"
+
+
+def test_a_running_sync_stops_no_answer(two: TwoAccounts) -> None:
+    ride = add(two)
+    with two.engine.connect() as other:
+        wait_for_lock(other, "intervals-sync", two.owner_id)
+        save(two.owner, ride, AN_ANSWER)
+        assert two.owner.delete(url(ride)).status_code == 200
+
+
+# --- the copies of one workout ----------------------------------------------------------------
+
+
+def test_a_copy_set_aside_takes_no_answer(two: TwoAccounts) -> None:
+    _, copy = add_two_copies(two)
+    said_of(two, copy, 4)
+    before = rows(two)
+
+    page = read(two.owner, copy)
+    assert page["state"] == "set_aside"
+    assert page["not_asked"] == SET_ASIDE_SENTENCE == f"{SET_ASIDE['detail']}."
+    assert (page["rating"]["answer"], page["answered_at"], page["changes"]) == (None, None, None)
+
+    for refused in (two.owner.put(url(copy), json=AN_ANSWER), two.owner.delete(url(copy))):
+        assert (refused.status_code, refused.json()) == (409, SET_ASIDE)
+    # Said before anything of the answer is judged.
+    for body in ({}, {"rating": {"effort": 11}}):
+        assert two.owner.put(url(copy), json=body).json() == SET_ASIDE
+    assert rows(two) == before
+
+
+def test_the_recording_that_counts_reads_the_newest_answer_of_its_copies(two: TwoAccounts) -> None:
+    group = uuid.uuid7()
+    counting = add(two, dedup_group_id=group)
+    older, newer, gone = (
+        add(two, dedup_group_id=group, is_canonical=False, deleted_at=deleted_at)
+        for deleted_at in (None, None, NOW)
+    )
+    said_of(two, older, 3, NOW - timedelta(hours=5))
+    said_of(two, newer, 6, NOW - timedelta(hours=4))
+    said_of(two, gone, 9, NOW - timedelta(hours=3))
+
+    page = read(two.owner, counting)
+
+    assert (page["state"], page["rating"]["answer"]["effort"]) == ("given", 6)
+    assert page["answered_at"] == "2026-12-01T11:00:00Z"
+
+
+def test_a_write_leaves_the_workout_one_answer_or_none(two: TwoAccounts) -> None:
+    counting, copy = add_two_copies(two)
+    another = add(two)
+    said_of(two, copy, 4)
+    said_of(two, another, 5)
+
+    save(two.owner, counting, AN_ANSWER)
+    assert set(rows(two)) == {counting, another}
+
+    said_of(two, copy, 4)
+    removed = two.owner.delete(url(counting)).json()
+    assert (removed["state"], removed["rating"]["answer"]) == ("asked", None)
+    assert set(rows(two)) == {another}
+
+
+# --- what is refused --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("effort", [0, 11])
+def test_an_effort_out_of_its_bounds_is_refused_and_writes_nothing(
+    two: TwoAccounts, effort: int
+) -> None:
+    ride = add(two)
+
+    refused = two.owner.put(url(ride), json={"rating": {"effort": effort, "feel": "good"}})
+
+    assert (refused.status_code, refused.json()) == (422, {"detail": EFFORT_OUT_OF_RANGE})
+    assert rows(two) == {}
+
+
+@pytest.mark.parametrize(
+    "body",
+    [{}, {"rating": None}, {"rating": {}}, {"rating": {"reasons": ["ill"]}}],
+    ids=["no group", "a null group", "an empty group", "reasons alone"],
+)
+def test_nothing_answered_is_refused_and_leaves_what_was_there(
+    two: TwoAccounts, body: dict[str, Any]
+) -> None:
+    ride = add(two)
+    save(two.owner, ride, AN_ANSWER)
+
+    refused = two.owner.put(url(ride), json=body)
+
+    assert (refused.status_code, refused.json()) == (422, {"detail": NOTHING_ANSWERED})
+    assert rows(two) == {ride: (8, "poor", ["tired", "heat"], NOW)}
+
+
+# Each holds a value no message of the framework's own has.
+@pytest.mark.parametrize(
+    ("body", "value"),
+    [
+        ({"rating": {"effort": 6.25}}, "6.25"),
+        ({"rating": {"effort": "sixish"}}, "sixish"),
+        ({"rating": {"feel": "dreadful"}}, "dreadful"),
+        ({"rating": {"effort": 9, "reasons": ["a private one"]}}, "private"),
+        ({"rating": {"effort": 6, "note": "a private one"}}, "private"),
+        ({"rating": {"effort": 6}, "note": "a private one"}, "private"),
+    ],
+)
+def test_what_the_form_never_sends_is_refused_and_not_shown(
+    two: TwoAccounts, body: dict[str, Any], value: str
+) -> None:
+    refused = two.owner.put(url(add(two)), json=body)
+
+    assert refused.status_code == 422
+    assert value not in refused.text
+    # The framework's own list, without what was sent.
+    (one,) = refused.json()["detail"]
+    assert set(one) == {"type", "loc", "msg"}
+    assert rows(two) == {}
+
+
+def test_no_log_line_holds_an_answer(two: TwoAccounts, caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.DEBUG)
+    ride = add(two)
+
+    save(two.owner, ride, AN_ANSWER)
+    two.owner.put(url(ride), json={"rating": {"effort": 987654}})
+    two.owner.put(url(ride), json={"rating": {"feel": "dreadful"}})
+    read(two.owner, ride)
+    two.owner.delete(url(ride))
+
+    for told in ("poor", "tired", "heat", "987654", "dreadful"):
+        assert told not in caplog.text
+
+
+def test_the_routes_need_a_login(two: TwoAccounts) -> None:
+    ride = add(two)
+    anonymous = TestClient(two.app)
+
+    for answer in (
+        anonymous.get(url(ride)),
+        anonymous.put(url(ride), json=AN_ANSWER),
+        anonymous.delete(url(ride)),
+    ):
+        assert answer.status_code == 401
+
+
+# --- whose, and what is gone ------------------------------------------------------------------
+
+
+def not_found_on_all_three(client: TestClient, activity_id: uuid.UUID) -> None:
+    for answer in (
+        client.get(url(activity_id)),
+        client.put(url(activity_id), json=AN_ANSWER),
+        # Not found before anything of the answer is judged.
+        client.put(url(activity_id), json={"rating": {"effort": 11}}),
+        client.put(url(activity_id), json={}),
+        client.delete(url(activity_id)),
+    ):
+        assert (answer.status_code, answer.json()) == (404, NOT_FOUND)
+
+
+def test_an_activity_never_stored_or_marked_deleted_is_not_found(two: TwoAccounts) -> None:
+    gone = add(two, deleted_at=NOW)
+    said_of(two, gone, 5)
+    before = rows(two)
+
+    not_found_on_all_three(two.owner, uuid.uuid7())
+    not_found_on_all_three(two.owner, gone)
+    # A copy set aside that is gone too: not found, and not that it is set aside.
+    not_found_on_all_three(two.owner, add(two, deleted_at=NOW, is_canonical=False))
+
+    assert rows(two) == before
+
+
+@pytest.mark.parametrize("bound", [True, False], ids=["with an athlete", "with none"])
+def test_another_accounts_activity_is_not_found_and_not_changed(
+    two: TwoAccounts, bound: bool
+) -> None:
+    answered, unanswered = add(two), add(two)
+    _, copy = add_two_copies(two)
+    save(two.owner, answered, AN_ANSWER)
+    before = rows(two)
+    if not bound:
+        unbind(two)
+
+    for activity_id in (answered, unanswered, copy):
+        not_found_on_all_three(two.second, activity_id)
+
+    assert rows(two) == before
+
+
+def test_each_account_answers_for_its_own(two: TwoAccounts) -> None:
+    mine, theirs = add(two), add(two, athlete_id=two.second_id)
+
+    save(two.owner, mine, {"rating": {"effort": 2}})
+    save(two.second, theirs, {"rating": {"effort": 9}})
+
+    assert read(two.owner, mine)["rating"]["answer"]["effort"] == 2
+    assert read(two.second, theirs)["rating"]["answer"]["effort"] == 9
+
+
+def test_an_erased_upload_takes_its_answer_with_it(two: TwoAccounts) -> None:
+    upload, other = (
+        add(two, origin="file", origin_id="made-up", intervals_id=None),
+        add(two, at="18:00"),
+    )
+    save(two.owner, upload, AN_ANSWER)
+    save(two.owner, other, AN_ANSWER)
+
+    assert two.owner.delete(f"/api/v1/activities/{upload}").status_code == 204
+
+    assert set(rows(two)) == {other}
+
+
+def test_an_answer_for_an_upload_being_erased_is_not_found(
+    two: TwoAccounts, caplog: pytest.LogCaptureFixture
+) -> None:
+    """It waits for the erasing to end, and does not fail with the answer in the log."""
+    caplog.set_level(logging.DEBUG)
+    upload = add(two, origin="file", origin_id="made-up", intervals_id=None)
+    waiting = text("select count(*) from pg_locks where not granted")
+
+    with ThreadPoolExecutor(1) as pool, two.engine.connect() as erasing:
+        erasing.execute(delete(Activity).where(Activity.id == upload))
+        sent = pool.submit(two.owner.put, url(upload), json=AN_ANSWER)
+        with two.engine.connect() as watching:
+            for _ in range(500):
+                if watching.scalar(waiting) or sent.done():
+                    break
+                clock.sleep(0.01)
+        assert not sent.done()
+        erasing.commit()
+        answer = sent.result(timeout=30)
+
+    assert (answer.status_code, answer.json()) == (404, NOT_FOUND)
+    assert "poor" not in caplog.text
+
+
+# --- a session done in part -------------------------------------------------------------------
+
+
+def test_why_is_asked_at_once_after_a_session_done_in_part(
+    engine: Engine, two: TwoAccounts
+) -> None:
+    """The week of `tests/api/test_matched.py`: Wednesday's run is half of what was planned,
+    Tuesday's ride as planned, Thursday's longer, its swim unplanned, and yoga is not read."""
+    week = a_planned_week(engine, two)
+
+    at_once = {
+        name: read(two.owner, activity_id)["rating"]["reason_at_once"]
+        for name, activity_id in {
+            "partial": week.wed_run,
+            "as planned": week.tue_ride,
+            "exceeded": week.thu_ride,
+            "no class": week.mon_run,
+            "unplanned": week.thu_swim,
+            "a copy": week.tue_copy,
+            "another sport": week.wed_yoga,
+        }.items()
+    }
+
+    assert [name for name, asked in at_once.items() if asked] == ["partial"]
+    # An answer changes nothing of it.
+    assert save(two.owner, week.wed_run, AN_ANSWER)["rating"]["reason_at_once"] is True
+
+
+def a_planned_week(engine: Engine, two: TwoAccounts) -> Week:
+    with Session(engine, expire_on_commit=False) as session:
+        return Week(engine, session.get_one(Athlete, two.owner_id))
+
+
+# --- the Calendar -----------------------------------------------------------------------------
+
+
+def cards(client: TestClient, first: date, last: date) -> dict[uuid.UUID, str | None]:
+    answer = client.get(
+        "/api/v1/calendar", params={"from": first.isoformat(), "to": last.isoformat()}
+    )
+    assert answer.status_code == 200, answer.text
+    return {
+        uuid.UUID(one["id"]): one["check_in"]
+        for week in answer.json()["weeks"]
+        for day in week["days"]
+        for one in day["activities"]
+    }
+
+
+def test_the_calendar_says_what_is_asked_and_what_is_given(two: TwoAccounts) -> None:
+    six, seven = (TODAY - timedelta(days=back) for back in (6, 7))
+    counting, copy = add_two_copies(two)
+    answered_copy_counts, answered_copy = add_two_copies(two)
+    said_of(two, answered_copy, 5)
+    expected: dict[uuid.UUID, str | None] = {
+        add(two): "asked",
+        add(two, six, sport="run", type="Run"): "asked",
+        add(two, six, sport="swim", type="Swim"): "asked",
+        add(two, seven): None,
+        add(two, sport="other", type="Yoga"): None,
+        counting: "asked",
+        copy: None,
+        # Its workout's answer was given on the copy.
+        answered_copy_counts: "given",
+        answered_copy: None,
+    }
+    for one in (add(two), add(two, seven), add(two, sport="other", type="Yoga")):
+        save(two.owner, one, AN_ANSWER)
+        expected[one] = "given"
+    before = rows(two)
+
+    assert cards(two.owner, seven, TODAY) == expected
+    assert rows(two) == before
+
+
+def test_an_answer_given_on_a_copy_of_another_week_is_found(two: TwoAccounts) -> None:
+    """Two recordings of one workout can sit either side of midnight."""
+    group = uuid.uuid7()
+    monday = date(2026, 11, 30)
+    counting = add(two, monday, dedup_group_id=group)
+    copy = add(two, monday - timedelta(days=1), dedup_group_id=group, is_canonical=False)
+    said_of(two, copy, 5)
+
+    assert cards(two.owner, monday, monday) == {counting: "given"}
+
+
+def test_the_calendar_says_nothing_of_another_accounts_answers(two: TwoAccounts) -> None:
+    save(two.owner, add(two), AN_ANSWER)
+    theirs = add(two, athlete_id=two.second_id)
+
+    assert cards(two.second, TODAY, TODAY) == {theirs: "asked"}
+
+
+def test_the_calendar_reads_the_answers_in_one_query_a_period(two: TwoAccounts) -> None:
+    def heard() -> list[str]:
+        with statements(two.app.state.engine) as inside:
+            cards(two.owner, MON, TODAY)
+        assert all(one.lstrip().upper().startswith("SELECT") for one in inside)
+        return inside
+
+    empty = heard()
+    assert not [one for one in empty if "activity_check_in" in one]
+
+    for day in (MON, TODAY):
+        for _ in range(3):
+            save(two.owner, add(two, day), AN_ANSWER)
+        add_two_copies(two, day)
+    many = heard()
+    assert len([one for one in many if "activity_check_in" in one]) == 1
+
+
+def test_the_statements_of_each_route(two: TwoAccounts) -> None:
+    """Of the read's eight, four find the session's athlete, one each reads the activity and its
+    answer, and two are the matching's, more when a week is planned near. A write reads the
+    check-in back."""
+    counting, _ = add_two_copies(two)
+    engine = two.app.state.engine
+    # The accounts are brought in by the first request that needs them.
+    read(two.owner, counting)
+
+    with statements(engine) as reading:
+        read(two.owner, counting)
+    with statements(engine) as saving:
+        save(two.owner, counting, AN_ANSWER)
+    with statements(engine) as again:
+        save(two.owner, counting, AN_ANSWER)
+    with statements(engine) as removing:
+        two.owner.delete(url(counting))
+
+    assert (len(reading), len(saving), len(again), len(removing)) == (8, 15, 14, 14)
+
+    def written(heard: list[str]) -> list[str]:
+        verbs = [one.split(maxsplit=1)[0].upper() for one in heard]
+        return [verb for verb in verbs if verb != "SELECT"]
+
+    assert written(reading) == []
+    # The delete is of what was given on another recording of the workout.
+    assert written(saving) == ["INSERT", "DELETE"]
+    assert written(again) == ["DELETE"]
+    assert written(removing) == ["DELETE", "DELETE"]
+
+
+def test_a_check_in_is_worded_as_it_leaves(two: TwoAccounts) -> None:
+    counting, copy = add_two_copies(two)
+    portuguese = {"Accept-Language": "pt"}
+
+    aside = two.owner.get(url(copy), headers=portuguese).json()
+    assert aside["not_asked"] == "Este registro foi deixado de lado. Responda no que conta."
+    refused = two.owner.put(url(copy), json=AN_ANSWER, headers=portuguese).json()
+    assert refused["detail"] == "Este registro foi deixado de lado. Responda no que conta"
+    kept = two.owner.put(url(counting), json=AN_ANSWER, headers=portuguese).json()
+    assert kept["changes"] == "Guardado com este treino. Não muda nada no seu plano."
+    # A word of an answer is a code in every language.
+    assert CheckIn.model_validate(kept).rating.answer is not None
+    assert kept["rating"]["answer"] == AS_STORED

@@ -38,10 +38,13 @@ Steady work of that page (spec 4.1), and nobody has read them yet.
 The 29 rows under Statistics of the section Intensity, and the 17 after them of the section Recovery
 signals, were added on 2026-12-28 and were true then; the athlete has not read them either.
 The rows after those, of the pace curve, critical power and the fitted curve, were added on
-2026-12-29, and the athlete has not read them yet.
+2026-12-29, and the athlete has not read them yet. Nor has the athlete read the row Strength, near
+the first rows under Statistics, added the same day.
 The rows of step 8 of the languages were added on 2026-12-29 and were true then.
 The rows whose path is `P/calendar/fuelWords.ts` were added on 2026-12-29 with the part Fuel of a
 planned session's page (spec 4.1), and nobody has read them yet.
+The rows of the check-in, a workout's "How it went" (spec 4.1), were added on 2026-12-29 and were
+true then; the athlete has not read their Portuguese.
 
 ## 1. How the app speaks
 
@@ -139,10 +142,12 @@ Rules for every translator.
 | Average heart rate | "Average heart rate" `P/calendar/activityPageWords.ts:97` | Frequência cardíaca média | Frecuencia cardíaca media |  |
 | Average power | "Average power" `P/calendar/activityPageWords.ts:98` | Potência média | Potencia media |  |
 | Power | "Power" `P/calendar/recordingWords.ts:8` | Potência | Potencia |  |
+| Race power | "at half distance race power" `B/words/catalogs/templates.yaml:137` | Potência de prova | Potencia de competición | Follows Race pace. |
 | Highest / Fastest (of the seconds a point stands for) | "highest 312 W" `P/calendar/recordingWords.ts:14` | máxima 312 W / mais rápido 4:05/km | máxima 312 W / más rápido 4:05/km | Agrees with power and heart rate, feminine, and with pace, masculine. |
 | Altitude | "Altitude" `P/calendar/recordingWords.ts:11` | Altitude | Altitud |  |
 | Power curve | "Left out of the power curve" `P/calendar/activityPageWords.ts:193` | Curva de potência | Curva de potencia | **?** The sentence ends "conta como ausência de potência" / "cuenta como ausencia de potencia": "zero de potência" / "potencia cero" says a number the English does not. |
 | Steady work | "Steady work" `P/calendar/steadyWords.ts:9` | Trabalho constante | Trabajo constante | **?** The heading of the part, of a ride at an even power. "Constant" is the power, not the athlete's habit. The part measured: "a parte constante" / "la parte constante"; "not steady enough": "não foi constante o bastante" / "no fue lo bastante constante". |
+| Steady (a pace, a ride) | "at a steady pace" `B/words/catalogs/templates.yaml:154` | Constante | Constante | As Steady work. |
 | Decoupling | "Decoupling: how much the power" `P/calendar/steadyWords.ts:16` | Desacoplamento | Desacoplamiento | **?** How far power over heart rate changed from one half to the other. Always with its sentence of what it is: the word alone says little. |
 | Power to heart rate | "Power to heart rate fell by" `P/calendar/steadyWords.ts:12` | A relação entre potência e frequência cardíaca | La relación entre potencia y frecuencia cardíaca | One divided by the other. "Fell" / "rose": "caiu" / "subiu", "bajó" / "subió". |
 | First half / Second half (of the steady part) | "from the first half to the second" `P/calendar/steadyWords.ts:12` | Primeira metade / Segunda metade | Primera mitad / Segunda mitad | Feminine in both. In the table the head is "Half", "Metade" / "Mitad", and its rows "Primeira" / "Segunda", "Primera" / "Segunda". |
@@ -184,16 +189,22 @@ Rules for every translator.
 | English | Where the app says it | Portuguese (Brazil) | Spanish | Note |
 |---|---|---|---|---|
 | Threshold | "Thresholds" `P/settings/sections.ts:11` | Limiar (plural: limiares) | Umbral (plural: umbrales) |  |
+| Threshold work | "frequent threshold work" `B/words/catalogs/methodologies.yaml:34` | Esforços de limiar | Trabajo de umbral | **?** PT: "trabalho de limiar" weighed. Follows Work (a step). |
+| Lactate control | "without lactate control" `B/words/catalogs/methodologies.yaml:34` | Controle de lactato | Control de lactato |  |
 | Threshold pace | "Threshold pace" `P/settings/thresholdWords.ts:26` | Ritmo de limiar | Ritmo umbral | PT: "pace de limiar" is also said; follows Pace. ES: "ritmo de umbral" too. |
 | Threshold speed | "threshold speed" `P/calendar/Steps.tsx:68` | Velocidade de limiar | Velocidad umbral | Percentages are of the speed, not of the pace: do not swap the two. |
 | Maximum heart rate | "Maximum heart rate" `P/settings/thresholdWords.ts:25` | Frequência cardíaca máxima | Frecuencia cardíaca máxima | "FC máx." in narrow cells. |
 | Heart rate ceiling | "Heart rate ceiling" `P/RaceDayPage.tsx:203` | Teto de frequência cardíaca | Techo de frecuencia cardíaca | "Limite" / "límite" is plainer, but the app uses limit for other things. |
+| Easing off | "if easing off does not bring it back under" `B/words/catalogs/templates.yaml:131` | Diminuir a intensidade | Bajar la intensidad | **?** PT: "aliviar o ritmo" weighed. |
 | Power equivalent | "Power equivalent" `P/RaceDayPage.tsx:198` | Equivalente em potência | Equivalente en potencia | Also sent to the watch in a race leg. |
 | Low / Moderate / High (intensity) | "Low" `P/calendar/Intensity.tsx:8` | Baixa / Moderada / Alta | Baja / Moderada / Alta | Feminine: they agree with "intensidade" / "intensidad". |
-| Aim / Least / Most | "Aim" `P/settings/MethodologySection.tsx:600` | Alvo / Mínimo / Máximo | Objetivo / Mínimo / Máximo |  |
+| Aim / Least / Most | "Aim" `P/settings/MethodologySection.tsx:600` | Alvo / Mínimo / Máximo | Objetivo / Mínimo / Máximo | Least and Most are the columns of a table of shares too. |
 | Range (of a target) | "Range" `P/RaceDayPage.tsx:193` | Faixa | Rango | "Usual range": "faixa habitual" / "rango habitual". |
 | Target load | "Target load" `P/planning/WeekSection.tsx:252` | Carga-alvo | Carga objetivo |  |
 | Share (of time in each zone) | "the methodology's shares of time in each zone" `B/words/catalogs/week.yaml:15` | Proporção (plural: proporções) | Proporción (plural: proporciones) | "Parte" and "parcela" / "parte" weighed. The share of a sport in the split has a row of its own. |
+| Shares of the week | "Shares of the week" `P/settings/methodologyWords.tsx:51` | Proporções da semana | Proporciones de la semana | The caption of a table. "Proporções do tempo da semana" weighed. |
+| May miss by up to (a share) | "each share may miss by up to" `P/settings/methodologyWords.tsx:54` | Pode ficar até … fora dos seus limites | Puede quedar hasta … fuera de sus límites | Under its least or over its most. "Pode se desviar em até" / "puede desviarse hasta" was the first choice, and does not say from what. |
+| As little as possible in between | "as little as possible in between" `B/words/catalogs/methodologies.yaml:28` | O mínimo possível entre as duas | Lo mínimo posible entre las dos | Between low and high intensity. |
 | Estimate (ours) | "from our estimate" `P/settings/thresholdWords.ts:76` | Estimativa | Estimación | "Our estimate": "nossa estimativa" / "nuestra estimación". |
 | Proposal (of a threshold) | "An FTP proposal stands" `B/adaptation/weekly.py:442` | Proposta | Propuesta | A proposal "stands": "há uma proposta" / "hay una propuesta", never word for word. |
 | In force | "in force" `P/settings/GoalSection.tsx:67` | Em vigor | Vigente | Of a threshold or a goal. Where English says "now in force" of an event or a goal that changed: "atual" / "actual". "That holds on that day": "em vigor nesse dia" / "vigente ese día". |
@@ -207,6 +218,7 @@ Rules for every translator.
 | Anchor (of a step) | "no threshold for this step's anchor" `B/words/catalogs/rules.yaml:230` | Limiar de referência | Umbral de referencia | **?** The threshold a target is worked out from. "Âncora" / "ancla" weighed. |
 | Low / high end (of a target) | "The low end of this step's target" `B/words/catalogs/rules.yaml:233` | Limite inferior / superior | Límite inferior / superior | **?** "Extremo" weighed in both. |
 | Faster / slower end (of a pace target) | "The faster end of this step's pace target" `B/words/catalogs/rules.yaml:251` | Limite mais rápido / mais lento | Límite más rápido / más lento | For a pace, never inferior or superior: a faster pace is a lower number. |
+| Just faster than / just under (a threshold) | "just faster than threshold pace" `B/words/catalogs/templates.yaml:151` | Só um pouco mais rápido que / logo abaixo de | Solo un poco más rápido que / justo por debajo de | **?** Of a pace: "logo acima" weighed. Just above: "logo acima de" / "justo por encima de". |
 | Sane bounds | "inside sane bounds" `B/words/catalogs/rules.yaml:275` | Limites razoáveis | Límites razonables | **?** "Plausíveis" / "sensatos" weighed. |
 | Proposed (a threshold's value) | "FTP proposed" `P/planning/reportBlockWords.tsx:43` | Proposto | Propuesto | Agrees with FTP, CSS and "ritmo", all masculine. Beside it, "em vigor" / "vigente". |
 | Thresholds applied (a change) | "Thresholds applied" `P/planning/historyWords.ts:114` | Limiares aplicados | Umbrales aplicados | The button is "Aplicar os limiares" / "Aplicar los umbrales". |
@@ -248,6 +260,7 @@ Rules for every translator.
 | Swim (sport and session) | "Swim" `P/planning/words.ts:68` | Natação | Natación | Plural: "treinos de natação" / "sesiones de natación". |
 | Cycling / Running / Swimming / Triathlon | "Cycling" `P/settings/goalWords.ts:20` | Ciclismo / Corrida / Natação / Triathlon | Ciclismo / Carrera / Natación / Triatlón | **?** PT: "triatlo" is the dictionary's form in Brazil; "triathlon" is what athletes and federation write. |
 | Easy riding / running / swimming | "Easy riding that brings" `B/planner/model.py:63` | Pedal leve / corrida leve / natação leve | Pedaleo suave / carrera suave / natación suave | Follows Easy session. ES: "bici suave" was the draft's. |
+| Easy spinning (between repeats) | "with easy spinning between" `B/words/catalogs/templates.yaml:122` | Pedal leve | Pedaleo suave | **?** PT: "giro leve" weighed. |
 | On the trainer | "On the trainer" `P/PlannedSessionPage.tsx:99` | No rolo | En rodillo | The turbo trainer, never a person. PT: "no smart trainer" too. ES: "rodillo" is understood widely; some countries say "simulador". |
 | Outdoors | "Outdoors" `P/PlannedSessionPage.tsx:100` | Ao ar livre | Al aire libre | PT: "na rua" is the spoken form. |
 | Outdoor ride | "An outdoor ride has heart rate targets only." `B/words/catalogs/rules.yaml:210` | Pedal ao ar livre | Salida en bici al aire libre | Follows Ride and Outdoors. |
@@ -289,35 +302,42 @@ Rules for every translator.
 | Easy session | "only short easy sessions" `P/settings/EventForm.tsx:284` | Treino leve | Sesión suave | PT: "regenerativo" is easier still; do not use it here. |
 | Long ride | "Long ride" `P/planning/words.ts:127` | Pedal longo | Salida larga | PT: "longão de bike" in speech. ES: "salida larga en bici" in a sentence, where nothing else names the bike; "fondo" in much of Latin America. |
 | Long run | "Long run" `P/planning/words.ts:128` | Corrida longa | Rodaje largo | **?** PT: "longão" is what runners say; the plain form picked to match "pedal longo". ES: "tirada larga" (Spain), "fondo" (Latin America); whether "rodaje largo" is understood in both is open (section 4), "carrera larga" could read as a long race. |
-| Long swim | "Long swim" `P/planning/planWords.ts:175` | Natação longa | Natación larga | The server names only the bike's and the run's long sessions today. |
+| Long swim | "Long swim" `P/planning/planWords.ts:175` | Natação longa | Natación larga | The server names only the bike's and the run's long sessions today. In a sentence, "o treino longo de natação" / "la sesión larga de natación": "a natação longa" / "la natación larga" is not what swimmers say. |
 | Long session | "(long session)" `P/planning/planWords.ts:358` | Treino longo | Sesión larga | Of any sport, and after the name of a template that is its sport's long one. |
+| The sport's long session | "The sport's long session" `P/settings/methodologyWords.tsx:64` | O treino longo deste esporte | La sesión larga de este deporte | **?** Under a template, after its sport. "Do esporte" / "del deporte" weighed. |
 | Brick | "Bricks" `P/planning/briefLines.ts:63` | Brick | Brick | **?** Kept. PT: "treino de transição" is as common, longer, and leads to phrases like "transição da transição". ES: "transición" or "entrenamiento combinado". Masculine in both. |
 | Bike, then run | "Bike, then run" `P/planning/words.ts:84` | Bike e depois corrida | Bici y luego carrera | The other three kinds follow it: "Natação, bike e depois corrida". |
 | Brick day | "A brick goes only on a brick day of this week" `B/words/catalogs/brief.yaml:34` | Dia de brick | Día de brick |  |
 | Back to back (a brick's legs) | "A brick's legs back to back in one window" `B/words/catalogs/rules.yaml:191` | Um logo depois do outro | Uno justo después del otro | "Em sequência" / "seguidos" weighed. |
 | Race order (of a brick) | "in race order" `B/words/catalogs/rules.yaml:176` | Na ordem da prova | En el orden de la prueba | "Na ordem de prova" / "en el orden de competición" weighed. Open in PT (section 4). |
-| Double threshold day | "Double threshold day" `P/planning/words.ts:105` | Dia de limiar duplo | Día de doble umbral | "Double threshold" is also said in English in both. |
+| Double threshold day | "Double threshold day" `P/planning/words.ts:105` | Dia de limiar duplo | Día de doble umbral | "Double threshold" is also said in English in both. The English "double days" is the same here, never "dias duplos". |
 | Single session (against a double day) | "so it holds single sessions instead" `B/words/catalogs/week.yaml:76` | Treino simples | Sesión simple | **?** "Treino único" / "sesión única" read as the only one, or one of its kind. ES: "sesión suelta" weighed. |
+| Single threshold session | "Single threshold sessions" `B/words/catalogs/methodologies.yaml:34` | Treino simples de limiar | Sesión simple de umbral | **?** Follows Single session (section 4). |
 | Race-specific session | "none of its race-specific sessions" `B/words/catalogs/week.yaml:89` | Treino específico de prova | Sesión específica de competición | Open in ES (section 4): the race is "prueba" elsewhere. |
 | Key sessions for a distance | "Key sessions for the half distance." `P/planning/planWords.ts:201` | Treinos-chave para a meia distância. | Sesiones clave para la media distancia. | Also "a distância sprint", "a distância olímpica", "a distância completa" / "la distancia sprint", "la distancia olímpica", "la distancia completa". |
+| For the … distance (a template) | "For the sprint distance" `P/settings/methodologyWords.tsx:267` | Para a distância sprint / a distância olímpica / a meia distância / a distância completa | Para la distancia sprint / la distancia olímpica / la media distancia / la distancia completa |  |
 | A session by its day, title and start | "'s … at …" `P/planning/planWords.ts:380` | …, no sábado às 18:00 | …, el sábado a las 18:00 | **?** The title goes first, so that nothing agrees with it. PT: "… de sábado às 18:00" weighed. From 01:00 to 01:59: "à" / "a la". |
 | Steps | "Steps" `P/calendar/Steps.tsx:40` | Etapas | Pasos | PT: "passos" sounds like walking. A race's legs are "trechos", so the two stay apart. |
 | Warm-up | "Warm-up" `P/calendar/Steps.tsx:54` | Aquecimento | Calentamiento | The heading sent to Intervals.icu too (`B/publishing/text.py`): not confirmed whether Intervals.icu reads that word as a keyword. |
 | Work (a step) | "Work" `P/calendar/Steps.tsx:55` | Esforço | Trabajo | **?** PT: "tiro" or "estímulo" in speech; "trabalho" reads as a job. |
 | Recovery (a step) | "Recovery" `P/calendar/Steps.tsx:56` | Recuperação | Recuperación |  |
+| Easy minutes, easy seconds | "with two easy minutes between" `B/words/catalogs/templates.yaml:125` | Minutos leves, segundos leves | Minutos suaves, segundos suaves | Between repeats, or at the end. |
+| Short easy rest | "with a short easy rest between" `B/words/catalogs/templates.yaml:180` | Descanso curto e leve | Descanso corto y suave | **?** Between the repeats of a swim. "Pausa curta" / "pausa corta" weighed (section 4). |
 | Cool-down | "Cool-down" `P/calendar/Steps.tsx:57` | Desaquecimento | Enfriamiento | **?** PT: "volta à calma", "soltura" (swim). ES: "vuelta a la calma" is the usual term in Spain; "enfriamiento" is short and understood everywhere. Also sent to Intervals.icu. |
 | Intervals | "Short intervals" `B/methodology/files/polarized_80_20.yaml:172` | Intervalos | Intervalos | PT: "intervalado" for the whole session. ES: "series" in Spain. |
 | Repeats | "One more repeat at each level" `B/methodology/files/polarized_80_20.yaml:201` | Tiros | Series | **?** PT: "repetições" is safer but not what is said; to some "tiro" suggests going all out, which a threshold repeat is not. ES: "repeticiones" in parts of Latin America. |
 | Repeat (one, a row's head) | "Repeat" `P/calendar/recordingWords.ts:113` | Tiro | Serie | The singular of Repeats: what changes there changes here. A row says "1 de 4". |
 | Block (of repeats) | "Block 2, repeat 1 of 4" `P/calendar/recordingWords.ts:122` | Bloco 2, tiro 1 de 4 | Bloque 2, serie 1 de 4 | Only in a session with more than one block of repeats. |
 | Level (of a session) | "Level 1" `P/planning/words.ts:157` | Nível | Nivel | Small letters inside a line: "nível 2". |
+| At each level | "One more repeat at each level" `B/words/catalogs/templates.yaml:125` | A cada nível | En cada nivel |  |
 | First level (of a template) | "above its template's first level" `B/words/catalogs/rules.yaml:70` | Primeiro nível | Primer nivel |  |
 | Template | "moves to its next level" `B/adaptation/weekly.py:228` | Modelo de treino | Plantilla | ES: "plantilla de sesión" when alone. |
-| Its template (of a session) | "shorter than its template allows" `B/words/catalogs/rules.yaml:218` | O modelo dele | Su plantilla | **?** PT: "seu modelo" would read as yours, and "o modelo de treino dele" would say "treino" twice in a sentence. |
+| Its template (of a session) | "shorter than its template allows" `B/words/catalogs/rules.yaml:218` | O modelo dele | Su plantilla | **?** PT: "seu modelo" would read as yours, and "o modelo de treino dele" would say "treino" twice in a sentence. Of the double threshold days it is "seu modelo de treino": there "o modelo dele" was read as unclear. |
 | Fill template | "A session of a fill template lasts within" `B/words/catalogs/rules.yaml:224` | Um treino que completa a carga da semana; its template, o modelo dele | Una sesión que completa la carga de la semana; its template, su plantilla | "Modelo de preenchimento" / "plantilla de relleno" weighed. The words of a session's reason. Without "a carga" / "la carga" it reads as the week's last session. |
 | Easy template | "longer than its easy template's shortest" `B/words/catalogs/rules.yaml:142` | Modelo de treino leve | Plantilla de sesión suave | Follows Easy session. |
 | Length (of a session) | "Length" `P/PlannedSessionPage.tsx:175` | Duração | Duración | Always time here, never distance. |
 | Race pace | "at half distance race pace" `B/methodology/files/long_distance.yaml:788` | Ritmo de prova | Ritmo de competición |  |
+| Race effort | "at half distance race effort" `B/words/catalogs/templates.yaml:140` | Esforço de prova | Esfuerzo de competición | Follows Race pace. |
 | Start (of a session) | "Start" `P/planning/editorWords.ts:31` | Início | Inicio | The name of a field. "Horário" / "Hora de inicio" weighed. As the start of an edit made outside. |
 | Top level | "This is the top level" `B/words/catalogs/report.yaml:21` | Nível mais alto | Nivel más alto | "Último nível" / "último nivel" weighed. |
 | Becomes (an easy session) | "so it becomes an easy session" `B/words/catalogs/adapt.yaml:12` | Vira | Se convierte en | PT: "se torna" is formal. |
@@ -367,6 +387,16 @@ Rules for every translator.
 | Of … planned (beside what was done) | "planned" `P/planning/reportBlockWords.tsx:245` | De … no plano | De … en el plan | **?** "De 1 h planejada" agrees with nothing certain. As the page of a planned session says it. |
 | Time not recorded / no load | "time not recorded" `P/planning/reportBlockWords.tsx:248` | Tempo não registrado / sem carga | Tiempo no registrado / sin carga | Inside a line, in small letters. |
 | Not planned (activities) | "Not planned" `P/planning/reportBlockWords.tsx:34` | Não planejadas | No planificadas | **?** A heading of the report, over activities. "Fora do plano" / "Fuera del plan" is Unplanned's. |
+| Effort (how hard a workout was) | "Effort" `P/calendar/checkInWords.ts:7` | Esforço | Esfuerzo | From 1 to 10: "Esforço 7 de 10" / "Esfuerzo 7 de 10". Portuguese has the same word in Work in range and Best effort, where it is another thing. |
+| Very easy, Moderate, Hard, Very hard, Maximal (words of the effort) | "Very easy" `P/calendar/checkInWords.ts:68` | Muito fácil, Moderado, Difícil, Muito difícil, Máximo | Muy fácil, Moderado, Duro, Muy duro, Máximo | They agree with "esforço" / "esfuerzo". |
+| How it felt | "How it felt" `P/calendar/checkInWords.ts:8` | Como você se sentiu | Cómo te sentiste | Of the athlete, where the English speaks of the workout. |
+| Strong, Good, Normal, Poor, Weak (how it felt) | "Strong" `P/calendar/checkInWords.ts:97` | Forte, Bem, Normal, Mal, Sem força | Fuerte, Bien, Normal, Mal, Débil | From rule 2: no word agrees with the athlete, so "Sem força" and not "Fraco". In a line, in small letters: "Você se sentiu bem" / "Te sentiste bien". |
+| Why? (the reasons) | "Why?" `P/calendar/checkInWords.ts:9` | Por quê? | ¿Por qué? | Before the reasons given: "Por quê: …" / "Por qué: …". |
+| Too hard, Tired, Slept badly | "Too hard" `P/calendar/checkInWords.ts:147` | Difícil demais, Cansaço, Dormi mal | Demasiado duro, Cansancio, Dormí mal | Reasons. The noun in place of "cansado", from rule 2. |
+| Ill, Short of food, Heat | "Ill" `P/calendar/checkInWords.ts:150` | Doente, Pouca comida, Calor | Enfermedad, Poca comida, Calor | Reasons. |
+| No time, Pain or injury, Equipment | "No time" `P/calendar/checkInWords.ts:153` | Sem tempo, Dor ou lesão, Equipamento | Sin tiempo, Dolor o lesión, Equipo | Reasons. ES: "equipo" is also a team. |
+| Kept with this workout | "Kept with this workout. It changes nothing in your plan." `B/words/catalogs/check_in.yaml:16` | Guardado com este treino. | Guardado con este entrenamiento. | What an answer changes, said under it. |
+| Set aside (a recording) | "This recording is set aside." `B/words/catalogs/check_in.yaml:5` | Foi deixado de lado | Se dejó de lado | As a state, of "registro". See Set aside, under Goals and events. |
 
 ### The week and the plan
 
@@ -397,7 +427,12 @@ Rules for every translator.
 | Hard day | "At most two hard days in a row." `B/methodology/primitives.py:309` | Dia forte | Día fuerte | PT: "dia intenso" too. ES: "día duro" in Spain; "fuerte" is understood in both. |
 | Lighter day | "3 lighter days" `P/planning/words.ts:365` | Dia mais leve | Día más suave |  |
 | Methodology | "Methodology" `P/settings/sections.ts:15` | Metodologia | Metodología | "Método" fits where space is short. |
-| Sources / Backs: | "Backs:" `P/settings/MethodologySection.tsx:509` | Fontes / Sustenta: | Fuentes / Respalda: |  |
+| Choose a methodology; chosen | "Choose a methodology" `P/settings/methodologyWords.tsx:41` | Escolher uma metodologia; escolhida | Elegir una metodología; elegida |  |
+| Change the methodology (for another) | "Change the methodology" `P/settings/methodologyWords.tsx:40` | Mudar de metodologia | Cambiar de metodología | **?** "Alterar a metodologia" / "modificar la metodología" weighed: they read as editing the methodology itself. |
+| Methodologies installed; no longer installed | "Methodologies installed" `P/settings/methodologyWords.tsx:45` | Metodologias instaladas; não está mais instalada | Metodologías instaladas; ya no está instalada | Feminine. Of a file, see No longer installed. |
+| What a methodology holds | "What … holds" `P/settings/methodologyWords.tsx:48` | O que contém | Qué contiene | **?** After the name and a colon, "Piramidal: o que contém", so that no article joins the name. "O que a metodologia … contém" weighed. |
+| Meant for (a methodology) | "Meant for a half or a full distance triathlon." `B/words/catalogs/methodologies.yaml:43` | Pensada para | Pensada para | **?** "Indicada para" weighed. |
+| Sources / Backs: | "Backs:" `P/settings/MethodologySection.tsx:509` | Fontes / Sustenta: | Fuentes / Respalda: | **?** PT: "Embasa:" weighed (section 4). |
 | Made from | "Made from" `P/planning/MadeFromSection.tsx:86` | Feito a partir de | Hecho a partir de |  |
 | Also read (events a plan took into account) | "Also read:" `P/planning/outlineWords.ts:18` | O plano também leva em conta: … | El plan también tiene en cuenta: … | **?** "Também lidas" / "También leídas" is nearer the English and says little. |
 | The weekly rules | "The weekly rules" `P/planning/madeFromWords.ts:32` | As regras semanais | Las reglas semanales | The rules that read a finished week and change the next. |
@@ -443,6 +478,8 @@ Rules for every translator.
 | English | Where the app says it | Portuguese (Brazil) | Spanish | Note |
 |---|---|---|---|---|
 | Phase | "Phase" `P/planning/OutlineSection.tsx:85` | Fase | Fase |  |
+| In base / build / peak / taper | "Shares of the week in base" `P/settings/methodologyWords.tsx:223` | Na fase de base / construção / pico / polimento | En la fase de base / construcción / pico / afinamiento | **?** "Na base", "na construção" weighed. |
+| Race-specific week | "eight race-specific weeks" `B/words/catalogs/methodologies.yaml:37` | Semana específica de prova | Semana específica de competición | Follows Race-specific session. |
 | Kind (of a week) | "Kind" `P/planning/weekWords.ts:16` | Tipo | Tipo | "Tipo de semana" says more and is longer. |
 | Build (phase) | "Build" `P/planning/words.ts:41` | Construção | Construcción | **?** PT: "build" or "específico". ES: "desarrollo", "específico". The literal word is what training apps show. |
 | Peak (phase) | "Peak" `P/planning/words.ts:42` | Pico | Pico |  |
@@ -667,6 +704,9 @@ Rules for every translator.
 | Whoever hosts the application | "whoever hosts the application" `P/settings/coachWords.ts:23` | Quem hospeda o aplicativo | Quien aloja la aplicación | Agrees with no gender. |
 | The header (of the page) | "in the panel the header opens" `P/settings/coachWords.ts:10` | O cabeçalho | El encabezado | **?** "O topo da página" / "la parte superior", and in ES "la cabecera", weighed. |
 | By itself (the coach changes nothing) | "changes nothing itself" `P/settings/coachWords.ts:10` | Por conta própria | Por su cuenta | "Ele mesmo" / "él mismo" weighed. |
+| How it went | "How it went" `P/calendar/checkInWords.ts:6` | Como foi | Cómo fue | The section of a workout's page that asks about it. |
+| How did it go? / Rate it | "How did it go?" `P/calendar/cardWords.tsx:36` | Como foi? | ¿Cómo fue? | The link of the card to How it went. "Rate it" is the short one, for the month's narrow cell, where Portuguese and Spanish keep the same words. |
+| Answer / Change / Remove (how it went) | "Answer" `P/calendar/checkInWords.ts:13` | Responder / Alterar / Remover | Responder / Modificar / Quitar | With no answer: "Ainda sem resposta." / "Aún sin respuesta.". |
 
 ### Statistics
 
@@ -675,6 +715,7 @@ Rules for every translator.
 | Volume | "Volume" `P/statistics/volumeWords.ts:6` | Volume | Volumen | The heading: the hours and the load of each week. |
 | Show (hours or load) | "Show" `P/statistics/volumeWords.ts:8` | Mostrar | Mostrar | Before the choice between the two. |
 | Hours | "Hours" `P/statistics/volumeWords.ts:9` | Horas | Horas |  |
+| Strength | "Strength" `P/statistics/volumeWords.ts:14` | Força | Fuerza | A part of the week's volume. The Calendar names the session by its type: Weight training. |
 | Other (any other sport) | "Other" `P/statistics/volumeWords.ts:15` | Outros | Otros | Agrees with "esportes" / "deportes". |
 | Total | "Total" `P/statistics/volumeWords.ts:16` | Total | Total |  |
 | Period | "Period" `P/statistics/weeksWords.ts:7` | Período | Periodo | ES: "período" is also correct. |
@@ -783,25 +824,25 @@ watch, so each is short and says the kind of work first.
 | VO2max run intervals | "VO2max run intervals" `B/methodology/files/pyramidal.yaml:265` | Intervalos de VO2max, corrida | Intervalos de VO2max, carrera |  |
 | VO2max swim intervals | "VO2max swim intervals" `B/methodology/files/pyramidal.yaml:352` | Intervalos de VO2max, natação | Intervalos de VO2max, natación |  |
 | Tempo intervals | "Tempo intervals" `B/methodology/files/pyramidal.yaml:290` | Intervalos em ritmo tempo run | Intervalos a ritmo tempo | **?** Run. PT: "intervalos de tempo" would read as intervals of time. "Intervalos de ritmo" is shorter and vaguer. |
-| CSS hundreds | "CSS hundreds" `B/methodology/files/pyramidal.yaml:323` | Tiros de 100 m em CSS | Series de 100 m a CSS | Swim. |
+| CSS hundreds | "CSS hundreds" `B/methodology/files/pyramidal.yaml:323` | Tiros de cem metros em CSS | Series de cien metros a CSS | **?** Swim. Without "100 m", since a translation has no digits that its English lacks. "Cem metros em ritmo de CSS" / "Cien metros a ritmo de CSS" weighed (section 4). |
 | Threshold 8-minute repeats | "Threshold 8-minute repeats" `B/methodology/files/norwegian.yaml:273` | Limiar, tiros de 8 min | Umbral, series de 8 min | Bike. "Limiar" goes first, so a cut title still says what it is. |
 | Threshold 12-minute repeats | "Threshold 12-minute repeats" `B/methodology/files/norwegian.yaml:303` | Limiar, tiros de 12 min | Umbral, series de 12 min | Bike. |
 | Threshold 6-minute run repeats | "Threshold 6-minute run repeats" `B/methodology/files/norwegian.yaml:386` | Limiar, tiros de 6 min, corrida | Umbral, series de 6 min, carrera |  |
 | Threshold 3-minute run repeats | "Threshold 3-minute run repeats" `B/methodology/files/norwegian.yaml:420` | Limiar, tiros de 3 min, corrida | Umbral, series de 3 min, carrera |  |
 | Threshold 100 m swim repeats | "Threshold 100 m swim repeats" `B/methodology/files/norwegian.yaml:456` | Limiar, tiros de 100 m, natação | Umbral, series de 100 m, natación |  |
 | Threshold 200 m swim repeats | "Threshold 200 m swim repeats" `B/methodology/files/norwegian.yaml:512` | Limiar, tiros de 200 m, natação | Umbral, series de 200 m, natación |  |
-| Endurance ride indoors | "Endurance ride indoors" `B/methodology/files/polarized_80_20.yaml:322` | Pedal de endurance no rolo | Resistencia en rodillo | **?** PT: "endurance" is what cyclists say; "resistência" and "Z2" too. ES: "fondo" is also said, and suggests a long ride; these start at 45 min. |
+| Endurance ride indoors | "Endurance ride indoors" `B/methodology/files/polarized_80_20.yaml:322` | Pedal de endurance no rolo | Resistencia en bici en rodillo | **?** PT: "endurance" is what cyclists say; "resistência" and "Z2" too. ES: "fondo" is also said, and suggests a long ride; these start at 45 min; the bike is named, since "resistencia en rodillo" can be read as the trainer's resistance. |
 | Endurance ride outdoors | "Endurance ride outdoors" `B/methodology/files/polarized_80_20.yaml:330` | Pedal de endurance ao ar livre | Resistencia en bici al aire libre | PT: "na rua" is shorter and more spoken. |
 | Endurance run outdoors | "Endurance run outdoors" `B/methodology/files/polarized_80_20.yaml:338` | Rodagem ao ar livre | Rodaje al aire libre | **?** PT: "corrida leve" is plainer; "rodagem" is the coach's word. ES: "trote" in the south of Latin America. |
 | Endurance run on the treadmill | "Endurance run on the treadmill" `B/methodology/files/polarized_80_20.yaml:346` | Rodagem na esteira | Rodaje en cinta |  |
-| Endurance swim in the pool | "Endurance swim in the pool" `B/methodology/files/polarized_80_20.yaml:354` | Natação de endurance na piscina | Resistencia en piscina |  |
-| Endurance swim in open water | "Endurance swim in open water" `B/methodology/files/polarized_80_20.yaml:362` | Natação de endurance em águas abertas | Resistencia en aguas abiertas | PT is long for a watch; "Endurance em águas abertas" would do. |
-| Long ride with a late race block | "Long ride with a late race block" `B/methodology/files/long_distance.yaml:757` | Pedal longo, bloco final de prova | Salida larga, bloque final de competición |  |
-| Long ride with a late Ironman block | "Long ride with a late Ironman block" `B/methodology/files/long_distance.yaml:918` | Pedal longo, bloco final de Ironman | Salida larga, bloque final de Ironman |  |
+| Endurance swim in the pool | "Endurance swim in the pool" `B/methodology/files/polarized_80_20.yaml:354` | Natação de endurance na piscina | Natación de resistencia en piscina | ES: the swim is named. |
+| Endurance swim in open water | "Endurance swim in open water" `B/methodology/files/polarized_80_20.yaml:362` | Natação de endurance em águas abertas | Natación de resistencia en aguas abiertas | ES: the swim is named. PT is long for a watch; "Endurance em águas abertas" would do. |
+| Long ride with a late race block | "Long ride with a late race block" `B/methodology/files/long_distance.yaml:757` | Pedal longo, bloco final de prova | Salida larga en bici, bloque final de competición | PT: see section 4. ES: the bike is named, since nothing else in the title names it. |
+| Long ride with a late Ironman block | "Long ride with a late Ironman block" `B/methodology/files/long_distance.yaml:918` | Pedal longo, bloco final de Ironman | Salida larga en bici, bloque final de Ironman | ES: as the row above. |
 | Long run with a late race block | "Long run with a late race block" `B/methodology/files/long_distance.yaml:881` | Corrida longa, bloco final de prova | Rodaje largo, bloque final de competición | Follows Long run. |
 | Long run with a late Ironman block | "Long run with a late Ironman block" `B/methodology/files/long_distance.yaml:1049` | Corrida longa, bloco final de Ironman | Rodaje largo, bloque final de Ironman | Follows Long run. |
 | Half distance race-pace ride | "Half distance race-pace ride" `B/methodology/files/long_distance.yaml:849` | Pedal em ritmo de meia distância | Bici a ritmo de media distancia | "Race" is left out to keep the title short: the pace of a distance is its race pace. |
-| Half distance race-pace run | "Half distance race-pace run" `B/methodology/files/long_distance.yaml:786` | Corrida em ritmo de meia distância | Carrera a ritmo de media distancia | **?** Could be taken for a half marathon's pace. |
+| Half distance race-pace run | "Half distance race-pace run" `B/methodology/files/long_distance.yaml:786` | Corrida em ritmo de meia distância | Carrera a ritmo de triatlón de media distancia | **?** PT: could be taken for a half marathon's pace (section 4). ES: "triatlón" is said, since in running "media distancia" is also the 800 to 1500 m. |
 | Half distance race-pace swim | "Half distance race-pace swim" `B/methodology/files/long_distance.yaml:817` | Natação em ritmo de meia distância | Natación a ritmo de media distancia |  |
 | Full distance race-pace swim | "Full distance race-pace swim" `B/methodology/files/long_distance.yaml:983` | Natação em ritmo de distância completa | Natación a ritmo de distancia completa |  |
 | FTP test, 20 minutes | "FTP test, 20 minutes" `B/methodology/tests/threshold_tests.yaml:76` | Teste de FTP, 20 min | Test de FTP, 20 min |  |
@@ -816,7 +857,10 @@ draft's own choice, the one in the tables above, stands.
 1. The coach: "Treinador" / "Entrenador", or "Coach" in every language, as in the app's name?
 2. "Ritmo" or "pace" in Portuguese, for the run?
 3. "Corrida longa" or "longão"? And "pedal", or "bike", for a ride?
-4. Interval repeats in Portuguese: "tiros" also for threshold work, or "repetições"?
+4. Interval repeats in Portuguese: "tiros" also for threshold work, or "repetições"? The blind
+   reader of step 9 of the languages answered against "tiros" for repeats of eight to twenty minutes
+   on the bike and for 800 m in the pool, and would say "blocos", which is the word of Block here;
+   "repetições" clashes with nothing. It is put to the athlete again with that step.
 5. "Brick" kept, or "treino de transição"?
 6. Fitness: "Condicionamento", or "Fitness" as many apps leave it? And "Rampa" for Ramp?
 7. The week's brief: "orientações da semana", "briefing da semana", or another word?
@@ -993,3 +1037,23 @@ one is changed. The first two are put to the athlete with it.
     "set aside".
 62. Both: "Mensagens hoje" / "Mensajes hoy" for "Turns today".
 63. Spanish: "1.000 km" or "1000 km", in the refusals of a distance.
+
+Step 9 of the languages, the methodologies, added these, and gave question 4 a reader's answer. All
+are open: the athlete had not read the step's Portuguese when it was written, and for each the wording
+in the catalogs stands until one is changed. Question 4 and the first three are put to the athlete
+first.
+
+64. Portuguese: "Intervalos em ritmo tempo run", or "em ritmo de tempo run"?
+65. Portuguese: "Corrida em ritmo de meia distância": can a runner take it for the half marathon's
+    pace? The other wording is "Corrida em ritmo de triathlon de meia distância".
+66. Portuguese: "Pedal longo, bloco final de prova" and "Corrida longa, bloco final de prova": are they
+    read as the last block of a race? The other wording is "bloco em esforço de prova no fim".
+67. Portuguese: "Treinos simples de limiar" for single threshold sessions: is it read as uncomplicated
+    sessions? "Único" was weighed and rejected (see the row Single session).
+68. Portuguese: "com um descanso curto e leve entre eles", of three swim sessions. The rest is swum
+    easy, not stopped; "com um descanso curto, nadando leve, entre eles" says so, and says more than
+    the English.
+69. Portuguese: "Tiros de cem metros em CSS" as a name, or "Cem metros em ritmo de CSS"?
+70. Portuguese: "Rodagem ao ar livre" and "Rodagem na esteira" as names, where their descriptions say
+    "corrida leve"?
+71. Portuguese: "Sustenta:" before what a source backs, or "Embasa:"?

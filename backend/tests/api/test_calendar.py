@@ -304,6 +304,8 @@ def test_an_activity_carries_what_a_card_shows(
             "counts": True,
             "duplicate_group": None,
             "flags": [],
+            # Of six days before today, with no answer.
+            "check_in": "asked",
         }
     ]
 

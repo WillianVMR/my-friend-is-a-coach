@@ -76,6 +76,10 @@ function listed(
  * too, and then its wording has none either: a refusal drops the stop the
  * same sentence has as a field. The server does the same
  * (`app/words`). An exact entry goes first.
+ *
+ * A text that ends in line breaks, as a description from a methodology's file
+ * does, is found without them, and they are put back after its wording. A line
+ * break anywhere else, or a space before the last ones, makes another text.
  */
 export function wordedJson(sentences: WordedSentence[]) {
   const entries = new Map(sentences.map((one) => [one.en, one]))
@@ -98,7 +102,7 @@ export function wordedJson(sentences: WordedSentence[]) {
   }
   return (body: unknown, language: string | undefined): string => {
     if (language !== 'pt' && language !== 'es') return JSON.stringify(body)
-    const worded = (text: string): string => {
+    const wordedLine = (text: string): string => {
       const found =
         entries.get(text)?.[language] ?? framed(text, language, false)
       if (found !== undefined || text.endsWith('.')) return found ?? text
@@ -106,6 +110,10 @@ export function wordedJson(sentences: WordedSentence[]) {
         entries.get(`${text}.`)?.[language] ??
         framed(`${text}.`, language, true)
       return stopped?.replace(/\.$/, '') ?? text
+    }
+    const worded = (text: string): string => {
+      const said = text.replace(/\n+$/, '')
+      return wordedLine(said) + text.slice(said.length)
     }
     return JSON.stringify(body, (_key, value: unknown) =>
       typeof value === 'string' ? worded(value) : value,
