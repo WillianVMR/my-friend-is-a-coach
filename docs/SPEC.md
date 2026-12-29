@@ -5619,16 +5619,28 @@ is not a finite number. Of another shape it prints the names of the types and of
 keys. Never a coordinate or anything worked out from one, which is why it does not check
 which half is the latitude (R797), nor an id, a name, a date or a time (R799).
 
-**The probe has not been run yet.** Its counts are written here when the athlete has run
-it. What is known is that a Zwift ride named a `latlng` stream when every stream was asked
-for (the row above); of a recording made outdoors nothing is, and each of these is open:
+**What it said on 2026-12-29**, one run by the athlete, counts only:
 
-- **Verify**: the call with a personal key answers a `latlng` stream.
-- **Verify**: its shape, latitudes in `data` and longitudes in `data2`, as the founder's
-  data-model package names them, or one list of pairs.
-- **Verify**: it has as many entries as `time`.
-- **Verify**: how many of its points are empty.
-- **Verify**: positions still come after 2026-12-31, when the terms change (R796).
+- 89 activities, none without data; 11 outdoors with a distance, of which 5 were asked, all
+  five from `GARMIN_CONNECT`. All five were answered and none refused.
+- A `latlng` stream in 5 of 5 answers, in two lists each time: never in pairs, in another
+  shape or in none.
+- As many positions as time samples on 5 of 5. 2,866 points, of which 38 empty. On 5 of 5
+  every position that is not empty is two numbers within plus or minus 180.
+
+So, of what was open:
+
+- **Confirmed**, for recordings whose source is `GARMIN_CONNECT`: the call with a personal key
+  answers a `latlng` stream for a recording made outdoors. Of another source nothing is known,
+  since none was among the five.
+- **Confirmed**: its shape is two lists, `data` and `data2`. Which of the two is the latitude
+  was not checked (R797).
+- **Confirmed**: it has as many entries as `time`. So a position belongs to a sample of the
+  recording, at the recording's own uneven steps (the row of the streams above), not to a
+  second.
+- Some points are empty, 38 of the 2,866, so a route has holes and must be drawn through them.
+- **Verify**, still open: positions still come after 2026-12-31, when the terms change (R796).
+  A second run by the athlete after that day is owed, and P4b is not built before it.
 
 The check and both probes take `--env-file PATH`, so that they can be run where there is no
 `.env`. With it the key is read as the command of 14.2 reads its own: `INTERVALS_API_KEY`
@@ -30642,11 +30654,12 @@ database, and the client's, the probe's and the isolation tests once more with n
 reach. The frontend was not touched and its suite was not run. The whole suites are CI's, on the
 pull request.
 
-- **Not run and not seen:** the probe against the real service, which is the athlete's to run.
+- **The probe against the real service** was run once, by the athlete, on 2026-12-29; its counts
+  are in 7.1. No test, CI run or assistant ran it.
 
 **Planned and not built:** P4b, the line of the route, with decision D26 (positions passed
 through and never stored) written in section 2 in its pull request. It waits for the athlete's
-counts of the probe, run once now and once after 2026-12-31.
+second run of the probe, after 2026-12-31.
 
 **Not built and not planned in detail:** the table for a session that is not key; and a link to
 the repeats from the page of the planned session.
