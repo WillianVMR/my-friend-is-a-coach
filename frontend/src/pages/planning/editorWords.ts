@@ -40,7 +40,7 @@ export const editorWords = catalog({
     /** A template in the list, by its name and its sport inside a line. */
     templateOfSport: (template: string, sport: string) =>
       `${template}, ${sport}`,
-    /** Under the start: the windows of the day chosen, each of `windowWords`, already joined. */
+    /** Under the start: the windows of the day chosen, each of `windowInWords` of Settings, already joined. */
     noWindow: 'No window that day.',
     windows: (windows: string) => `Windows that day: ${windows}.`,
 
@@ -209,30 +209,5 @@ export const actionFormWords = catalog({
     replace_session: (session) => `Reemplazar: ${session}`,
     resize_session: (session) => `Modificar la duración: ${session}`,
     change_level: (session) => `Modificar el nivel: ${session}`,
-  },
-})
-
-/**
- * A window of a day, as the editor's hint lists it. Settings says the same in
- * its own words (`windowInWords`), which are English until its step.
- */
-export const windowWords = catalog({
-  en: {
-    /** Its times as the server writes them, and the sports it is for. */
-    window: (start: string, end: string, sports: string) =>
-      `${start} to ${end}, ${sports}`,
-    anySport: 'any sport',
-    /** It takes the sport inside a line. Several are joined by `listOf`. */
-    onlySport: (sport: string) => `${sport} only`,
-  },
-  pt: {
-    window: (start, end, sports) => `${start} a ${end}, ${sports}`,
-    anySport: 'qualquer esporte',
-    onlySport: (sport) => `só ${sport}`,
-  },
-  es: {
-    window: (start, end, sports) => `${start} a ${end}, ${sports}`,
-    anySport: 'cualquier deporte',
-    onlySport: (sport) => `solo ${sport}`,
   },
 })

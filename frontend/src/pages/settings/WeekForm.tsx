@@ -1,11 +1,16 @@
 import { useEffect, useId, useRef, type FormEvent } from 'react'
 import { explain } from '../../api/explain'
 import type { Weekday } from '../../api/types'
+import { useWords } from '../../words/useLanguage'
+import { standingAlone, weekdayNow } from '../planning/words'
+import { availabilityWords } from './availabilityWords'
+import { decimalHintWords } from './decimalHintWords'
 import styles from './settings.module.css'
+import { settingsWords } from './settingsWords'
 import { weekHasEmptyTime, type WeekDraft } from './weekDraft'
-import { WEEKDAY_NAMES } from './weekdays'
 import type { WindowDraft } from './windows'
 import { WindowRows } from './WindowRows'
+import { windowRowsWords } from './windowRowsWords'
 
 const SESSIONS = [1, 2] as const
 
@@ -29,6 +34,10 @@ export function WeekForm({
   onSave: (event: FormEvent) => void
   onCancel: () => void
 }) {
+  const words = useWords(availabilityWords)
+  const shared = useWords(settingsWords)
+  const rows = useWords(windowRowsWords)
+  const hints = useWords(decimalHintWords)
   const form = useRef<HTMLFormElement>(null)
   const hoursId = useId()
   const hoursHintId = useId()
@@ -50,21 +59,19 @@ export function WeekForm({
     <form
       ref={form}
       key={draft.opened}
-      aria-label="Change the week"
+      aria-label={words.changeWeek}
       className={`${styles.confirming} ${styles.weekForm}`}
       tabIndex={-1}
       // The server says whether a week can be, in its own sentence.
       noValidate
       onSubmit={onSave}
     >
-      <p className={`${styles.aside} ${styles.whole}`}>
-        No sport ticked: the window is for any sport.
-      </p>
+      <p className={`${styles.aside} ${styles.whole}`}>{rows.noSportTicked}</p>
       {draft.days.map(({ day, windows }) => (
         <fieldset key={day} className={`${styles.weekdayRows} ${styles.whole}`}>
-          <legend>{WEEKDAY_NAMES[day]}</legend>
+          <legend>{standingAlone(weekdayNow(day))}</legend>
           <WindowRows
-            name={WEEKDAY_NAMES[day]}
+            name={weekdayNow(day)}
             windows={windows}
             disabled={sending}
             onChange={(changed) => setDay(day, changed)}
@@ -72,7 +79,7 @@ export function WeekForm({
         </fieldset>
       ))}
       <fieldset className={`${styles.priorities} ${styles.whole}`}>
-        <legend>Sessions a day, at most</legend>
+        <legend>{words.sessionsADayAtMost}</legend>
         <div className={styles.choices}>
           {SESSIONS.map((sessions) => (
             <label key={sessions} className={styles.choice}>
@@ -89,7 +96,7 @@ export function WeekForm({
         </div>
       </fieldset>
       <div className={`${styles.field} ${styles.whole}`}>
-        <label htmlFor={hoursId}>Weekly hours, at most</label>
+        <label htmlFor={hoursId}>{words.weeklyHoursAtMost}</label>
         {/* Text, not a number field: whatever is typed reaches the server, which says what it makes of it. */}
         <input
           id={hoursId}
@@ -102,7 +109,7 @@ export function WeekForm({
           onChange={(event) => onType({ weeklyHours: event.target.value })}
         />
         <p id={hoursHintId} className={styles.hint}>
-          In half hours, like 7.5. Empty: the windows are the limit.
+          {hints.weeklyHours}
         </p>
       </div>
       <div className={styles.confirmingButtons}>
@@ -112,7 +119,7 @@ export function WeekForm({
           // A time the browser holds nothing for cannot be sent at all.
           disabled={sending || weekHasEmptyTime(draft)}
         >
-          Save
+          {shared.save}
         </button>
         <button
           type="button"
@@ -120,7 +127,7 @@ export function WeekForm({
           disabled={sending}
           onClick={onCancel}
         >
-          Cancel
+          {shared.cancel}
         </button>
       </div>
       {failure !== null && (

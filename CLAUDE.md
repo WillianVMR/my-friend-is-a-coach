@@ -735,8 +735,8 @@ both sides on every push.
   names two sports or more. The form offers for each weekday the kinds whose
   sports are all practiced, plus the kind stored for that day; it checks nothing.
   The kinds in words are `brickWords` (`src/pages/planning/sessionWords.ts`), read by
-  the plan's screens; Settings and the coach's panel read its English, `BRICK_NAMES`
-  (`words.ts`), until they are worded.
+  the plan's screens and Settings; the coach's panel reads its English, `BRICK_NAMES`
+  (`words.ts`), until it is worded.
 - A split by sport has one rule, `app/athlete/split.py` (spec 3.4, 10.2): `fault`
   answers the first of its three faults (off the steps of `STEP_PERCENT`, a share
   not whole or not finite included; below `LEAST_PERCENT`; not adding up to 100)
@@ -1929,6 +1929,9 @@ both sides on every push.
 - A sentence the code builds from its own tables, like a threshold's bounds, is a fixed
   entry all the same: the step's list produces it by calling the code
   (`tests/words/settings_one.py`), so a changed bound fails until its entry follows (R577).
+  A refusal built from a tuple of faults, like `DAY_FAULTS`, is an entry for each thing it
+  can name, a weekday or a single day, listed from that tuple (`settings_two.py`, R591).
+- `sent_to_provider` is not a `Sentence` until the step of the coach's panel (R590).
 - A stored text that may hold technical English (`SyncStatus.last_error`) is typed
   `Sentence`, and what no catalog knows leaves as stored (R567). A screen shows it after a
   colon or at the end of a sentence, never inside a clause.
@@ -2159,8 +2162,10 @@ both sides on every push.
   - `formatPace` shows a pace with the language's decimal mark and is for the screen;
     `formatPaceForRequest` always writes a point. A typed decimal crosses the API in one
     form, with a point: a field is filled by `asTyped` and sent by `asSent`
-    (`src/words/typed.ts`), and nothing judges it here. Only the CSS and a marker goal's
-    pace do so until step 8 of the languages (R569).
+    (`src/words/typed.ts`), and nothing judges it here. Its hint names the mark, and is an
+    entry (`decimalHintWords.ts`). A number field takes the browser's mark, not the
+    language's: do not give one a decimal to show. The brief's load is the one that can hold
+    one (R592, R593).
   - Every request carries `Accept-Language`, from `src/api/http.ts`; send none around it.
   - An account's language is saved through `useAccount().saveLanguage`, which also
     speaks it. A change mounts the tree again, and the login's query client goes with it;
@@ -2179,7 +2184,16 @@ both sides on every push.
     English word with two uses is two entries: in the history a kind of change agrees with
     the session ("Movido"), and the mark "Reverted" names the change. The report's line of
     what was done is three whole clauses and an entry that orders them (`doneLineWords` in
-    `reportBlockWords.tsx`).
+    `reportBlockWords.tsx`). Before a line joined from pieces is worded, a test in English
+    holds every form it has and passes on the old code.
+  - What happened after a button (saved, set aside, taken back) is a code in the state, and
+    is worded when it is drawn.
+  - The end of a name that only a screen reader says is `unseen(end)`
+    (`src/pages/settings/unseen.tsx`), inside the entry that holds the name. In Portuguese
+    and Spanish it follows a colon or a comma, never a preposition that would have to agree.
+  - A weekday is `weekdayNow(id)` inside a line and `standingAlone(weekdayNow(id))` where it
+    opens one or is a label, in the order of `WEEKDAYS`. `WEEKDAY_NAMES`, `BRICK_NAMES` and
+    Planning's `SPORT_NAMES` are English, for the coach's cards alone (R595).
   - A page not yet worded stays English. What it shares with a worded page keeps its
     exported name and its English, taken from the catalog's English (`PHASE_NAMES`,
     `briefLines`), and a worded page reads the catalog, or the way beside the export whose
@@ -2194,10 +2208,10 @@ both sides on every push.
     "None." agree with a rule: do not use them for another thing.
   - A threshold is named by the catalogs of `src/pages/settings/thresholdWords.ts`, by
     sport and kind (`thresholdKey`), in the form its place needs: never a possessive or an
-    article built by code. The English exports there stay while Statistics, the goal and
-    the marker goal's form read them (R572).
-  - The editor's words for a window (`windowWords`) are its own until step 8 of the
-    languages, which must bring them together with those of Settings (R545).
+    article built by code. The English exports there stay while Statistics reads them
+    (R572).
+  - A window is said in one place, `windowInWords` in `src/pages/settings/windows.ts`, which
+    Planning's editor reads too.
   - Tests of another language sit beside the code as `*.languages.test.ts(x)` and prove
     the switch with a few exact texts. Never edit a test that runs in English for a
     translation.
@@ -2698,13 +2712,13 @@ both sides on every push.
   `legs` null and a triathlon with `distance_km` null and legs only for Custom (a
   leg not a number as 0, an empty one as null); `givenBack` sends an event as the
   server gave it, to set it aside or take it back. The words of disciplines and
-  formats live in `eventWords.ts`, which the Calendar's pages read; the goal's section
-  and form read their English from `goalWords.ts` (`DISCIPLINE_NAMES`, `FORMAT_NAMES`),
-  with the words of legs (`LEG_NAMES`, `legInWords`) and `notPracticedSentence`, and a leg is
+  formats live in `eventWords.ts`, which the Calendar's pages read too; `goalWords.ts` has
+  what the goal's section and forms share, legs and `notPracticedSentence` among it,
+  `goalSectionWords.tsx` the section's own and `goalFormWords.ts` the forms'; a leg is
   written through `Legs.tsx`; the sports missing from the profile are the server's
   `not_practiced`, never compared on the screen. A B event offers "Lighter days
   before", from the server's `bounds.light_days`, starting at the event's own or
-  the default (`lighterDaysInWords`).
+  the default (`lighterDaysWords`).
 - A marker goal's form (`MarkerForm.tsx`, `markerDraft.ts`, step 16 of stage 3,
   part 1) offers the thresholds of the server's `bounds.markers`, the lengths of
   `bounds.focus_weeks`, and the day the server's `test_days` give for the length
@@ -2724,9 +2738,8 @@ both sides on every push.
   step 17 the server's `test_week_note` after it, as given. It says a
   marker goal in force from the server's fields alone: its test week, block, target, value now
   and "Reached." only on the server's `reached`, never compared on the screen. Its
-  words live in `goalWords.ts` (`markerName`, `markerChoice`, `TEST_WEEK_HINT`,
-  `testWeekSentence`, `focusBlockSentence`, `targetSentence`, `nowSentence`,
-  `REACHED`); Planning has whole sentences of its own (`planWords.ts`).
+  words live in `goalSectionWords.tsx`, its name in `goalWords.ts` (`markerName`) and its
+  form's in `goalFormWords.ts`; Planning has whole sentences of its own (`planWords.ts`).
   `MARKER_NOT_PLANNED`, part 1's sentence that no plan reads a marker goal, is
   gone since part 2. "Earlier goals" holds both kinds.
 - The athlete's own split on Settings (`PreferencesSection.tsx`) is shown, like
@@ -2850,8 +2863,8 @@ both sides on every push.
   read `GET /athlete/thresholds` and draw the server's values, computing none: not
   which value holds on a day. A threshold's names, sources and written values are
   in `src/pages/settings/thresholdWords.ts`, which Settings reads too; so, since
-  step 16 of stage 3, are a value's unit as its field says it (`UNITS`) and the
-  hint under its field (`typingHint`), read by the Thresholds section and a marker
+  step 16 of stage 3, are a value's unit as its field says it (`thresholdUnitWords`) and
+  the hint under its field (`typingHintNow`), read by the Thresholds section and a marker
   goal's target alike.
 - Look at a screen with `pnpm dev:mock`, never against a database that holds real
   training: screenshots and page dumps are output like any other. Everything in

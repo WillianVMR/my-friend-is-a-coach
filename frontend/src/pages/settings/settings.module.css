@@ -801,6 +801,14 @@
     flex: 1 1 auto;
     flex-wrap: nowrap;
   }
+
+  /*
+   * The names of the sports and of the button are longer in these two: where
+   * they do not fit beside the times they go under them, all on one line.
+   */
+  .windowRow:is(:lang(pt), :lang(es)) {
+    flex-wrap: wrap;
+  }
 }
 
 /* --- the days that differ ------------------------------------------------- */
@@ -916,6 +924,15 @@
   grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
   gap: 0.75rem;
   margin-top: 0.75rem;
+}
+
+/*
+ * The kinds of brick are longer in these two: each choice has the room for the
+ * longest, its padding and its arrow, or the whole row where that is less. The
+ * shares of the split stand in the same columns and are numbers: they stay.
+ */
+.bricks:has(.select):is(:lang(pt), :lang(es)) {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
 }
 
 .brick {

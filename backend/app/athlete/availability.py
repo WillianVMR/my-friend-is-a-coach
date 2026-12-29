@@ -73,6 +73,8 @@ ENDS_BEFORE_IT_STARTS = "a window has to end after it starts"
 TOO_SHORT = "a window has to be at least 15 minutes long"
 NO_SPORTS = "a window that names sports has to name at least one"
 OVERLAP = "two windows overlap"
+# All that `day_fault` can answer, in that order.
+DAY_FAULTS = (TOO_MANY_WINDOWS, ENDS_BEFORE_IT_STARTS, TOO_SHORT, NO_SPORTS, OVERLAP)
 
 # The fixed sentence for the weekly limit, checked after every day.
 WEEKLY_HOURS_OUT_OF_BOUNDS = "The weekly hours have to be between 1 and 40, in half hours"

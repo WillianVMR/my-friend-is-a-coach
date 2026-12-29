@@ -1,11 +1,20 @@
+import type { GoalDiscipline } from '../../api/types'
 import { catalog } from '../../words/catalog'
 
 /**
- * The codes of an event in words, each catalog keyed by the server's code.
- * `goalWords.ts` keeps their English under the names Settings reads.
+ * The codes of an event in words, each catalog keyed by the server's code. The
+ * goal on Settings and the page of a race day read them.
  */
 
-/** The disciplines. The order of the English is the order the form offers them in. */
+/** The disciplines, in the order the form offers them. */
+export const DISCIPLINES: readonly GoalDiscipline[] = [
+  'cycling',
+  'running',
+  'swimming',
+  'triathlon',
+]
+
+/** A discipline by its code. */
 export const disciplineWords = catalog({
   en: {
     cycling: 'Cycling',
@@ -27,7 +36,7 @@ export const disciplineWords = catalog({
   },
 })
 
-/** A triathlon's formats, the named ones in the server's order, then custom. */
+/** A triathlon's formats by their codes. The server lists the named ones in order; custom comes after them. */
 export const triathlonFormatWords = catalog({
   en: {
     sprint: 'Sprint',
