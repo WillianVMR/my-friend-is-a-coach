@@ -80,8 +80,9 @@ from app.planner.brief import WeekBrief
 from app.planner.reads import next_week
 from app.planner.stored import brief_planned
 from app.settings import Settings
+from app.words.door import Sentence
 from app.words.languages import DEFAULT
-from app.words.wording import speaking
+from app.words.wording import catalogs_in_use, current_language, speaking, using
 
 router = APIRouter(prefix="/api/v1", tags=["coach"], dependencies=[Depends(require_session)])
 
@@ -284,11 +285,12 @@ class CoachStatus(BaseModel):
     # The athlete's ceiling of turns for a day, and the turns started today.
     turns_per_day: int
     turns_today: int
-    sent_to_provider: list[str]
+    sent_to_provider: list[Sentence]
 
 
 class ConversationListed(BaseModel):
     id: uuid.UUID
+    # The athlete's own words, never worded; so is the title of `ConversationDetail`.
     title: str
     started_at: datetime
     # The athlete's messages in it, at least one.
@@ -305,7 +307,7 @@ class TurnEnded(BaseModel):
     """How a turn ended, with its fixed sentence; null for one the coach finished."""
 
     end: store.TurnEnd
-    sentence: str | None
+    sentence: Sentence | None
 
 
 # Where a draft stands, worked out when read: `generated`, the newest plan of its week
@@ -404,7 +406,8 @@ class ShownAbout(BaseModel):
     # The workout's day on the athlete's calendar.
     day: date
     # Its title, or its name then; never empty: an activity with no name is `UNTITLED`.
-    title: str
+    # Worded here alone: the one stored is said to the model at each turn, in English.
+    title: Sentence
 
 
 class ShownMessage(BaseModel):
@@ -418,7 +421,7 @@ class ShownMessage(BaseModel):
     # at nothing.
     about: list[ShownAbout]
     # The labels of the tools a coach message read, in order; empty for the athlete's.
-    tools: list[str]
+    tools: list[Sentence]
     # The numbers of a coach's reply nothing the application gave supports.
     unsupported_numbers: list[str]
     # An athlete message's own id and how its turn ended, null while it is unfinished.
@@ -504,7 +507,7 @@ ErrorKind = Literal[
 
 
 class TextEvent(BaseModel):
-    """`text`: a piece of the reply."""
+    """`text`: a piece of the reply, as the model wrote it."""
 
     text: str
 
@@ -512,7 +515,7 @@ class TextEvent(BaseModel):
 class ToolEvent(BaseModel):
     """`tool`: the coach is reading something."""
 
-    label: str
+    label: Sentence
 
 
 class DoneEvent(BaseModel):
@@ -527,14 +530,14 @@ class StoppedEvent(BaseModel):
     """`stopped`: the turn stopped before the coach finished."""
 
     reason: StoppedKind
-    detail: str
+    detail: Sentence
 
 
 class ErrorEvent(BaseModel):
     """`error`: the turn failed."""
 
     kind: ErrorKind
-    detail: str
+    detail: Sentence
     retry_after_seconds: int | None
 
 
@@ -553,7 +556,7 @@ def _event(name: str, payload: BaseModel) -> bytes:
 
 
 def encode(outcome: Outcome) -> bytes:
-    """An event of the turn as a server-sent event."""
+    """An event of the turn as a server-sent event, in the language being spoken."""
     match outcome:
         case TextOut(text=text):
             return _event("text", TextEvent(text=text))
@@ -578,6 +581,22 @@ def encode(outcome: Outcome) -> bytes:
                 "error",
                 ErrorEvent(kind="interrupted", detail=INTERRUPTED, retry_after_seconds=None),
             )
+
+
+def encode_in_the_requests_language() -> Callable[[Outcome], bytes]:
+    """`encode` in the language spoken now, wherever it is called.
+
+    The thread of a turn runs in English, for the coach and for what is stored
+    (`TurnStream`), and may not take the request's context. So the language and the catalogs
+    are read here, in the request, and spoken around the writing of each event alone.
+    """
+    language, catalogs = current_language(), catalogs_in_use()
+
+    def encoded(outcome: Outcome) -> bytes:
+        with using(catalogs), speaking(language):
+            return encode(outcome)
+
+    return encoded
 
 
 # --- reading a conversation -----------------------------------------------------------------------
@@ -1543,7 +1562,7 @@ async def send_message(conversation_id: uuid.UUID, said: Said, request: Request)
             turns=turns,
             conversation_id=conversation_id,
             run=run,
-            encode=encode,
+            encode=encode_in_the_requests_language(),
             keep_alive_seconds=state.coach_keep_alive_seconds,
         )
     except BaseException:

@@ -11,7 +11,8 @@ the model's work when the client goes away. So:
   loop's events and puts each, already written as a server-sent event, on a
   bounded queue. Whatever happens, the thread frees the conversation and then
   puts the end marker, in that order, so a client that read the whole stream
-  finds the conversation free.
+  finds the conversation free. The thread speaks English; the `encode` it is given
+  writes an event in the language of the request.
 - The response reads the queue, and writes a keep-alive comment when nothing
   came for `keep_alive_seconds`. It never waits for the thread.
 - When the client goes away, the response is cancelled (Starlette listens for
@@ -170,7 +171,7 @@ class TurnStream:
     def _work(self) -> None:
         # The coach reads English and its turn is stored in English, whatever language the
         # request asks for: said here, and not left to whether a thread takes the context
-        # of the one that starts it.
+        # of the one that starts it. `encode` alone speaks the request's, an event at a time.
         with speaking(DEFAULT):
             self._run_to_its_end()
 
