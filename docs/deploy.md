@@ -231,7 +231,8 @@ What to expect:
 - The first runs may bring back workouts of those days that you had deleted at Intervals.icu.
   Hide each one on its page, once.
 - A file Garmin does not give is asked for again on later runs and given up once that happened on
-  3 different days. You can still [add the file yourself](using-it.md#a-workout-from-a-file).
+  three different UTC dates and at least 48 hours from the first to the last. You can still
+  [add the file yourself](using-it.md#a-workout-from-a-file).
 - Like the sync's, a run takes four minutes and prints one sentence. It passes whatever Garmin
   answered: how the fetch ended is on Settings.
 - GitHub may start it late, drop it, or turn its schedule off after 60 days without activity in

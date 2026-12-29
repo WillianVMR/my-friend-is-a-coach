@@ -6668,8 +6668,9 @@ without an end (R782).
 - **A file Garmin does not give** ends the files of that run. After a 401 or a 429 the run ends as
   above and nothing is held against the workout. After anything else, a 404, a 403, a 400, a 5xx,
   no answer or one too slow, the run writes down the workout it stopped at, and the workout is
-  given up only once runs on 3 different UTC dates stopped at it: as `no_file` when
-  the last answer was a 404, as `not_answered` otherwise (R783). An address that changed, or a
+  given up only once runs stopped at it on three different UTC dates and at least 48 hours from
+  the first to the last: as `no_file` when the last answer was a 404, as `not_answered`
+  otherwise (R783). Three dates alone can lie within 27 hours. An address that changed, or a
   block, would answer the same for every file, and must not give up good workouts for good.
 - **A file on which our own storing raises** ends the run with no end and the job answers `500`.
   The run writes down the workout it stopped at, so the file goes last from then on, and that
@@ -6688,7 +6689,8 @@ without an end (R782).
 | `SETTLED_AFTER` | 3 hours after a workout's end before its file is asked for |
 | `FILE_SECONDS` | 30 seconds for a file |
 | `NO_FILE_AFTER_SECONDS` | 75 seconds of the job, after which no file is begun |
-| `GIVEN_UP_AFTER_DAYS` | 3 days on which Garmin does not give a file |
+| `GIVEN_UP_AFTER_DAYS` | 3 different UTC dates on which Garmin does not give a file |
+| `GIVEN_UP_OVER` | 48 hours at least from the first of those stops to the last |
 | `RUNS_APART` | 5 minutes, in which a run without an end keeps the next from beginning |
 | `LEFT_AT_LEAST` (`garmin_token.py`) | 1 hour, more than which a kept token must have left |
 | `KEY_WARNING_DAYS` (`app/api/sync.py`) | 14 days before the key's end from which Settings warns |
@@ -6730,8 +6732,8 @@ run: the reader's six reasons (7.6), and four more.
 
 | Reason | When |
 |---|---|
-| `no_file` | Garmin did not give the file on 3 days, and the last answer was that there is none |
-| `not_answered` | Garmin did not give the file on 3 days, and the last answer was anything else |
+| `no_file` | Garmin did not give the file on three different UTC dates, 48 hours or more from the first to the last, and the last answer was that there is none |
+| `not_answered` | The same, and the last answer was anything else |
 | `not_one_file` | A ZIP with no entry named `.fit`, such as one that holds a GPX or a TCX, or with several |
 | `not_fit` | What came is no FIT, an entry named `.fit` included |
 | `too_large` | As in 7.6; and an answer of over 12 MB, which is not read to its end |

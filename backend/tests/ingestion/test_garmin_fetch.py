@@ -818,6 +818,36 @@ def test_a_file_refused_or_not_there_is_given_up_on_the_third_day_and_not_before
     assert unread(engine) == {2: reason}
 
 
+def test_three_dates_within_48_hours_give_up_nothing(
+    engine: Engine, garmin: FakeGarmin, run: Run
+) -> None:
+    rides(garmin, 1)
+    garmin.fail("file", 500)
+    first = datetime(2026, 5, 12, 21, 25, tzinfo=UTC)
+
+    # 21:25 of the 12th, 12:25 of the 13th and 00:25 of the 14th, in UTC: 27 hours. Then a
+    # minute short of 48 hours.
+    for hours in (0, 15, 27, 48 - 1 / 60):
+        assert run(first + hours * HOUR) == "unreachable"
+        assert unread(engine) == {}
+
+    # With the reason of the last answer.
+    garmin.fail("file", 404)
+    assert run(first + 48 * HOUR) == "unreachable"
+    assert unread(engine) == {1: "no_file"}
+
+
+def test_48_hours_on_two_dates_give_up_nothing(
+    engine: Engine, garmin: FakeGarmin, run: Run
+) -> None:
+    rides(garmin, 1)
+    garmin.fail("file", 500)
+
+    for days in (0, 3):
+        assert run(NOW + days * DAY) == "unreachable"
+        assert unread(engine) == {}
+
+
 @pytest.mark.parametrize("status", [403, 404])
 def test_the_same_answer_to_every_file_on_one_day_gives_up_nothing(
     engine: Engine, garmin: FakeGarmin, run: Run, status: int
