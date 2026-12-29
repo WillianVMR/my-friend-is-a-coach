@@ -274,13 +274,15 @@ def test_the_progressions_and_a_phases_own_templates(
 @pytest.mark.parametrize(
     "methodology_id", ["polarized_80_20", "pyramidal", "norwegian", "long_distance"]
 )
-def test_a_source_leaves_as_the_file_holds_it_and_so_does_every_number(
+def test_a_source_is_named_as_published_and_every_number_is_the_files(
     api: TestClient, methodology_id: str, header: str
 ) -> None:
     path = f"methodologies/{methodology_id}"
     english, worded = answer(api, None, path), answer(api, header, path)
 
-    assert worded["sources"] == english["sources"]
+    # What a source backs has words (`test_sources_in_words.py`); its title and author do not.
+    for one, other in zip(worded.pop("sources"), english.pop("sources"), strict=True):
+        assert {**one, "supports": None} == {**other, "supports": None}
     assert numbers_and_codes(worded) == numbers_and_codes(english)
     # And what has words has them: none of these is left in English.
     for one, other in zip(texts_of(worded), texts_of(english), strict=True):
