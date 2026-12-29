@@ -151,38 +151,38 @@
   },
   {
     "en": "On Monday, a day can have at most 4 windows",
-    "pt": "Na segunda-feira, um dia pode ter no máximo 4 janelas",
-    "es": "El lunes, un día puede tener 4 franjas como máximo"
+    "pt": "Na segunda-feira, pode haver no máximo 4 janelas",
+    "es": "El lunes puede haber 4 franjas como máximo"
   },
   {
     "en": "On Tuesday, a day can have at most 4 windows",
-    "pt": "Na terça-feira, um dia pode ter no máximo 4 janelas",
-    "es": "El martes, un día puede tener 4 franjas como máximo"
+    "pt": "Na terça-feira, pode haver no máximo 4 janelas",
+    "es": "El martes puede haber 4 franjas como máximo"
   },
   {
     "en": "On Wednesday, a day can have at most 4 windows",
-    "pt": "Na quarta-feira, um dia pode ter no máximo 4 janelas",
-    "es": "El miércoles, un día puede tener 4 franjas como máximo"
+    "pt": "Na quarta-feira, pode haver no máximo 4 janelas",
+    "es": "El miércoles puede haber 4 franjas como máximo"
   },
   {
     "en": "On Thursday, a day can have at most 4 windows",
-    "pt": "Na quinta-feira, um dia pode ter no máximo 4 janelas",
-    "es": "El jueves, un día puede tener 4 franjas como máximo"
+    "pt": "Na quinta-feira, pode haver no máximo 4 janelas",
+    "es": "El jueves puede haber 4 franjas como máximo"
   },
   {
     "en": "On Friday, a day can have at most 4 windows",
-    "pt": "Na sexta-feira, um dia pode ter no máximo 4 janelas",
-    "es": "El viernes, un día puede tener 4 franjas como máximo"
+    "pt": "Na sexta-feira, pode haver no máximo 4 janelas",
+    "es": "El viernes puede haber 4 franjas como máximo"
   },
   {
     "en": "On Saturday, a day can have at most 4 windows",
-    "pt": "No sábado, um dia pode ter no máximo 4 janelas",
-    "es": "El sábado, un día puede tener 4 franjas como máximo"
+    "pt": "No sábado, pode haver no máximo 4 janelas",
+    "es": "El sábado puede haber 4 franjas como máximo"
   },
   {
     "en": "On Sunday, a day can have at most 4 windows",
-    "pt": "No domingo, um dia pode ter no máximo 4 janelas",
-    "es": "El domingo, un día puede tener 4 franjas como máximo"
+    "pt": "No domingo, pode haver no máximo 4 janelas",
+    "es": "El domingo puede haber 4 franjas como máximo"
   },
   {
     "en": "On Monday, a window has to end after it starts",
@@ -726,7 +726,7 @@
   },
   {
     "en": "A week with runs cannot be planned without a threshold pace.",
-    "pt": "Não é possível planejar uma semana com corridas sem um ritmo de limiar.",
+    "pt": "Não é possível planejar uma semana com treinos de corrida sem um ritmo de limiar.",
     "es": "No se puede planificar una semana con sesiones de carrera sin un ritmo umbral."
   },
   {
@@ -921,8 +921,8 @@
   },
   {
     "en": "The plan aims at the A event before this one first.",
-    "pt": "O plano é feito primeiro para a prova A que vem antes.",
-    "es": "El plan se hace primero para la prueba A que va antes."
+    "pt": "O plano é feito primeiro para a prova A que vem antes deste objetivo.",
+    "es": "El plan se hace primero para la prueba A anterior a este objetivo."
   },
   {
     "en": "The plan reads the marker goal with the earlier test week first.",

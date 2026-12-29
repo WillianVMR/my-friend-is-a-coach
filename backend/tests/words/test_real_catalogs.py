@@ -215,6 +215,13 @@ ON_A_WEEKDAY: dict[Language, tuple[str, ...]] = {
 }
 
 
+# The one fault with a day in it already: after a weekday, these two do not say the day twice.
+TOO_MANY_WINDOWS_ON_A_WEEKDAY: dict[Language, tuple[str, str]] = {
+    "pt": (", um dia pode ter no máximo", ", pode haver no máximo"),
+    "es": (", un día puede tener", " puede haber"),
+}
+
+
 @pytest.mark.parametrize("language", LANGUAGES)
 def test_a_fault_of_a_day_has_the_same_words_on_every_weekday_and_alone(
     language: Language,
@@ -223,7 +230,10 @@ def test_a_fault_of_a_day_has_the_same_words_on_every_weekday_and_alone(
         alone = in_language(on_its_own(tail), language)
         after_the_day = alone[0].lower() + alone[1:]
         for day, opening in zip(WEEKDAYS, ON_A_WEEKDAY[language], strict=True):
-            assert in_language(on_day(day, tail), language) == f"{opening}{after_the_day}"
+            expected = f"{opening}{after_the_day}"
+            if language in TOO_MANY_WINDOWS_ON_A_WEEKDAY:
+                expected = expected.replace(*TOO_MANY_WINDOWS_ON_A_WEEKDAY[language])
+            assert in_language(on_day(day, tail), language) == expected
 
 
 def test_preferences_say_8_sentences_of_their_own_and_6_of_the_briefs() -> None:

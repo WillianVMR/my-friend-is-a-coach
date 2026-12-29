@@ -80,11 +80,11 @@
   es: "El día del test de este objetivo ya pasó"
 
 # app/planner/store.py: under a goal in force, each with its full stop. The first is said
-# under an event, feminine in both languages, and under a marker goal, masculine: nothing in
-# it agrees with the one it stands under.
+# under an event, feminine in both languages, and under a marker goal, masculine: it
+# calls either "this goal", which is right under both.
 - en: "The plan aims at the A event before this one first."
-  pt: "O plano é feito primeiro para a prova A que vem antes."
-  es: "El plan se hace primero para la prueba A que va antes."
+  pt: "O plano é feito primeiro para a prova A que vem antes deste objetivo."
+  es: "El plan se hace primero para la prueba A anterior a este objetivo."
 - en: "The plan reads the marker goal with the earlier test week first."
   pt: "O plano leva em conta primeiro o objetivo de limiar cuja semana de teste vem antes."
   es: "El plan tiene en cuenta primero el objetivo de umbral cuya semana de test va antes."

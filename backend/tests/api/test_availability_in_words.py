@@ -50,8 +50,8 @@ def asked(header: str | None) -> dict[str, str]:
             weeks.body(weeks.week(mon=weeks.FIVE)),
             {
                 "en": "On Monday, a day can have at most 4 windows",
-                "pt": "Na segunda-feira, um dia pode ter no máximo 4 janelas",
-                "es": "El lunes, un día puede tener 4 franjas como máximo",
+                "pt": "Na segunda-feira, pode haver no máximo 4 janelas",
+                "es": "El lunes puede haber 4 franjas como máximo",
             },
             id="a Monday",
         ),

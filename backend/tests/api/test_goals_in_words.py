@@ -163,8 +163,8 @@ def test_a_goal_whose_day_has_passed(
 
 WAITS_FOR_THE_EVENT = {
     "en": "The plan aims at the A event before this one first.",
-    "pt": "O plano é feito primeiro para a prova A que vem antes.",
-    "es": "El plan se hace primero para la prueba A que va antes.",
+    "pt": "O plano é feito primeiro para a prova A que vem antes deste objetivo.",
+    "es": "El plan se hace primero para la prueba A anterior a este objetivo.",
 }
 WAITS_FOR_THE_MARKER_GOAL = {
     "en": "The plan reads the marker goal with the earlier test week first.",
