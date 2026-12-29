@@ -912,6 +912,9 @@ const addedUp = (amounts: { seconds: number; load: number }[]) => ({
   load: round(amounts.reduce((sum, one) => sum + one.load, 0)),
 })
 
+/** No invented workout of these weeks is marked hot or at altitude. */
+const NONE_MARKED = { hot: 0, at_altitude: 0 }
+
 /** The invented week `back` weeks before the one under way. */
 function volumeWeek(back: number): VolumeWeek {
   const monday = daysAfter(mondayOf(dayBefore(0)), -7 * back)
@@ -941,7 +944,12 @@ function volumeWeek(back: number): VolumeWeek {
             load: round((plannedMinutes / 60) * 51),
           }
         : null,
-    four_weeks: { ...addedUp(averages), by_sport: averages },
+    marked: NONE_MARKED,
+    four_weeks: {
+      ...addedUp(averages),
+      by_sport: averages,
+      marked: NONE_MARKED,
+    },
   }
 }
 
@@ -1027,6 +1035,7 @@ function complianceWeek(back: number): ComplianceWeek {
     sessions: sessionCounts(weeks.map(([all]) => all)),
     key: sessionCounts(weeks.map(([, key]) => key)),
     unplanned: weeks.reduce((sum, [, , unplanned]) => sum + unplanned, 0),
+    marked: NONE_MARKED,
   })
   return {
     first_day: monday,
@@ -1331,6 +1340,8 @@ function distributionWeek(back: number): DistributionWeek {
     heart_rate: wayOf([back], 'heart_rate'),
     planned: plannedIn([back]),
     ...aimIn(back),
+    marked: NONE_MARKED,
+    heart_rate_note: null,
     four_weeks: {
       power_pace: wayOf(four, 'power_pace'),
       heart_rate: wayOf(four, 'heart_rate'),
@@ -1338,6 +1349,8 @@ function distributionWeek(back: number): DistributionWeek {
       aim: shared,
       no_aim:
         shared === null ? { case: 'not_one_aim', sentence: NOT_ONE_AIM } : null,
+      marked: NONE_MARKED,
+      heart_rate_note: null,
     },
   }
 }
@@ -1516,6 +1529,7 @@ function wellnessTrend(days: number): WellnessTrend {
         'Not enough nights for an average: it needs 4 of the 7 that end with this one.',
     },
     rules: WELLNESS_RULES,
+    after_altitude: 'The day before held a session marked at altitude.',
     days: Array.from({ length: days }, (_, index) => {
       const back = days - 1 - index
       return {
@@ -1523,6 +1537,7 @@ function wellnessTrend(days: number): WellnessTrend {
         hrv: bandedOn(back, 'hrv'),
         resting_hr: bandedOn(back, 'resting_hr'),
         sleep: sleepOn(back),
+        after_altitude: false,
       }
     }),
   }
@@ -8278,7 +8293,8 @@ function savePreferences(
  *
  * Each scene keeps the sports and the weighting saved while this server runs.
  * A save is held to what the server takes: exactly `sports`, one to three of
- * bike, run and swim, each once, and `hr_weighting`, 1.67, 1.92 or null; the
+ * bike, run and swim, each once, `hr_weighting`, 1.67, 1.92 or null, and the two
+ * numbers of the conditions, which are answered as none; the
  * sports are stored, and answered, in the order bike, run, swim. As on
  * the server, a body it cannot take is refused first, and only a body it could
  * take is refused for want of an athlete.
@@ -8296,7 +8312,13 @@ function profile(
   history: History,
 ): Profile {
   if (!hasAthlete(inputs, history)) {
-    return { timezone: null, sports: [], hr_weighting: null }
+    return {
+      timezone: null,
+      sports: [],
+      hr_weighting: null,
+      hot_from_c: null,
+      altitude_from_m: null,
+    }
   }
   const key = `${inputs} ${sportScene}`
   return {
@@ -8309,6 +8331,8 @@ function profile(
       : sportScene === 'confirmed'
         ? 1.67
         : null,
+    hot_from_c: null,
+    altitude_from_m: null,
   }
 }
 
@@ -8331,7 +8355,8 @@ function saveProfile(
   if (
     sent === null ||
     typeof sent !== 'object' ||
-    Object.keys(sent).length !== 2 ||
+    Object.keys(sent).length !== 4 ||
+    !('hot_from_c' in sent && 'altitude_from_m' in sent) ||
     !HR_WEIGHTINGS.includes(weighting as HrWeighting | null) ||
     !Array.isArray(sports) ||
     sports.length === 0 ||

@@ -19,6 +19,7 @@ import type {
   CommandsApplied,
   CommandsPreview,
   Compliance,
+  ConditionsLog,
   ConversationDetail,
   Conversations,
   CssFromTest,
@@ -119,6 +120,7 @@ import publishStatus from './examples/publish-status.json'
 import raceDay10k from './examples/race-day-10k.json'
 import raceDayHalf from './examples/race-day-half.json'
 import compliance from './examples/stats-compliance.json'
+import conditionsLog from './examples/stats-conditions.json'
 import curveCheck from './examples/stats-data-check-power-curve.json'
 import dataCheck from './examples/stats-data-check.json'
 import distribution from './examples/stats-distribution.json'
@@ -163,6 +165,7 @@ const checkedDataCheck: AsJson<DataCheck> = dataCheck
 const checkedCurveCheck: AsJson<PowerCurveCheck> = curveCheck
 const checkedVolume: AsJson<Volume> = volume
 const checkedCompliance: AsJson<Compliance> = compliance
+const checkedConditionsLog: AsJson<ConditionsLog> = conditionsLog
 const checkedDistribution: AsJson<Distribution> = distribution
 const checkedWellness: AsJson<WellnessTrend> = wellness
 const checkedSyncStatus: AsJson<SyncStatus> = syncStatus
@@ -257,6 +260,11 @@ export const complianceExample = checkedCompliance as Compliance
  * plan and its aim with a run not counted by pace, and the one under way, thin by power and pace.
  */
 export const distributionExample = checkedDistribution as Distribution
+/**
+ * Four marked workouts: a ride hot by the athlete's number, a run hot by its check-in and at
+ * altitude by the number, a swim hot by hand, and a hike at altitude by hand.
+ */
+export const conditionsLogExample = checkedConditionsLog as ConditionsLog
 /**
  * Fourteen days up to today: the first two with too few values for a line, a night flagged
  * for its sleep, HRV flagged for a week with a day of no record in it, and resting heart

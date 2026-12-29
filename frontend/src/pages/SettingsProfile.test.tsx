@@ -56,7 +56,15 @@ const refused = (status: number, detail: string) => () =>
 const BIKE_ALONE: Profile = { ...profileExample, sports: ['bike'] }
 
 /** What the server answers before the first sync: no athlete. */
-const NO_ATHLETE: Profile = { timezone: null, sports: [], hr_weighting: null }
+/** The two numbers of the conditions, none set. */
+const NO_LINES = { hot_from_c: null, altitude_from_m: null }
+
+const NO_ATHLETE: Profile = {
+  timezone: null,
+  sports: [],
+  hr_weighting: null,
+  ...NO_LINES,
+}
 
 /** A logged-in backend that answers what the Settings screen asks. */
 function backend(routes: Record<string, () => Response | Promise<Response>>) {
@@ -311,7 +319,11 @@ describe('saving the sports', () => {
       {
         method: 'PUT',
         path: '/api/v1/athlete',
-        body: { sports: ['bike', 'run', 'swim'], hr_weighting: null },
+        body: {
+          sports: ['bike', 'run', 'swim'],
+          hr_weighting: null,
+          ...NO_LINES,
+        },
       },
     ])
     expect(ticked(section)).toEqual({ Bike: true, Run: true, Swim: true })
@@ -338,7 +350,7 @@ describe('saving the sports', () => {
       {
         method: 'PUT',
         path: '/api/v1/athlete',
-        body: { sports: ['bike', 'run'], hr_weighting: null },
+        body: { sports: ['bike', 'run'], hr_weighting: null, ...NO_LINES },
       },
     ])
     expect(ticked(section)).toEqual({ Bike: false, Run: true, Swim: false })
@@ -377,7 +389,7 @@ describe('saving the sports', () => {
       {
         method: 'PUT',
         path: '/api/v1/athlete',
-        body: { sports: ['bike'], hr_weighting: null },
+        body: { sports: ['bike'], hr_weighting: null, ...NO_LINES },
       },
     ])
   })
@@ -527,7 +539,7 @@ describe('the heart-rate weighting', () => {
       {
         method: 'PUT',
         path: '/api/v1/athlete',
-        body: { sports: ['bike'], hr_weighting: 1.92 },
+        body: { sports: ['bike'], hr_weighting: 1.92, ...NO_LINES },
       },
     ])
     expect(chosen(section)).toEqual({
@@ -553,7 +565,7 @@ describe('the heart-rate weighting', () => {
       {
         method: 'PUT',
         path: '/api/v1/athlete',
-        body: { sports: ['bike'], hr_weighting: null },
+        body: { sports: ['bike'], hr_weighting: null, ...NO_LINES },
       },
     ])
     expect(chosen(section)).toEqual({

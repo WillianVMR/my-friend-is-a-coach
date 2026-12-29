@@ -128,6 +128,8 @@ function Standing({
       const now = await saveProfile({
         sports: chosen,
         hr_weighting: weighting,
+        hot_from_c: profile.hot_from_c,
+        altitude_from_m: profile.altitude_from_m,
       })
       // Show what the server answers: the profile as it then stands.
       client.setQueryData<Profile>(profileKey, now)
