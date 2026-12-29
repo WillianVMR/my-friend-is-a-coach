@@ -320,6 +320,26 @@
     "es": "Actividad no encontrada. Puede que ya no esté en Intervals.icu"
   },
   {
+    "en": "This recording is set aside. Answer on the one that counts.",
+    "pt": "Este registro foi deixado de lado. Responda no que conta.",
+    "es": "Este registro se dejó de lado. Responde en el que cuenta."
+  },
+  {
+    "en": "The effort is a whole number from 1 to 10",
+    "pt": "O esforço é um número inteiro de 1 a 10",
+    "es": "El esfuerzo es un número entero de 1 a 10"
+  },
+  {
+    "en": "Answer the effort or how it felt",
+    "pt": "Informe o esforço ou como você se sentiu",
+    "es": "Indica el esfuerzo o cómo te sentiste"
+  },
+  {
+    "en": "Kept with this workout. It changes nothing in your plan.",
+    "pt": "Guardado com este treino. Não muda nada no seu plano.",
+    "es": "Guardado con este entrenamiento. No cambia nada en tu plan."
+  },
+  {
     "en": "There is no such session in this week",
     "pt": "Esse treino não existe nesta semana",
     "es": "Esa sesión no existe en esta semana"
