@@ -55,6 +55,7 @@ FIXED = {
         "band_deviations": 1,
         "sleep_shortfall_minutes": 90,
     },
+    "after_altitude": "The day before held a session marked at altitude.",
 }
 
 
@@ -160,6 +161,7 @@ def test_a_day_answers_what_was_recorded_and_its_lines(
                     "short_under": 23_400,
                     "state": "fine",
                 },
+                "after_altitude": False,
             }
         ],
     }
@@ -207,12 +209,14 @@ def test_the_first_days_have_values_and_no_line(
         "hrv": {"value": 61.5, **nothing},
         "resting_hr": {"value": 49, **nothing},
         "sleep": {"seconds": 27_013, **no_night},
+        "after_altitude": False,
     }
     assert before == {
         "day": "2026-11-30",
         "hrv": {"value": None, **nothing},
         "resting_hr": {"value": None, **nothing},
         "sleep": {"seconds": None, **no_night},
+        "after_altitude": False,
     }
 
 

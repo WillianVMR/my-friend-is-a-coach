@@ -33,11 +33,13 @@ from app.adaptation.intensity import (
 )
 from app.adaptation.reads import matches
 from app.api.calendar import NO_TARGET
+from app.api.marked import MarkedSessions, as_answered, four_marked, marked_weeks
 from app.api.matched import ratio
 from app.athlete import thresholds
 from app.athlete.availability import SPORTS
 from app.athlete.availability import Sport as TrainedSport
 from app.athlete.compute import MODEL_VERSION
+from app.athlete.conditions_log import HEART_RATE_IN_CONDITIONS, Marked
 from app.athlete.load import (
     Source,
     heart_rate_sport,
@@ -121,6 +123,8 @@ class FourWeekVolume(BaseModel):
     load: float
     # The answer's `sports`, in that order, zeros included.
     by_sport: list[SportAverage]
+    # The four weeks' together.
+    marked: MarkedSessions
 
 
 class VolumeWeek(BaseModel):
@@ -136,6 +140,8 @@ class VolumeWeek(BaseModel):
     by_sport: list[SportAmount]
     # Null for a week no plan generated.
     planned: PlannedAmount | None
+    # The week's workouts marked hot and at altitude. No other field reads them.
+    marked: MarkedSessions
     four_weeks: FourWeekVolume
 
 
@@ -173,6 +179,8 @@ class FourWeekCompliance(BaseModel):
     sessions: SessionCounts | None
     key: SessionCounts | None
     unplanned: int
+    # The four weeks' together.
+    marked: MarkedSessions
 
 
 class ComplianceWeek(BaseModel):
@@ -187,6 +195,8 @@ class ComplianceWeek(BaseModel):
     # The activities of a generated week that carried no session out, as the Calendar
     # marks them.
     unplanned: int
+    # The week's workouts marked hot and at altitude. No other field reads them.
+    marked: MarkedSessions
     four_weeks: FourWeekCompliance
 
 
@@ -311,6 +321,10 @@ class FourWeekDistribution(BaseModel):
     # The one aim the four weeks share. Exactly one of this and `no_aim` is null.
     aim: Aim | None
     no_aim: FourWeeksNoAim | None
+    # The four weeks' together.
+    marked: MarkedSessions
+    # Said beside `heart_rate` when any of them is marked, else null.
+    heart_rate_note: Sentence | None
 
 
 class DistributionWeek(BaseModel):
@@ -328,6 +342,10 @@ class DistributionWeek(BaseModel):
     # Of `all` alone. Exactly one of this and `no_aim` is null.
     aim: Aim | None
     no_aim: NoAim | None
+    # The week's workouts marked hot and at altitude. No other field reads them.
+    marked: MarkedSessions
+    # Said beside `heart_rate` when any of them is marked, else null.
+    heart_rate_note: Sentence | None
     four_weeks: FourWeekDistribution
 
 
@@ -366,6 +384,7 @@ def read_volume(session: Session, athlete: Athlete | None, weeks: int, *, now: d
     sports = sports_present(volumes)
     first = FOUR - 1
     planned = planned_totals(session, athlete.id, read[first].first_day, read[-1].first_day)
+    marked = marked_weeks(session, athlete, read)
 
     answered = []
     for index in range(first, len(volumes)):
@@ -392,6 +411,7 @@ def read_volume(session: Session, athlete: Athlete | None, weeks: int, *, now: d
                 planned=None
                 if total is None
                 else PlannedAmount(sessions=total.sessions, seconds=total.seconds, load=total.load),
+                marked=as_answered(marked[index]),
                 four_weeks=FourWeekVolume(
                     seconds=four.total.seconds,
                     load=four.total.load,
@@ -403,6 +423,7 @@ def read_volume(session: Session, athlete: Athlete | None, weeks: int, *, now: d
                         )
                         for sport in sports
                     ],
+                    marked=as_answered(four_marked(marked, index)),
                 ),
             )
         )
@@ -434,6 +455,7 @@ def read_compliance(
         matches(session, athlete, read[0].first_day, read[-1].last_day, today=today),
         newest_plans(session, athlete.id, read[0].first_day, read[-1].first_day).keys(),
     )
+    marked = marked_weeks(session, athlete, read)
 
     answered = []
     for index in range(FOUR - 1, len(found)):
@@ -447,10 +469,12 @@ def read_compliance(
                 sessions=_counts(one.sessions),
                 key=_counts(one.key),
                 unplanned=one.unplanned,
+                marked=as_answered(marked[index]),
                 four_weeks=FourWeekCompliance(
                     sessions=_counts(four.sessions),
                     key=_counts(four.key),
                     unplanned=four.unplanned,
+                    marked=as_answered(four_marked(marked, index)),
                 ),
             )
         )
@@ -516,11 +540,13 @@ def read_distribution(
         },
     )
     sports = distribution.sports_present(found)
+    marked = marked_weeks(session, athlete, read)
 
     answered = []
     for index in range(FOUR - 1, len(found)):
         one = found[index]
         four = distribution.four_weeks(found, index)
+        fours_marks = four_marked(marked, index)
         aim = one.aim if isinstance(one.aim, distribution.Aim) else None
         why = one.aim if not isinstance(one.aim, distribution.Aim) else None
         answered.append(
@@ -534,6 +560,8 @@ def read_distribution(
                 planned=_planned(one.planned),
                 aim=None if aim is None else _aim(aim),
                 no_aim=None if why is None else NoAim(case=why, sentence=NO_AIM[why]),
+                marked=as_answered(marked[index]),
+                heart_rate_note=_heart_rate_note(marked[index]),
                 four_weeks=FourWeekDistribution(
                     power_pace=_view(four.power_pace, sports),
                     heart_rate=_view(four.heart_rate, sports),
@@ -544,6 +572,8 @@ def read_distribution(
                         if four.aim is None
                         else None
                     ),
+                    marked=as_answered(fours_marks),
+                    heart_rate_note=_heart_rate_note(fours_marks),
                 ),
             )
         )
@@ -569,6 +599,10 @@ def _distribution(
         heart_rate_no_aim=HEART_RATE_NO_AIM,
         weeks=weeks,
     )
+
+
+def _heart_rate_note(marked: Marked) -> str | None:
+    return HEART_RATE_IN_CONDITIONS if marked.hot or marked.at_altitude else None
 
 
 def _view(view: distribution.View, sports: Sequence[TrainedSport]) -> DistributionView:
