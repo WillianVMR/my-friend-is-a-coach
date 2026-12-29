@@ -23,7 +23,6 @@ from app.ingestion.garmin import (
     Outcome,
     SleepNight,
     Token,
-    ask_for_a_token,
     request_token,
 )
 from app.ingestion.intervals import USER_AGENT
@@ -62,7 +61,7 @@ class Garmin:
         return self.reply
 
     def ask(self, key: str = KEY) -> Answer:
-        return ask_for_a_token(SecretStr(key), transport=httpx2.MockTransport(self.handle))
+        return request_token(SecretStr(key), transport=httpx2.MockTransport(self.handle))[0]
 
 
 def says(status: int, text: str = "", **headers: str) -> Callable[[], Reply]:

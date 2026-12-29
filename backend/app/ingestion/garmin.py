@@ -1,10 +1,10 @@
 """Garmin's Personal API: its door, and the reads behind it (spec 7.5).
 
 A personal key buys an access token that lasts a day, but not from every server: some hosts
-are refused, whatever the key. `request_token` asks once and answers what came of it with the
-token; `app.ingestion.garmin_tries` decides when it is asked. `GarminReads` reads with the
-token: the list of workouts, the file of one, and the daily values of sleep, HRV and resting
-heart rate. `app.ingestion.garmin_fetch` decides what is read (spec 7.8).
+are refused, whatever the key. `request_token` asks for one once and answers what came of it,
+with the token when it was granted; `app.ingestion.garmin_tries` decides when. `GarminReads`
+reads with the token: the list of workouts, the file of one, and the daily values of sleep, HRV
+and resting heart rate. `app.ingestion.garmin_fetch` decides what is read (spec 7.8).
 
 - Every request is sent once. The first failure is the caller's to stop at.
 - Only the fields named here are read. A listed workout comes with coordinates, a place, its
@@ -57,11 +57,6 @@ class Token:
     value: SecretStr
     # The token's own `exp`, read without checking its signature: it is Garmin's to check.
     expires_at: datetime
-
-
-def ask_for_a_token(key: SecretStr, *, transport: httpx2.BaseTransport | None = None) -> Answer:
-    """Ask for a token once, and throw it away. Never asks again, whatever comes back."""
-    return request_token(key, transport=transport)[0]
 
 
 def request_token(

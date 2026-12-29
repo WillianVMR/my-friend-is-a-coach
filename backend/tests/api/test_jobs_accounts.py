@@ -284,7 +284,8 @@ def test_the_garmin_job_works_for_the_owner_alone_and_no_other_job_asks_garmin(
     two.app.state.ask_garmin = garmin.ask
     two.app.state.open_garmin = garmin.open
 
-    for job in ("sync", "publish", "adapt"):
+    assert call(two).status_code == 204
+    for job in ("publish", "adapt"):
         call(two, job)
     assert garmin.requests == []
 

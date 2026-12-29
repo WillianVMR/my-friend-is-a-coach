@@ -1648,13 +1648,14 @@ def test_the_status_shows_the_newest_fetch_from_garmin(
     api = make_app_client(garmin_api_key="made-up-garmin-key")
     api.get(STATUS)
     counts = {
-        "listed": 9,
-        "here_already": 5,
-        "from_garmin": 2,
-        "unread": 1,
-        "waiting": 1,
-        "added": 2,
-        "days_filled": 3,
+        # Seven values, the first no sum of the others.
+        "listed": 23,
+        "here_already": 11,
+        "from_garmin": 5,
+        "unread": 2,
+        "waiting": 3,
+        "added": 4,
+        "days_filled": 7,
     }
     add_fetch(migrated_database, "done", NOW, **counts)
     add_fetch(migrated_database, "other", NOW - timedelta(hours=3), listed=4)

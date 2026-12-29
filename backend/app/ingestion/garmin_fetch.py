@@ -198,9 +198,11 @@ def _take_the_files(
 ) -> tuple[Ended, int]:
     """Take the files that are due, a few at most. How the run ends, and how many were stored.
 
-    One too large is remembered at once. Any other that Garmin does not give, whatever it
-    answers, ends the files, and only a later day gives it up: a day on which Garmin refuses
-    every file loses none.
+    One too large is remembered at once. A limit or a refused token ends the run, and holds
+    nothing against the file. Any other answer that gives no file ends the files and is written
+    down as a stop at that one (`_stop_at`), which one such day by itself never gives up: a day
+    on which Garmin refuses every file loses none. A fault of ours at the storing is a stop too,
+    never counted against the file, and leaves here.
     """
     added = 0
     for asked, garmin_id in enumerate(_due(run, listed, wanted)):

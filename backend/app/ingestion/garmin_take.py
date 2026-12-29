@@ -188,9 +188,13 @@ def take_file(
 ) -> Taken:
     """Store what the file of one workout recorded, one activity a sport, and mark the copies.
 
-    `data` is the file as Garmin sent it, None when it has none. The whole file is stored or
-    none of it, and the same file twice writes nothing. One that cannot become an activity is
-    remembered. The caller runs `after_taking` once when its files are in.
+    `data` is the file as Garmin sent it. The whole file is stored or none of it, and the same
+    file twice writes nothing. One that cannot become an activity is remembered. The caller
+    runs `after_taking` once when its files are in.
+
+    None is for a caller that is sure the workout has no file: it is given up at once. The fetch
+    never passes it, since an address of Garmin's that changed would answer 404 for every file:
+    it gives one up by a rule of its own (`app.ingestion.garmin_fetch`).
     """
     if data is None:
         return _remembered(engine, athlete_id, garmin_id, "no_file", now)

@@ -18,7 +18,8 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import QueuePool
 
 from app.api import jobs
-from app.db.models import Account, GarminConnection, GarminTry
+from app.athlete.heart import WEIGHTINGS
+from app.db.models import Account, Activity, Athlete, GarminConnection, GarminTry, Threshold
 from app.ingestion import garmin_fetch
 from app.ingestion.garmin import Answer, GarminReads, Outcome, Token, request_token
 from app.ingestion.garmin_fetch import Ended
@@ -224,6 +225,36 @@ def test_a_token_is_asked_for_and_kept_and_read_with(service: Service, garmin: G
     assert "token" not in garmin.requests
     first, second = garmin.opened_with
     assert second == first
+
+
+def test_a_workout_that_came_from_garmin_has_its_load_when_the_job_answers(
+    service: Service, garmin: Garmin, athlete_id: uuid.UUID
+) -> None:
+    with Session(service.engine) as session, session.begin():
+        session.get_one(Athlete, athlete_id).hr_weighting = WEIGHTINGS[0]
+        for kind, value in (("lthr", 140), ("max_hr", 190)):
+            session.add(
+                Threshold(
+                    athlete_id=athlete_id,
+                    sport="bike",
+                    kind=kind,
+                    value=value,
+                    valid_from=date(2026, 1, 1),
+                    source="manual",
+                    confirmed_at=NOW,
+                )
+            )
+    # Ten minutes at 140 bpm, and Garmin's resting heart rate of its day.
+    rides(garmin, 1, newest=NOW - DAY)
+    nights(garmin, date(2026, 5, 11))
+
+    assert service.call() == 204
+
+    with Session(service.engine) as session:
+        ride = session.scalars(select(Activity)).one()
+        assert (ride.load_hr_source, ride.load_rest_hr) == ("ours", 44)
+        # An hour at the threshold is 100, whatever the weighting.
+        assert ride.load == pytest.approx(100 * 600 / 3600, rel=0.01)
 
 
 def test_a_kept_token_is_used_and_no_token_is_asked_for(service: Service, garmin: Garmin) -> None:

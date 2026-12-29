@@ -72,17 +72,18 @@ const FETCH: GarminFetchShown = {
   at: '2026-11-30T20:15:02Z',
   ended: 'done',
   counts_known: true,
-  listed: 9,
-  here_already: 7,
-  from_garmin: 1,
-  unread: 0,
-  waiting: 1,
-  added: 1,
-  days_filled: 2,
+  // Seven values, the first no sum of the others.
+  listed: 23,
+  here_already: 11,
+  from_garmin: 5,
+  unread: 2,
+  waiting: 3,
+  added: 4,
+  days_filled: 7,
 }
 const LOOKED = 'Last looked 30 Nov 2026, 20:15.'
 const COUNTS =
-  'Garmin lists 9 workouts: 7 here already, 1 fetched from Garmin, 0 that could not be read and 1 waiting.'
+  'Garmin lists 23 workouts: 11 here already, 5 fetched from Garmin, 2 that could not be read and 3 waiting.'
 
 describe('Garmin on Settings', () => {
   it('says nothing at all without a Garmin part', async () => {
@@ -222,6 +223,7 @@ describe('Garmin on Settings', () => {
           listed: 1,
           here_already: 1,
           from_garmin: 0,
+          unread: 0,
           waiting: 0,
         },
       }),

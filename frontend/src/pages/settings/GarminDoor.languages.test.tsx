@@ -18,9 +18,9 @@ const SAID = [
       'Há uma chave definida. A primeira tentativa vem com a próxima busca programada.',
     noFetch: 'Nada foi buscado no Garmin até agora.',
     fetched:
-      'Última consulta em 30 de nov. de 2026, 20:15. O Garmin lista 9 treinos: 5 já salvos aqui, 2 trazidos do Garmin, 1 que não pôde ser lido e 1 à espera.',
+      'Última consulta em 30 de nov. de 2026, 20:15. O Garmin lista 23 treinos: 11 já salvos aqui, 5 trazidos do Garmin, 1 que não pôde ser lido e 3 à espera.',
     fetchedOne:
-      'Última consulta em 30 de nov. de 2026, 20:15. O Garmin lista 1 treino: 1 já salvo aqui, 0 trazido do Garmin, 0 que não pôde ser lido e 0 à espera.',
+      'Última consulta em 30 de nov. de 2026, 20:15. O Garmin lista 1 treino: 1 já salvo aqui, 0 trazido do Garmin, 0 que não pôde ser lido e 1 à espera.',
     ended: {
       busy: 'A busca parou porque havia uma sincronização em andamento. A próxima continua.',
       out_of_time: 'O tempo da busca acabou. A próxima continua.',
@@ -56,9 +56,9 @@ const SAID = [
       'Hay una clave definida. El primer intento llega con la próxima descarga programada.',
     noFetch: 'Aún no se ha descargado nada de Garmin.',
     fetched:
-      'Última consulta el 30 nov 2026, 20:15. Garmin lista 9 entrenamientos: 5 ya guardados aquí, 2 traídos de Garmin, 1 que no se pudo leer y 1 pendiente.',
+      'Última consulta el 30 nov 2026, 20:15. Garmin lista 23 entrenamientos: 11 ya guardados aquí, 5 traídos de Garmin, 1 que no se pudo leer y 3 pendientes.',
     fetchedOne:
-      'Última consulta el 30 nov 2026, 20:15. Garmin lista 1 entrenamiento: 1 ya guardado aquí, 0 traídos de Garmin, 0 que no se pudieron leer y 0 pendientes.',
+      'Última consulta el 30 nov 2026, 20:15. Garmin lista 1 entrenamiento: 1 ya guardado aquí, 0 traídos de Garmin, 0 que no se pudieron leer y 1 pendiente.',
     ended: {
       busy: 'La descarga se detuvo porque había una sincronización en curso. La próxima continúa.',
       out_of_time: 'Se acabó el tiempo de la descarga. La próxima continúa.',
@@ -123,13 +123,14 @@ const FETCH: GarminFetchShown = {
   at: '2026-11-30T20:15:02Z',
   ended: 'done',
   counts_known: true,
-  listed: 9,
-  here_already: 5,
-  from_garmin: 2,
+  // Seven values, the first no sum of the others.
+  listed: 23,
+  here_already: 11,
+  from_garmin: 5,
   unread: 1,
-  waiting: 1,
-  added: 2,
-  days_filled: 0,
+  waiting: 3,
+  added: 4,
+  days_filled: 7,
 }
 
 describe.each(SAID)('Garmin’s door in $language', (said) => {
@@ -175,7 +176,7 @@ describe.each(SAID)('Garmin’s door in $language', (said) => {
       here_already: 1,
       from_garmin: 0,
       unread: 0,
-      waiting: 0,
+      waiting: 1,
     }
     rerender(<GarminDoor door={doorOf({ fetch: one })} />)
     expect(screen.getByText(said.fetchedOne)).toBeInTheDocument()
