@@ -28723,7 +28723,16 @@ No migration, no pass, no new dependency. The coach is given nothing new: `get_w
 activity's type as before, and a test holds that no tool returns the volume or a field of strength.
 Risks R648 to R652.
 
-Checked on 2026-12-29: CHECKS_TO_FILL
+Checked on 2026-12-29, by the checker's own runs, with no whole backend suite before the push
+(`docs/development.md`, "Before a push"): that is CI's, on the pull request. On `abd3eb6a`, the
+last commit that changed the backend: the tests of the files touched and of what reads them, the
+pins of the loads, the daily series and the week's totals among them, with a database and with
+none reachable; ruff, format and mypy. On `84fcb0d9`, the last commit that changed the frontend:
+its whole suite, lint, format, type check and build. The checker looked at Volume in the mock at
+desktop width in English and at phone width in Portuguese, in hours over 12 weeks; the load view,
+four weeks, a year, the table and Spanish were looked at by the builder or are held by tests alone.
+Not run: any command against real training, and the real-call check of the coach, since no tool,
+schema or prompt changed.
 
 ### The page of an activity
 
