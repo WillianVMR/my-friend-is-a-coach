@@ -114,6 +114,15 @@ describe('what the section says', () => {
     )
   })
 
+  it("shows the server's sentence as sent when the effort holds a level", async () => {
+    const changes =
+      'Rated 9 or 10 for effort, so this session does not count towards the next level.'
+    open({ ...givenBadly, changes })
+
+    expect(await screen.findByText(changes)).toBeInTheDocument()
+    expect(screen.queryByText(/It changes nothing in your plan/)).toBeNull()
+  })
+
   it('says why when there are reasons', async () => {
     open(givenBadly)
 

@@ -17,14 +17,21 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, delete, select, text
 from sqlalchemy.orm import Session
 
+from app.adaptation.weekly import EFFORT_SENTENCE
 from app.api.check_in import CheckIn
 from app.athlete.check_in import EFFORT_OUT_OF_RANGE, FEELS, KEPT, NOTHING_ANSWERED, REASONS
 from app.athlete.check_in import SET_ASIDE as SET_ASIDE_SENTENCE
+from app.athlete.inputs import set_planning
 from app.db.locks import wait_for_lock
-from app.db.models import Activity, ActivityCheckIn, Athlete
+from app.db.models import Activity, ActivityCheckIn, ActivityStream, Athlete, PlannedSession
+from app.ingestion.encoding import encode_samples
+from app.planner.model import Reason
 from tests.accounts import TwoAccounts
+from tests.api.made_up_plans import Made, edited, ftp_step, store_plan
 from tests.api.test_matched import MON, Week, statements
 from tests.api.unbound import unbind
+from tests.planner.test_store import a_stored_week
+from tests.planner.test_store_doubles import threshold
 
 pytestmark = pytest.mark.db
 
@@ -38,6 +45,8 @@ SET_ASIDE = {"detail": "This recording is set aside. Answer on the one that coun
 # An answer with every part of it, and what it is stored as.
 AN_ANSWER = {"rating": {"effort": 8, "feel": "poor", "reasons": ["heat", "tired", "heat"]}}
 AS_STORED = {"effort": 8, "feel": "poor", "reasons": ["tired", "heat"]}
+
+KEPT_PT = "Guardado com este treino. Não muda nada no seu plano."
 
 _numbers = itertools.count(700001)
 
@@ -490,6 +499,198 @@ def a_planned_week(engine: Engine, two: TwoAccounts) -> Week:
         return Week(engine, session.get_one(Athlete, two.owner_id))
 
 
+# --- what an effort changes ---------------------------------------------------------------------
+
+TUE = MON + timedelta(days=1)
+SHORT = "bike_short_intervals"
+
+
+def choose(two: TwoAccounts, methodology_id: str | None = "polarized_80_20") -> None:
+    with Session(two.engine) as session, session.begin():
+        set_planning(session, two.owner_id, {"methodology_id": methodology_id})
+
+
+def a_key_ride(
+    two: TwoAccounts,
+    *,
+    level: int | None = 0,
+    reason: Reason = "key",
+    template_id: str | None = SHORT,
+    seconds: int = 3600,
+    day: date = TUE,
+    **columns: Any,
+) -> uuid.UUID:
+    """Tuesday's session of an hour and a load of 60, and a ride of `seconds`, its load as
+    long, that day or on another: the ride."""
+    step = ftp_step("work", 3600, (0.56, 0.75), (140, 188))
+    planned = Made(TUE, time(7, 0), "A made-up ride", 60.0, step, reason=reason, level=level)
+    (one,) = store_plan(
+        two.engine, two.owner_id, MON, [planned], made_at=datetime(2026, 11, 20, tzinfo=UTC)
+    )
+    edited(two.engine, one, template_id=template_id, **columns)
+    return add(two, day, moving_seconds=seconds, intervals_load=seconds // 60)
+
+
+def changes(two: TwoAccounts, ride: uuid.UUID, effort: int | None = 9) -> str | None:
+    """What is said when it is kept, which a read says again."""
+    rating = {"effort": effort, "feel": "weak", "reasons": ["too_hard"]}
+    said = save(two.owner, ride, {"rating": rating})
+    assert read(two.owner, ride) == said
+    sentence: str | None = said["changes"]
+    return sentence
+
+
+# As planned; exceeded; on the day after; with no level stored; at the level below the last.
+@pytest.mark.parametrize("effort", [9, 10])
+@pytest.mark.parametrize(
+    "case",
+    [{}, {"seconds": 5400}, {"day": TUE + timedelta(days=1)}, {"level": None}, {"level": 3}],
+    ids=str,
+)
+def test_an_effort_of_9_or_10_keeps_a_key_session_from_counting(
+    two: TwoAccounts, case: dict[str, Any], effort: int
+) -> None:
+    choose(two)
+    assert changes(two, a_key_ride(two, **case), effort) == EFFORT_SENTENCE
+
+
+@pytest.mark.parametrize("effort", [8, 1, None])
+def test_a_lower_effort_or_none_changes_nothing(two: TwoAccounts, effort: int | None) -> None:
+    choose(two)
+    assert changes(two, a_key_ride(two), effort) == KEPT
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        # Its last level, of five, and one past it.
+        {"level": 4},
+        {"level": 7},
+        # Done in part.
+        {"seconds": 1800},
+        {"reason": "fill", "template_id": "bike_endurance_trainer"},
+        # No template of the file that climbs.
+        {"template_id": "bike_endurance_trainer"},
+        {"template_id": "a_template_of_another_file"},
+        # The coach's own, which has no template.
+        {"template_id": None, "origin": "coach", "purpose": "A made-up purpose."},
+        # Nothing planned it.
+        {"status": "skipped"},
+        {"day": TUE + timedelta(days=3)},
+    ],
+    ids=str,
+)
+def test_an_effort_of_9_changes_nothing_where_no_level_would_have_moved(
+    two: TwoAccounts, case: dict[str, Any]
+) -> None:
+    choose(two)
+    assert changes(two, a_key_ride(two, **case)) == KEPT
+
+
+@pytest.mark.parametrize("chosen", [None, "no_longer_installed"])
+def test_an_effort_of_9_changes_nothing_with_no_methodology_to_read_the_rules_with(
+    two: TwoAccounts, chosen: str | None
+) -> None:
+    ride = a_key_ride(two)
+    assert changes(two, ride) == KEPT
+    choose(two, chosen)
+    assert changes(two, ride) == KEPT
+
+
+def test_an_effort_of_9_changes_nothing_when_what_was_done_already_does_not_count(
+    two: TwoAccounts,
+) -> None:
+    """All of the work below its range of 140 W to 188 W: that is the rules' outcome."""
+    choose(two)
+    ride = a_key_ride(two)
+    with Session(two.engine) as session, session.begin():
+        row = session.get_one(Activity, ride)
+        row.measured_power, row.streams_fetched_at = True, NOW
+        for channel, samples in (
+            ("time", [float(one) for one in range(3600)]),
+            ("power", [100.0] * 3600),
+        ):
+            data = encode_samples(samples)
+            session.add(
+                ActivityStream(activity_id=ride, channel=channel, sample_count=3600, data=data)
+            )
+
+    assert changes(two, ride) == KEPT
+
+
+def test_a_session_of_a_double_threshold_day_moves_no_level(two: TwoAccounts) -> None:
+    choose(two, "norwegian")
+    with Session(two.engine) as session, session.begin():
+        a_stored_week(
+            session,
+            session.get_one(Athlete, two.owner_id),
+            MON,
+            [
+                threshold(TUE, time(6, 0), "bike_threshold_8min", 0),
+                threshold(TUE, time(17, 30), "bike_threshold_12min", 0),
+                threshold(TUE + timedelta(days=2), time(6, 0), "bike_threshold_8min", 0),
+            ],
+            made_at=datetime(2026, 11, 20, tzinfo=UTC),
+        )
+        (one, *_) = session.scalars(select(PlannedSession).order_by(PlannedSession.start_time))
+        done: dict[str, Any] = {
+            "moving_seconds": one.seconds,
+            "intervals_load": round(one.planned_load),
+        }
+    double = add(two, TUE, at="09:00", **done)
+    single = add(two, TUE + timedelta(days=2), at="09:00", **done)
+
+    assert changes(two, double) == KEPT
+    assert changes(two, single) == EFFORT_SENTENCE
+
+
+def test_an_answer_given_on_a_copy_says_it_on_the_recording_that_counts(two: TwoAccounts) -> None:
+    choose(two)
+    ride = a_key_ride(two)
+    copy, group = add(two, TUE, is_canonical=False), uuid.uuid7()
+    with Session(two.engine) as session, session.begin():
+        for one in (ride, copy):
+            session.get_one(Activity, one).dedup_group_id = group
+    said_of(two, copy, 9)
+
+    assert read(two.owner, ride)["changes"] == EFFORT_SENTENCE
+    assert read(two.owner, copy)["changes"] is None
+
+
+def test_what_an_effort_changes_is_read_of_the_sessions_own_athlete(two: TwoAccounts) -> None:
+    choose(two)
+    mine = a_key_ride(two)
+    theirs = add(two, TUE, athlete_id=two.second_id, moving_seconds=3600, intervals_load=60)
+    rating = {"rating": {"effort": 9}}
+
+    assert save(two.second, theirs, rating)["changes"] == KEPT
+    assert save(two.owner, mine, rating)["changes"] == EFFORT_SENTENCE
+    not_found_on_all_three(two.second, mine)
+
+
+def test_what_an_effort_changes_is_worded_and_costs_nothing_below_9(two: TwoAccounts) -> None:
+    choose(two)
+    ride = a_key_ride(two)
+
+    def heard(effort: int) -> int:
+        save(two.owner, ride, {"rating": {"effort": effort}})
+        with statements(two.app.state.engine) as reading:
+            read(two.owner, ride)
+        assert all(one.lstrip().upper().startswith("SELECT") for one in reading)
+        return len(reading)
+
+    # The choice 1, the key sessions 2, the matching 3, and the session, its activity and its
+    # answer 3; no recording is fetched, so no channel is read.
+    assert heard(9) == heard(8) + 9
+    said = two.owner.get(url(ride), headers={"Accept-Language": "pt"}).json()
+    assert said["changes"] == KEPT_PT
+    save(two.owner, ride, {"rating": {"effort": 9}})
+    said = two.owner.get(url(ride), headers={"Accept-Language": "pt"}).json()
+    assert said["changes"] == (
+        "Esforço avaliado em 9 ou 10, por isso este treino não conta para o próximo nível."
+    )
+
+
 # --- the Calendar -----------------------------------------------------------------------------
 
 
@@ -608,7 +809,7 @@ def test_a_check_in_is_worded_as_it_leaves(two: TwoAccounts) -> None:
     refused = two.owner.put(url(copy), json=AN_ANSWER, headers=portuguese).json()
     assert refused["detail"] == "Este registro foi deixado de lado. Responda no que conta"
     kept = two.owner.put(url(counting), json=AN_ANSWER, headers=portuguese).json()
-    assert kept["changes"] == "Guardado com este treino. Não muda nada no seu plano."
+    assert kept["changes"] == KEPT_PT
     # A word of an answer is a code in every language.
     assert CheckIn.model_validate(kept).rating.answer is not None
     assert kept["rating"]["answer"] == AS_STORED
