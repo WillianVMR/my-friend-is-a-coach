@@ -14,9 +14,11 @@ from app.athlete.compute import MODEL_VERSION
 from app.athlete.daily import rebuild_daily_load
 from app.db.models import Activity, Athlete, DailyLoad, WellnessDay
 from app.ingestion.encoding import encode_hr_time
+from tests.accounts import TwoAccounts
 from tests.api import test_calendar
 from tests.api.test_calendar import CALENDAR, NOW, add
 from tests.api.test_stats_volume import volume
+from tests.ingestion.fit_files import activity, after, file_id, fit_file, session
 
 pytestmark = pytest.mark.db
 
@@ -134,3 +136,33 @@ def test_the_weeks_totals_are_what_they_were(
     }
     assert (ours["activities"], ours["seconds"], ours["load"]) == (3, 9000, 123.0)
     assert (ours["four_weeks"]["seconds"], ours["four_weeks"]["load"]) == (2250, 30.75)
+    # The two parts are what the other sports were: 2 activities, 5400 s and a load of 63.
+    assert ours["by_sport"][1:] == [
+        {"sport": "strength", "activities": 1, "seconds": 2700, "load": 42.0},
+        {"sport": "other", "activities": 1, "seconds": 2700, "load": 21.0},
+    ]
+
+
+def test_an_upload_of_strength_is_strength_on_both_screens(two: TwoAccounts) -> None:
+    two.app.state.clock = lambda: NOW
+    values = {"total_elapsed_time": 1800.0, "total_timer_time": 1800.0}
+    data = fit_file(
+        [file_id(), session("training", "strength_training", **values), activity(after(1800))]
+    )
+
+    sent = two.owner.post("/api/v1/activities/files", content=data)
+    assert sent.status_code == 200, sent.text
+    (stored,) = sent.json()["activities"]
+
+    period = {"from": stored["day"], "to": stored["day"]}
+    (week,) = two.owner.get(CALENDAR, params=period).json()["weeks"]
+    (card,) = [one for day in week["days"] for one in day["activities"]]
+    assert (card["intervals_id"], card["type"]) == (None, "WeightTraining")
+    assert card["strength"] is True
+    # The activity's own page says its type and gains no field.
+    detail = two.owner.get(f"/api/v1/activities/{stored['id']}").json()
+    assert detail["type"] == "WeightTraining"
+    assert "strength" not in detail
+    body = volume(two.owner, 52)
+    assert body["sports"] == ["strength"]
+    assert sum(one["by_sport"][0]["seconds"] for one in body["weeks"]) == 1800

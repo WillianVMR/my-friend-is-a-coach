@@ -43,6 +43,18 @@ def is_pool_swim(activity_type: str | None) -> bool:
     return activity_type == POOL_SWIM and sport_of(activity_type) == "swim"
 
 
+# The types of Intervals.icu that are strength work, told apart from the other sports on the
+# Calendar and in Statistics' volume (spec 4.1 and 4.3). Their sport stays "other", and no
+# load, series, matching or plan reads this. A strength session of a file has this type too
+# (`app.ingestion.fit`).
+STRENGTH_TYPES = ("WeightTraining",)
+
+
+def is_strength(activity_type: str | None) -> bool:
+    """Whether an activity of this type is strength work."""
+    return activity_type in STRENGTH_TYPES
+
+
 def clean_text(value: str | None) -> str | None:
     """Text from a device, made safe to store and show (spec 7.4).
 

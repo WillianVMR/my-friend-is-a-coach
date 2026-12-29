@@ -296,6 +296,7 @@ def test_an_activity_carries_what_a_card_shows(
             "start_time": "2026-11-25T10:05:12Z",
             "sport": "bike",
             "type": "VirtualRide",
+            "strength": False,
             "name": "Morning trainer ride",
             "seconds": 3600,
             "distance_m": 31250.5,
@@ -306,6 +307,19 @@ def test_an_activity_carries_what_a_card_shows(
             "flags": [],
         }
     ]
+
+
+def test_an_activity_says_whether_it_is_strength(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    add(engine, athlete, WEDNESDAY, at="08:00", sport="other", type="WeightTraining")
+    add(engine, athlete, WEDNESDAY, at="10:00", sport="other", type="Pilates")
+    add(engine, athlete, WEDNESDAY, at="12:00")
+
+    shown = [(one["sport"], one["strength"]) for one in on(the_week(api), WEDNESDAY)]
+
+    # Filed under the other sports all the same.
+    assert shown == [("other", True), ("other", False), ("bike", False)]
 
 
 def flag(engine: Engine, activity: Activity, kind: str, start: float, end: float) -> None:

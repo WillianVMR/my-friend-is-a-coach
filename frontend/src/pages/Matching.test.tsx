@@ -68,6 +68,7 @@ const FRIDAY_RIDE: CalendarActivity = {
   start_time: '2026-11-27T21:10:00Z',
   sport: 'bike',
   type: 'Ride',
+  strength: false,
   name: 'Evening ride',
   seconds: 4200,
   distance_m: 30100.0,

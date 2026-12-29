@@ -2580,6 +2580,7 @@ function card(
     start_time: `${day}T${one.at}:00Z`,
     sport: one.sport,
     type: one.type,
+    strength: one.type === 'WeightTraining',
     name: one.name,
     seconds: one.minutes === null ? null : Math.round(one.minutes * vary) * 60,
     distance_m: one.km === null ? null : Math.round(one.km * vary * 1000),
