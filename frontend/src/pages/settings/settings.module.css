@@ -926,6 +926,15 @@
   margin-top: 0.75rem;
 }
 
+/*
+ * The kinds of brick are longer in these two: each choice has the room for the
+ * longest, its padding and its arrow, or the whole row where that is less. The
+ * shares of the split stand in the same columns and are numbers: they stay.
+ */
+.bricks:has(.select):is(:lang(pt), :lang(es)) {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
+}
+
 .brick {
   min-width: 0;
 }
