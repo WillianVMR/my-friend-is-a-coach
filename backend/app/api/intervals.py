@@ -58,15 +58,18 @@ def athlete_id_of(request: Request) -> uuid.UUID | None:
 
 @dataclass(frozen=True)
 class Work:
-    """Whose the work is: an account, its athlete and the Intervals.icu key it uses.
+    """Whose the work is: an account, its athlete, the Intervals.icu key it uses and its
+    language.
 
     `athlete_id` is None before the account's first sync, and `key` is None when the
-    account has none to use.
+    account has none to use. `language` is the one stored for the account, None when it
+    never chose one: never the request's, which a job has none of.
     """
 
     account_id: uuid.UUID
     athlete_id: uuid.UUID | None
     key: SecretStr | None
+    language: str | None
 
 
 def work_of_the_session(request: Request) -> Work:
@@ -78,6 +81,7 @@ def work_of_the_session(request: Request) -> Work:
             account_id=account.id,
             athlete_id=athlete_id_of_account(session, account),
             key=key_in_use(request.app.state.settings, account).key,
+            language=account.language,
         )
 
 

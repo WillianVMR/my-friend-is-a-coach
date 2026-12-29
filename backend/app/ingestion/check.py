@@ -29,9 +29,10 @@ With --positions it is the probe of an activity's positions instead (P4a): it re
 the activities of the last 90 days and asks the positions of the newest 5 outdoors
 with a distance, one call each, to learn whether Intervals.icu gives a stream of type
 latlng to a personal key, for recordings of which service, in which shape, whether it
-lines up with the time, and how many of its points are empty. It prints counts, names
-of services, of types and of keys only: never a coordinate or anything worked out from
-one, nor an id, a name, a date or a time.
+lines up with the time, how many of its points are empty, and how many are exactly 0
+and 0, which a device or the service may write where it has no fix. It prints counts,
+names of services, of types and of keys only: never a coordinate or anything worked out
+from one, nor an id, a name, a date or a time.
 
 It answers 0 when it ran through, 1 when Intervals.icu failed, and 2 when --env-file
 gave no key.
@@ -687,6 +688,17 @@ def within_degrees(answer: ActivityPositions) -> bool | None:
     return all(abs(half) <= DEGREES_MOST for position in fixes for half in position)
 
 
+def zero_and_zero(answer: ActivityPositions) -> int:
+    """How many positions are exactly 0 and 0, both halves; -0.0 is 0.
+
+    This may be counted where the order of the halves may not be checked (`within_degrees`):
+    0 and 0 is a point in the open sea where no one trains, so the count says only whether a
+    device or the service wrote a placeholder, and nothing about where the athlete is. It
+    stays a count: never where in the recording, when, or in which activity.
+    """
+    return sum(position == (0, 0) for position in answer.positions)
+
+
 def run_positions(client: IntervalsClient, *, today: date, out: TextIO) -> None:
     """The probe of an activity's positions: reads only, and prints counts only."""
     oldest = today - timedelta(days=POSITIONS_DAYS)
@@ -748,6 +760,12 @@ def run_positions(client: IntervalsClient, *, today: date, out: TextIO) -> None:
         f"  points: {sum(len(answer.positions) for answer in known)}, of which {empty} empty",
         file=out,
     )
+    zeros: Counter[str] = Counter()
+    for source, answer in by_source:
+        if answer.shape in KNOWN_SHAPES:
+            zeros[source] += zero_and_zero(answer)  # a source with none is said, as 0
+    print(f"  positions that are exactly 0 and 0: {sum(zeros.values())}", file=out)
+    print(f"    by source: {counted(zeros) or 'none'}", file=out)
     print(
         "  every position that is not empty two numbers within plus or minus "
         f"{DEGREES_MOST}: {_of(within_degrees(answer) for answer in known)}",

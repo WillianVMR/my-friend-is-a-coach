@@ -1,12 +1,16 @@
 import { Readable } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
+  ActivityDetail,
+  BenchmarkPoints,
   BenchmarkSeriesState,
   EditOptions,
   PlannedSessionDetail,
   PlanWeeks,
+  SteadyWork,
 } from '../src/api/types.ts'
 import { mockBackend } from './backend.ts'
+import words from './words.json' with { type: 'json' }
 
 /**
  * The benchmark ride of the mock: its series' scenes and their routes, the
@@ -17,15 +21,19 @@ import { mockBackend } from './backend.ts'
 type Handler = (request: object, response: object, next: () => void) => void
 let handler: Handler
 
-beforeEach(() => {
-  // Before each: the tests' setup gives the real day back after every one.
-  vi.useFakeTimers({ toFake: ['Date'] })
-  vi.setSystemTime('2026-12-30T12:00:00Z')
-  const { configureServer } = mockBackend()
+function serve(backend: typeof mockBackend) {
+  const { configureServer } = backend()
   const server = {
     middlewares: { use: (given: Handler) => (handler = given) },
   }
   ;(configureServer as unknown as (server: object) => void)(server)
+}
+
+beforeEach(() => {
+  // Before each: the tests' setup gives the real day back after every one.
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime('2026-12-30T12:00:00Z')
+  serve(mockBackend)
 })
 afterEach(() => vi.useRealTimers())
 
@@ -134,6 +142,181 @@ describe('the scenes of the benchmark series', () => {
       status: 409,
       body: { detail: 'Confirm your FTP before you start a series' },
     })
+  })
+})
+
+const doneAt = async (scene: string) =>
+  (
+    await ask<BenchmarkPoints>(
+      'GET',
+      `${API}/stats/benchmarks`,
+      `/statistics?benchmark=${scene}`,
+    )
+  ).body
+
+describe('the benchmark rides done, on Statistics', () => {
+  it('has no series where Settings has none', async () => {
+    for (const scene of ['none', 'no-ftp']) {
+      expect(await doneAt(scene)).toMatchObject({ series: [], no_series: [] })
+    }
+  })
+
+  it('has one series with one ride off the line', async () => {
+    const { series, no_series } = await doneAt('running')
+
+    expect(series).toHaveLength(1)
+    expect(series[0]).toMatchObject({ steady_w: 175, ended_on: null })
+    expect(series[0]!.points.map((one) => one.on_the_line)).toEqual([
+      true,
+      true,
+      false,
+      true,
+      true,
+    ])
+    expect(no_series).toEqual([])
+  })
+
+  it('has two series and a ride of none', async () => {
+    const { series, no_series } = await doneAt('moved')
+
+    expect(series.map((one) => one.steady_w)).toEqual([161, 154])
+    expect(series.map((one) => one.points.length)).toEqual([3, 4])
+    expect(no_series).toHaveLength(1)
+  })
+
+  it('has a series with every ride off the line', async () => {
+    const { series } = await doneAt('changed')
+
+    expect(series).toHaveLength(1)
+    expect(series[0]!.points.map((one) => one.on_the_line)).toEqual([
+      false,
+      false,
+    ])
+  })
+
+  it('has the series of Settings, and rides on their days, in order, whose pages open', async () => {
+    for (const scene of ['running', 'moved', 'changed']) {
+      const { open, earlier } = await seriesAt(`/settings?benchmark=${scene}`)
+      const { series, no_series } = await doneAt(scene)
+
+      expect(series.map((one) => one.id)).toEqual(
+        [open!, ...earlier].map((one) => one.id),
+      )
+      for (const { started_on, ended_on, points } of series) {
+        const days = points.map((one) => one.ridden_on)
+        expect(days).toEqual([...new Set(days)].toSorted())
+        expect(days[0]! >= started_on).toBe(true)
+        expect(days.at(-1)! < (ended_on ?? '2026-12-31')).toBe(true)
+      }
+      for (const point of [
+        ...series.flatMap((one) => one.points),
+        ...no_series,
+      ]) {
+        expect(point.on_the_line).toBe(point.left_off === null)
+        const { status, body } = await ask<ActivityDetail>(
+          'GET',
+          `${API}/activities/${point.activity_id}`,
+          '/statistics',
+        )
+        expect(status).toBe(200)
+        expect(body).toMatchObject({ day: point.ridden_on, indoor: true })
+      }
+    }
+  })
+
+  // Every weekday, and weeks of other lengths of ride.
+  it.each([0, 1, 2, 3, 4, 5, 6, 10, 17, 24])(
+    'says of each ride what its own page says, but for an hour cut short, %i days on',
+    async (days) => {
+      vi.setSystemTime(Date.UTC(2026, 11, 30 + days, 12))
+      // A server of that day: a running one keeps its series' days.
+      vi.resetModules()
+      serve((await import('./backend.ts')).mockBackend)
+      const linked: string[] = []
+      for (const scene of ['running', 'moved', 'changed']) {
+        const { series, no_series } = await doneAt(scene)
+        for (const { started_on, ended_on, points } of series) {
+          for (const { ridden_on } of points) {
+            expect(ridden_on >= started_on).toBe(true)
+            expect(ended_on === null || ridden_on < ended_on).toBe(true)
+          }
+        }
+        for (const point of [
+          ...series.flatMap((one) => one.points),
+          ...no_series,
+        ]) {
+          linked.push(point.activity_id)
+          const page = `/calendar/activity/${point.activity_id}`
+          const path = `${API}/activities/${point.activity_id}`
+          const { body: activity } = await ask<ActivityDetail>(
+            'GET',
+            path,
+            page,
+          )
+          const { body: steady } = await ask<SteadyWork>(
+            'GET',
+            `${path}/steady`,
+            page,
+          )
+
+          expect(activity.day).toBe(point.ridden_on)
+          if (point.left_off?.includes('was cut short')) {
+            // Nothing the steady work of the server says: as any other ride.
+            expect(steady).toMatchObject({
+              state: 'measured',
+              sentence: null,
+              first: { power_watts: activity.average_watts },
+            })
+            continue
+          }
+          expect(steady.decoupling_percent).toBe(
+            point.steady_decoupling_percent,
+          )
+          if (point.held_w === null) {
+            expect(steady).toMatchObject({
+              state: 'not_measured',
+              sentence: point.left_off,
+            })
+            continue
+          }
+          const { first, second } = steady
+          const halves = [first!, second!]
+          const mean = (values: number[]) =>
+            values.reduce((sum, value) => sum + value, 0) / values.length
+          expect(mean(halves.map((half) => half.power_watts))).toBe(
+            point.held_w,
+          )
+          // Whole beats: half a beat of rounding, and what it makes of the change.
+          expect(
+            Math.abs(
+              mean(halves.map((half) => half.heart_rate_bpm)) -
+                point.steady_heart_rate_bpm!,
+            ),
+          ).toBeLessThanOrEqual(0.5)
+          const change = 1 - first!.heart_rate_bpm / second!.heart_rate_bpm
+          expect(
+            Math.abs(change * 100 - point.steady_decoupling_percent!),
+          ).toBeLessThan(0.8)
+          expect(steady.ends_seconds! - steady.starts_seconds!).toBe(3_600)
+          expect(steady.ends_seconds).toBeLessThanOrEqual(
+            activity.moving_seconds!,
+          )
+        }
+      }
+      // One activity is one ride of one scene, so its page says one thing.
+      expect(new Set(linked).size).toBe(linked.length)
+    },
+  )
+
+  it('says why a ride is off the line in sentences the server has words for', async () => {
+    for (const scene of ['running', 'moved', 'changed']) {
+      const { series, no_series } = await doneAt(scene)
+      const said = [...series.flatMap((one) => one.points), ...no_series]
+        .map((one) => one.left_off)
+        .filter((one) => one !== null)
+      expect(said.length).toBeGreaterThan(0)
+      expect(words.map((one) => one.en)).toEqual(expect.arrayContaining(said))
+    }
   })
 })
 

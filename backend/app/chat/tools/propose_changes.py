@@ -69,8 +69,9 @@ class ProposeChangesArguments(BaseModel):
     )
     why: str = Field(
         description=(
-            f"Your reason for the change, in plain words with no number; at most {WHY_MOST}"
-            " characters. The athlete reads it on the draft's card."
+            "Your reason for the change, in plain words with no number, in the language the"
+            f" athlete writes in; at most {WHY_MOST} characters. The athlete reads it on the"
+            " draft's card."
         )
     )
     commands: list[SessionCommandSent] = Field(

@@ -39,6 +39,7 @@ from app.api import (
     race_day,
     recording,
     stats,
+    stats_benchmarks,
     stats_conditions,
     stats_pace_curve,
     stats_weeks,
@@ -181,6 +182,7 @@ def create_app(
     app.include_router(sync.router)
     app.include_router(jobs.router)
     app.include_router(stats.router)
+    app.include_router(stats_benchmarks.router)
     app.include_router(stats_conditions.router)
     app.include_router(stats_pace_curve.router)
     app.include_router(stats_weeks.router)

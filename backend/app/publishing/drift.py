@@ -26,7 +26,7 @@ from pydantic import ValidationError
 
 from app.ingestion.schemas import Event, EventToSend
 from app.publishing.decide import StoredSession, what_to_publish
-from app.publishing.events import event_for, sent_hash
+from app.publishing.events import sent_hash
 
 Kind = Literal["differs", "missing"]
 DIFFERS: Final = "differs"
@@ -156,7 +156,7 @@ def what_differs(
             by_external_id[event.external_id].append(event)
     found: dict[uuid.UUID, Found] = {}
     for one in looked_at(today, sessions):
-        ours = event_for(one.id, one.title, one.session)
+        ours = one.event
         if ours is None:
             # `what_to_publish` lists a session as unchanged only with an event.
             raise ValueError("a session looked at has no event")

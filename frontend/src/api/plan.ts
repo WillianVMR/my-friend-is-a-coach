@@ -213,8 +213,8 @@ export function askPlannedAgain(client: QueryClient): void {
 /**
  * What a change to what is planned changes outside the plan's own key, which
  * `askPlanAgain` does not reach: the Calendar; on Statistics the volume
- * planned, the sessions done as planned and the intensity planned with its
- * aim; what a publish would do; and every conversation of the coach read
+ * planned, the sessions done as planned, the intensity planned with its
+ * aim and the benchmark rides done; what a publish would do; and every conversation of the coach read
  * (`conversationKey` in `coach.ts`, under `['coach', 'conversation']`), where a
  * draft of a week's brief stands otherwise once its week is generated or
  * changed (step C3 of the coach). Planning's Generate, a week generated from a
@@ -225,6 +225,7 @@ export function askBesideThePlanAgain(client: QueryClient): void {
   void client.invalidateQueries({ queryKey: ['stats', 'volume'] })
   void client.invalidateQueries({ queryKey: ['stats', 'compliance'] })
   void client.invalidateQueries({ queryKey: ['stats', 'distribution'] })
+  void client.invalidateQueries({ queryKey: ['stats', 'benchmarks'] })
   void client.invalidateQueries({ queryKey: ['coach', 'conversation'] })
   askPublishStatusAgain(client)
 }

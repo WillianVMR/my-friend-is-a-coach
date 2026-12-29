@@ -23,6 +23,7 @@ import pytest
 from fastapi.routing import APIRoute
 from pydantic import BaseModel
 
+from app.adaptation import benchmarks as benchmark_rules
 from app.adaptation.inweek import (
     AGAIN,
     CHANGE_RULE,
@@ -65,6 +66,7 @@ from app.api import (
     race_day,
     recording,
     stats,
+    stats_benchmarks,
     stats_conditions,
     stats_pace_curve,
     stats_weeks,
@@ -143,6 +145,7 @@ MODELS: dict[str, type[BaseModel]] = {
     "stats-compliance.json": stats_weeks.Compliance,
     "stats-distribution.json": stats_weeks.Distribution,
     "stats-wellness.json": stats_wellness.WellnessTrend,
+    "stats-benchmarks.json": stats_benchmarks.BenchmarkPoints,
     "stats-conditions.json": stats_conditions.ConditionsLog,
     # The sync routes the frontend calls, the history import among them.
     "sync-status.json": sync.SyncStatus,
@@ -488,6 +491,7 @@ def test_the_pace_curves_example_has_the_fit_of_its_own_efforts() -> None:
     "screen",
     [
         stats,
+        stats_benchmarks,
         stats_conditions,
         stats_pace_curve,
         stats_weeks,
@@ -648,6 +652,29 @@ def test_the_benchmark_series_example_is_of_the_shipped_ride_and_its_watts() -> 
     for one in (example["open"], *example["earlier"]):
         assert one["steady_w"] == watts(ride, one["ftp_w"])
     assert example["open"]["note"] == FTP_MOVED_NOTE
+
+
+def test_the_benchmarks_done_of_the_example_are_as_the_route_leaves_them_off() -> None:
+    """The shipped ride at the watts its series has, on the line or off it as the rules say."""
+    example = json.loads((_examples() / "stats-benchmarks.json").read_text())
+    ride = shipped_benchmarks().ride
+
+    assert example["benchmark"] == {"id": ride.id, "name": ride.name}
+    assert example["held_within_percent"] == round(benchmark_rules.HELD_WITHIN * 100)
+    started = [one["started_on"] for one in example["series"]]
+    assert started == sorted(started, reverse=True)
+    for series in example["series"]:
+        assert series["steady_w"] == watts(ride, series["ftp_w"])
+        ridden = [point["ridden_on"] for point in series["points"]]
+        assert ridden == sorted(ridden)
+        for point in series["points"]:
+            apart = abs(point["held_w"] - series["steady_w"]) / series["steady_w"]
+            held = apart <= benchmark_rules.HELD_WITHIN
+            assert point["on_the_line"] is held
+            assert point["left_off"] == (None if held else benchmark_rules.OTHER_WATTS)
+    assert example["no_series"]
+    for point in example["no_series"]:
+        assert (point["on_the_line"], point["left_off"]) == (False, benchmark_rules.NO_SERIES)
 
 
 def test_the_refusal_example_says_what_the_code_says_for_its_counts() -> None:
