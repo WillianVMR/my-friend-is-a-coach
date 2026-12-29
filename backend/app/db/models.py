@@ -1582,3 +1582,39 @@ class GarminUnread(Base):
     garmin_id: Mapped[int] = mapped_column(BigInteger)
     reason: Mapped[str] = mapped_column(Text)
     tried_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class BenchmarkSeries(Base):
+    """A series of the benchmark ride: the FTP every ride of it is made on (step B2).
+
+    Written by `app.athlete.benchmark_series` alone: added when the athlete starts one, and
+    `ended_on` set when it ends. Nothing else of a row changes, and none is deleted. What is
+    said beside it, its watts among them, is worked out when read.
+    """
+
+    __tablename__ = "benchmark_series"
+    __table_args__ = (
+        CheckConstraint("ftp > 0", name="ftp"),
+        CheckConstraint("ended_on is null or ended_on >= started_on", name="ended_on"),
+        # One open series at most for an athlete and a benchmark.
+        Index(
+            "uq_benchmark_series_open",
+            "athlete_id",
+            "benchmark_id",
+            unique=True,
+            postgresql_where=text("ended_on is null"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
+    athlete_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("athlete.id", ondelete="CASCADE"))
+    # The benchmark's id in its file, never removed or renamed there.
+    benchmark_id: Mapped[str] = mapped_column(Text)
+    # In whole watts, the bike's FTP in force on the day it started.
+    ftp: Mapped[int]
+    # SHA-256 of what made the benchmark's session on that day (`LoadedBenchmarks.ride_sha256`).
+    ride_sha256: Mapped[str] = mapped_column(Text)
+    # Days on the athlete's calendar. No end while it is open.
+    started_on: Mapped[date]
+    ended_on: Mapped[date | None]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import create_app
+from app.methodology.benchmark_rides import BENCHMARKS_FILE, shipped
 from app.methodology.errors import MethodologyError
 from app.methodology.loader import INSTALLED_DIR, Installed
 from app.methodology.threshold_tests import THRESHOLD_TESTS_FILE, LoadedThresholdTests
@@ -164,3 +165,74 @@ def test_the_shipped_tests_share_no_id_with_a_shipped_template() -> None:
         "swim_css_test",
     }
     assert len(app.state.methodologies) == 4
+
+
+def test_the_application_starts_with_the_shipped_benchmark() -> None:
+    assert create_app(make_settings()).state.benchmarks == shipped()
+
+
+def test_the_application_reads_another_benchmarks_file_when_told(tmp_path: Path) -> None:
+    other = tmp_path / "other_benchmarks.yaml"
+    other.write_bytes(BENCHMARKS_FILE.read_bytes())
+
+    app = create_app(make_settings(), benchmarks_file=other)
+
+    assert app.state.benchmarks.file_name == "other_benchmarks.yaml"
+
+
+def test_a_benchmarks_file_that_fails_stops_the_start_naming_the_file_and_the_field(
+    tmp_path: Path,
+) -> None:
+    broken = tmp_path / "broken_benchmarks.yaml"
+    broken.write_text(
+        BENCHMARKS_FILE.read_text(encoding="utf-8").replace("sport: bike", "sport: run"),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(MethodologyError) as refused:
+        create_app(make_settings(), benchmarks_file=broken)
+
+    assert refused.value.lines == (
+        "broken_benchmarks.yaml: benchmarks[0].sport: "
+        "a benchmark's sport is bike, the only one for now",
+    )
+
+
+@pytest.mark.parametrize(
+    ("taken", "said"),
+    [
+        (
+            "bike_made_up_tempo",
+            "of a template of made_up.yaml: a benchmark's id is no template's",
+        ),
+        (
+            "bike_made_up_easy_trainer",
+            "of a template of made_up.yaml: a benchmark's id is no template's",
+        ),
+        (
+            "bike_ftp_test_20",
+            "of a test of threshold_tests.yaml: a benchmark's id is no test's",
+        ),
+    ],
+    ids=["a key template's", "a fill template's", "a test's"],
+)
+def test_a_benchmark_whose_id_is_taken_stops_the_start(
+    tmp_path: Path, taken: str, said: str
+) -> None:
+    methodologies = tmp_path / "methodologies"
+    methodologies.mkdir()
+    write(methodologies, document())
+    clashing = tmp_path / "clashing_benchmarks.yaml"
+    clashing.write_text(
+        BENCHMARKS_FILE.read_text(encoding="utf-8").replace(
+            "id: benchmark_ride\n", f"id: {taken}\n"
+        ),
+        encoding="utf-8",
+    )
+
+    with pytest.raises(MethodologyError) as refused:
+        create_app(make_settings(), methodologies_dir=methodologies, benchmarks_file=clashing)
+
+    assert refused.value.lines == (
+        f"clashing_benchmarks.yaml: benchmarks[0].id: {taken} is the id {said}",
+    )

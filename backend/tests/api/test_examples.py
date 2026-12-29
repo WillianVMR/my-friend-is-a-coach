@@ -48,6 +48,7 @@ from app.api import (
     adaptation,
     athlete,
     availability,
+    benchmarks,
     calendar,
     changes,
     check_in,
@@ -75,6 +76,7 @@ from app.api.matched import PACE_READ, touches
 from app.athlete import availability as rules
 from app.athlete import critical_speed, css_laps, ftp
 from app.athlete.availability import WEEKDAYS
+from app.athlete.benchmark_series import FTP_MOVED_NOTE, watts
 from app.athlete.critical_speed import RunEffort
 from app.athlete.curve import BestEffort
 from app.athlete.ftp import (
@@ -98,6 +100,7 @@ from app.editing.commands import SENTENCES
 from app.editing.options import SESSION_COMMANDS, lengths_of
 from app.editing.stored import COMMAND_TYPES
 from app.ingestion.sync import TooManyDeletions
+from app.methodology.benchmark_rides import shipped as shipped_benchmarks
 from app.methodology.loader import INSTALLED_DIR, load_file
 from app.methodology.schema import FillTemplate, KeyTemplate, Sport
 from app.planner import bricks, fuel, race
@@ -171,6 +174,8 @@ MODELS: dict[str, type[BaseModel]] = {
     # A file of a ride and a run, whose run is another recording of one already here.
     "file-stored.json": activity_files.FileStored,
     "goals.json": goals.Goals,
+    # The benchmark ride's series, as the read and each of its two writes answer them.
+    "benchmark-series.json": benchmarks.BenchmarkSeriesAnswer,
     "availability.json": availability.Availability,
     "availability-overrides.json": availability.Overrides,
     "preferences.json": preferences.Preferences,
@@ -486,6 +491,7 @@ def test_the_pace_curves_example_has_the_fit_of_its_own_efforts() -> None:
         check_in,
         athlete,
         goals,
+        benchmarks,
         availability,
         preferences,
         methodologies,
@@ -623,6 +629,16 @@ def test_the_page_examples_say_what_the_rule_says_they_take(name: str) -> None:
     )
 
     assert example["fuel"] == asdict(said)
+
+
+def test_the_benchmark_series_example_is_of_the_shipped_ride_and_its_watts() -> None:
+    example = json.loads((_examples() / "benchmark-series.json").read_text())
+    ride = shipped_benchmarks().ride
+
+    assert example["benchmark"] == {"id": ride.id, "name": ride.name}
+    for one in (example["open"], *example["earlier"]):
+        assert one["steady_w"] == watts(ride, one["ftp_w"])
+    assert example["open"]["note"] == FTP_MOVED_NOTE
 
 
 def test_the_refusal_example_says_what_the_code_says_for_its_counts() -> None:
