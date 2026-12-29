@@ -56,6 +56,9 @@ def store_recording(
         distance_m=recording.distance_m,
         average_watts=recording.average_watts,
         average_heartrate=recording.average_heart_rate,
+        # The weather's temperature stays empty: no file has one.
+        average_temp=recording.average_temp_c,
+        average_altitude=recording.average_altitude_m,
         indoor=recording.indoor,
         measured_power=recording.measured_power,
         device_name=recording.device,

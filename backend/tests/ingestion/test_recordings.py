@@ -126,6 +126,9 @@ RIDE: dict[str, Any] = {
     "distance_m": 40.75,
     "average_watts": 183,
     "average_heartrate": 124,
+    "average_temp": 19.0,
+    # The mean of its eight samples: 335.6 over 8.
+    "average_altitude": pytest.approx(41.95),
     "measured_power": True,
     "pool_length_m": None,
     "laps_fetched_at": None,
@@ -139,6 +142,9 @@ RUN: dict[str, Any] = {
     "average_watts": None,
     # The mean of 140 to 146.
     "average_heartrate": 143,
+    # Its file has neither, and the next one's neither.
+    "average_temp": None,
+    "average_altitude": None,
     "measured_power": False,
     "pool_length_m": None,
     "laps_fetched_at": None,
@@ -180,8 +186,8 @@ def test_what_the_file_says_is_stored_and_nothing_of_intervals_icu(
         for name, value in values_of(stored(engine, activity_id)).items()
         if value is not None and name not in ("created_at", "updated_at")
     }
-    # Every other column is empty: the `intervals_` ones, `name`, `source`, `external_id`,
-    # and our own numbers, which the pass still has to work out.
+    # Every other column is empty: the `intervals_` ones, `name`, `source`, `external_id`, the
+    # weather's temperature, and our own numbers, which the pass still has to work out.
     assert filled == {
         "id": activity_id,
         "athlete_id": athlete_id,

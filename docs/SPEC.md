@@ -1484,8 +1484,9 @@ panel over the month, and the Calendar stays marked in the navigation.
   - **A write** shows the check-in the server answers with, moves the focus to Change after
     a save and to the section's heading after a removal. A refused one says the server's
     sentence under the form or the buttons and keeps what was chosen. Answered or failed, it
-    asks the Calendar again, so the card's link goes or comes back, and the plan, since an
-    effort can hold a level that a week's brief shows (13.2). After Remove a workout that is still asked
+    asks the Calendar again, so the card's link goes or comes back, the plan, since an
+    effort can hold a level that a week's brief shows (13.2), and the activity's detail, since
+    heat among the reasons marks the workout hot (**Conditions**, below). After Remove a workout that is still asked
     about has its form open again. Both writes are safe to send twice, so a sleeping server
     is waited for (5.4).
 - **Its numbers**, each only where it was recorded: moving time and the time from
@@ -1538,6 +1539,52 @@ panel over the month, and the Calendar stays marked in the navigation.
     step's plan) a counted one is shown once, as "Load", as a counted load from
     pace is, and the row of its own stands only when it is not counted. A load
     of ours from pace still never has Intervals.icu's heart-rate load beside it.
+- **Conditions** (pull request 2 of the heat and altitude log, 17; 2026-12-29) is a section
+  right after the numbers and before "Planned as": how warm it was, how high, and the
+  athlete's word on both. It is the detail's `conditions` (16), so it needs no read of its
+  own. The screen compares and works out nothing: which temperature is shown, whose it is and
+  what marks the workout are the server's (`app/athlete/conditions.py`).
+  - **What was recorded** stands in one line, each part only when there is one, in whole
+    numbers, a half going up:
+    - **The temperature**, one, always with whose it is, the first there is of these three:
+
+      | Whose | When | Sentence |
+      |---|---|---|
+      | Typed | The athlete typed one | "Temperature: 24 °C, as you typed." |
+      | The weather record's | Intervals.icu gave one, and the activity is not known to be indoors | "Temperature: 24 °C, by the weather record." |
+      | The device's | It recorded one, indoors too | "Temperature: 24 °C, by the device.", and under it "A device reads its own warmth, not the air's." |
+
+    - **The mean altitude**, for an activity not known to be indoors: "Mean altitude: 812 m."
+      Indoors it would be a virtual course's.
+  - **Two marks**, hot and at altitude, each with a sentence that says what put it there and
+    one button. The athlete's hand wins both ways.
+
+    | Mark | When | Sentence |
+    |---|---|---|
+    | Hot | By hand | "Marked hot by you." |
+    | Hot | Heat is among the reasons of the workout's check-in, and the hand says nothing | "Marked hot: heat is a reason you gave under “How it went”." |
+    | Hot | The hand removed it while heat is among those reasons | "You removed the hot mark." |
+    | At altitude | By hand | "Marked at altitude by you." |
+
+    With no mark there is no sentence, and the button is "Mark as hot" or "Mark as at
+    altitude"; with one it is "Remove the hot mark" or "Remove the altitude mark". Marking
+    sends true, removing sends false, and the other two values go as they are kept. "You
+    removed the altitude mark." is worded and not shown yet: nothing but the hand marks
+    altitude until pull request 3.
+  - **"Temperature you measured, °C"** is a field with "Save the temperature", which starts
+    from what is kept, and "Remove this temperature" when there is one. An empty field saved
+    removes it too. The form checks nothing: a decimal or a number out of bounds goes, and
+    the server's sentence comes back. The browser alone holds back a text that is no number.
+  - Under them always: "A mark changes no number of your training."
+  - **One request at a time.** The page shows the conditions the server answers with, asks
+    nothing again and leaves the focus on the button pressed, or on the field when that
+    button is gone. A refusal is said under the form. The write is safe to send twice, so a
+    sleeping server is waited for (5.4).
+  - **A copy set aside** (7.3) shows what was recorded and nothing to press; with nothing
+    recorded it has no such section.
+  - **In the mock**, `?conditions=` in the address of an activity's page takes `weather`,
+    `typed`, `marked`, `indoors` or `none`, and goes with any other scene. Without it a ride
+    or a run outdoors has a device's temperature and a mean altitude.
 - **Recording** (step P1 of the page of an activity, 17; 2026-12-23) is a section
   after "Planned as" and before what a stream check flagged: what was recorded, drawn
   over the recording's own clock, pauses included, which is the clock the flagged
@@ -1723,7 +1770,8 @@ page, with these differences:
   upload the file again." Then the Calendar opens on the activity's day.
 - Its recording is drawn in the same way, and is forgotten with the upload when that is
   removed.
-- It is asked how it went in the same way, and the answer is erased with the upload.
+- It is asked how it went in the same way, and the answer is erased with the upload. So is
+  what was said of its conditions.
 - Which recording counts is chosen as for any two copies (below).
 
 **The page of a workout from Garmin** (7.8; step G5 of the Garmin connection) differs in the
@@ -5270,12 +5318,13 @@ safe to match on even if the database is rebuilt from scratch (R5).
 | `athlete` | name, time zone, Intervals.icu athlete id, sports practiced (`sports`), the weighting of the heart-rate load (`hr_weighting`) | One row for each athlete, made by the first sync of its account (5.6, 7.2). The name and the time zone are the sync's to write, from Intervals.icu's profile; no route sets them (3.1). `sports` came with migration 0016 (step 1 of stage 3): an array of text, never null, whose default is the bike alone, so the row already stored and one a sync creates start with it. Only `PUT /athlete` writes it, in the order bike, run, swim, and only where it differs (16). The table holds that each entry is bike, run or swim (`ck_athlete_sports_known`), that there is at least one (`ck_athlete_sports_not_empty`), and that none is there twice (`ck_athlete_sports_once`, which counts where each of the three stands, since a check cannot hold a subquery); the three checks, their form and their names are a ruling of step 1 of stage 3. The order is the application's, not the table's. `hr_weighting` came with migration 0020 (step 4 of stage 3, 2026-12-07): the weighting of the heart-rate load, a double, empty until the athlete chooses one of the two published constants (3.1, 8.5). Only `PUT /athlete` writes it, and only where it differs. The table holds that it is 1.67 or 1.92 (`ck_athlete_hr_weighting`; a ruling of step 4 of stage 3) |
 | `account` | name (unique), Argon2id hash (`password_hash`), whether it is the owner's (`owner`), athlete (`athlete_id`, unique, empty until bound), its Intervals.icu key encrypted (`intervals_key_sealed`, bytes) and when that was saved (`intervals_key_set_at`), both empty until one is saved, the language chosen for it (`language`, text: `en`, `pt` or `es`, empty until one is chosen) | Migration 0040 (step D1 of stage 5). One row for each account declared in the host's environment, brought in by the application, never by a migration, and written only by `app.auth.accounts` (5.6), but for the key's columns and the language, below. The login reads the environment, not this table, so a row no longer declared opens nothing; it is kept, with its athlete. The table holds the rule of a name (`ck_account_name`) and one owner at most (`uq_account_owner`, a partial unique index). An athlete deleted leaves its account unbound (`on delete set null`); an account never deletes an athlete. The hash is stored as declared for the record; nothing reads it back yet. The two columns of the key came with migration 0041 (step D2 of stage 5), and the table holds that both are filled or neither (`ck_account_intervals_key_with_time`); only `app.auth.credentials` writes and reads them. The environment's key is never here. `language` came with migration 0042 (step 1 of the languages, D23, 2026-12-22), a nullable column with no row changed, which the code before it ignores; the table holds that it is one of the three codes (`ck_account_language`), and only `PUT /language` writes it (16) |
 | `threshold` | sport, kind (ftp, threshold_pace, css, lthr, max_hr), value, source (manual, imported, estimated), valid_from, confirmed at | Versioned: one row per value the athlete confirmed, and rows are only ever added (3.1). The value that holds on a day is worked out from them: the latest `valid_from` not after it, and of several for one day the one confirmed last. Plans read the value that holds on the plan date. The table takes every kind named here; which can be confirmed is the application's to say: since step 2 of stage 3 the seven of 3.1, the bike's FTP, LTHR and maximum heart rate, the run's threshold pace, LTHR and maximum heart rate, and the swim's CSS, with no migration; since step 4 of stage 3 nine, the swim's LTHR and maximum heart rate added, again with no change to the table. `value` is in the unit of its kind: watts for an FTP, beats per minute for a heart rate, whole seconds per kilometre for a threshold pace, and seconds per 100 m for a CSS, whole or half (decided by the athlete on 2026-12-06, step 2 of stage 3) |
-| `activity` | where it came from (`origin`: `intervals`, `file` or `garmin`), its Intervals.icu id (`intervals_id`) or, for one from elsewhere, its own (`origin_id`), sport (bike, run, swim, other) and Intervals.icu's finer type, start time, local date, durations, distance, average power, average HR, indoor flag, measured-power flag, source, device, raw payload, deleted-at, when its streams were read and why a request for them was refused, when a pool swim's laps were read and why a request for them was refused, and the pool's length (`laps_fetched_at`, `laps_error`, `pool_length_m`, migration 0038, step A3 of stage 5), duplicate group, canonical flag. Intervals.icu's own normalized power and load, and the FTP it used, are kept in `intervals_` columns, and since migration 0018 (step 3 of stage 3) the threshold pace it used and its load from pace (`intervals_threshold_pace`, `intervals_pace_load`). Our own normalized power sits next to them, with the version of the formulas that produced it, and our own load with the FTP it was worked out with and whose that FTP was (`load_ftp`, `load_ftp_source`: `ours` or `intervals`), or for a run or a swim the threshold pace and whose it was (`load_pace`, `load_pace_source`), or for a heart-rate load the LTHR, maximum and resting heart rate and whose the first two were (`load_lthr`, `load_max_hr`, `load_rest_hr`, `load_hr_source`). Since migration 0020 (step 4 of stage 3) Intervals.icu's heart-rate load and the LTHR, maximum and resting heart rate it recorded (`intervals_hr_load`, `intervals_lthr`, `intervals_max_hr`, `intervals_resting_hr`), and the time at each heart rate (`hr_time`). Since migration 0046 (pull request B of the Statistics lane) the time at each power of a ride and at each speed of a run (`power_time`, `speed_time`) | Our normalized power is computed from the stored streams (section 8). Our load is derived: it follows from the stored normalized power, the moving time and the FTP of the activity's day, is rebuilt whole and written only where it differs (8.5, 8.9). The FTP and whose it was are set with it by the same rebuild, and are both empty when there is no load of ours. A run's or a swim's load follows instead from the moving time, the distance and the threshold pace of its day (8.5), and `load_pace`, in seconds per kilometre for a run and per 100 m for a swim, and `load_pace_source`, `ours` or `intervals`, are set with it in the same way. Migration 0018 (step 3 of stage 3, 2026-12-07) added the four columns: `intervals_threshold_pace`, a speed in metres per second as Intervals.icu sends it, and `intervals_pace_load` were filled from the stored payload where it holds them as JSON numbers, and the sync keeps them the same way, so the first sync after the migration writes nothing; `load_pace` and `load_pace_source` started empty. The table holds that `load_pace_source` is one of the two words (`ck_activity_load_pace_source`), that the two are set together (`ck_activity_load_pace_with_source`), that `load_pace` is above zero (`ck_activity_load_pace`), and that no row holds both `load_pace` and `load_ftp` (`ck_activity_load_pace_or_ftp`). Migration 0020 (`0020_activity_heart_rate_load`, step 4 of stage 3, 2026-12-07) added nine columns: `intervals_hr_load`, `intervals_lthr`, `intervals_max_hr` and `intervals_resting_hr`, doubles filled from the stored payload's `hr_load`, `lthr`, `athlete_max_hr` and `icu_resting_hr` where it holds them as JSON numbers, as they were sent, and kept by the sync the same way, so the first sync after the migration writes nothing (7.1); `hr_time`, bytes, empty until the pass that computes our numbers fills it (8.9); and `load_lthr`, `load_max_hr`, `load_rest_hr` (doubles, beats per minute) and `load_hr_source` (`ours` or `intervals`), empty until the rebuild of the loads sets them. A heart-rate load's resting heart rate is always the wellness record's of the day, so `load_hr_source` says whose the LTHR and the maximum were. `hr_time` holds the seconds spent at each whole heart rate, item b being the seconds at b beats a minute, from 0 to the highest heart rate with time, packed as a channel is (little-endian float64 compressed with zlib, `encode_hr_time`); an activity whose heart-rate stream has no sample that counts holds the empty list, which is not empty: empty means not worked out yet, or no time and heart-rate stream. The table holds that `load_hr_source` is one of the two words (`ck_activity_load_hr_source`), that the four are set together (`ck_activity_load_hr_with_source`), that the resting heart rate is above zero, below the LTHR, and the LTHR below the maximum (`ck_activity_load_hr_order`), and that no row holds `load_hr_source` beside `load_ftp` (`ck_activity_load_hr_or_ftp`) or beside `load_pace` (`ck_activity_load_hr_or_pace`); the columns' names and the checks, their form and their names are rulings of step 4 of stage 3, the columns themselves decided by the athlete with the step's plan. Migration 0037 (`0037_activity_grade`, step A1 of stage 5, 2026-12-18) added two doubles, nullable: `intervals_gap`, Intervals.icu's grade-adjusted pace of the activity, its `gap` field, filled from the stored payload where it holds a JSON number, as it was sent, and kept by the sync the same way, so the first sync after the migration writes nothing; its unit is not known (7.1, **Verify**) and the number is kept as it comes; and `grade_factor`, ours, empty until the pass that computes our numbers fills it for a run that is not indoors and has a time, a distance and an altitude stream (8.3, 8.9). No load reads either yet. Its downgrade drops the two columns, the payload still holding every `gap`. `dedup_group_id` is shared by the copies of one workout and `is_canonical` marks the one that counts (7.3); an activity counts when it is canonical and not deleted. Migration 0044 (`0044_activity_origin`, step G4 of the Garmin connection, 2026-12-23) added `origin`, whose default is `intervals`, so every activity stored before is Intervals.icu's and the version of the code before it can still store one; added `origin_id`; and let `intervals_id` be null. An upload's `origin_id` is the SHA-256 of the unpacked FIT, a colon and the recording's place in the file, from 1 (7.7). The table holds that `origin` is one of its words, three since migration 0045 (`ck_activity_origin`), that an activity of Intervals.icu has an `intervals_id` and any other none (`ck_activity_origin_intervals_id`), that any other has an `origin_id` and an activity of Intervals.icu none (`ck_activity_origin_origin_id`), and that an athlete has one `origin_id` of an origin once (`uq_activity_athlete_id_origin_origin_id`). Its downgrade is refused by the database while an upload is stored. An upload's `raw` holds one thing, `created`, when it was stored; its `intervals_` columns, name, source and external id are empty. Migration 0045 (`0045_garmin_origin`, step G5 of the Garmin connection, 2026-12-23) let `origin` be `garmin` too, with no row changed (7.8). The `origin_id` of a workout from Garmin is its number at Garmin, a colon and the recording's place in the file, from 1; the rest of its row is as an upload's. The downgrade of 0045 is refused by the database while one is stored, hidden or not. Migration 0046 (`0046_activity_zone_times`, pull request B of the Statistics lane, 2026-12-23) added `power_time` and `speed_time`, bytes, nullable, empty until the pass that computes our numbers fills them (8.1, 8.9): the first for a ride with measured power that has a time and a power stream, the second for a run that has a time and a speed stream. `power_time` holds the seconds at each whole watt, item w being the seconds at w watts; `speed_time` the seconds at each hundredth of a metre per second, item b being the seconds at b × 0.01 m/s. Each runs from 0 to the highest value with time and is packed as a channel is (`encode_samples`); as with `hr_time`, the empty list means worked out and no time that counts, and empty means not worked out yet or nothing to work it out from. Neither holds a threshold. Since pull request C of the lane (2026-12-28) `GET /stats/distribution` reads both, and nothing else does (8.1, 16). Its downgrade drops the two columns, which the pass can work out again from the streams |
+| `activity` | where it came from (`origin`: `intervals`, `file` or `garmin`), its Intervals.icu id (`intervals_id`) or, for one from elsewhere, its own (`origin_id`), sport (bike, run, swim, other) and Intervals.icu's finer type, start time, local date, durations, distance, average power, average HR, indoor flag, measured-power flag, source, device, raw payload, deleted-at, when its streams were read and why a request for them was refused, when a pool swim's laps were read and why a request for them was refused, and the pool's length (`laps_fetched_at`, `laps_error`, `pool_length_m`, migration 0038, step A3 of stage 5), duplicate group, canonical flag. Intervals.icu's own normalized power and load, and the FTP it used, are kept in `intervals_` columns, and since migration 0018 (step 3 of stage 3) the threshold pace it used and its load from pace (`intervals_threshold_pace`, `intervals_pace_load`). Our own normalized power sits next to them, with the version of the formulas that produced it, and our own load with the FTP it was worked out with and whose that FTP was (`load_ftp`, `load_ftp_source`: `ours` or `intervals`), or for a run or a swim the threshold pace and whose it was (`load_pace`, `load_pace_source`), or for a heart-rate load the LTHR, maximum and resting heart rate and whose the first two were (`load_lthr`, `load_max_hr`, `load_rest_hr`, `load_hr_source`). Since migration 0020 (step 4 of stage 3) Intervals.icu's heart-rate load and the LTHR, maximum and resting heart rate it recorded (`intervals_hr_load`, `intervals_lthr`, `intervals_max_hr`, `intervals_resting_hr`), and the time at each heart rate (`hr_time`). Since migration 0046 (pull request B of the Statistics lane) the time at each power of a ride and at each speed of a run (`power_time`, `speed_time`). Since migration 0048 (pull request 2 of the heat and altitude log) the average temperature by the device and by the weather record, in °C, and the mean altitude, in metres (`average_temp`, `average_weather_temp`, `average_altitude`) | Our normalized power is computed from the stored streams (section 8). Our load is derived: it follows from the stored normalized power, the moving time and the FTP of the activity's day, is rebuilt whole and written only where it differs (8.5, 8.9). The FTP and whose it was are set with it by the same rebuild, and are both empty when there is no load of ours. A run's or a swim's load follows instead from the moving time, the distance and the threshold pace of its day (8.5), and `load_pace`, in seconds per kilometre for a run and per 100 m for a swim, and `load_pace_source`, `ours` or `intervals`, are set with it in the same way. Migration 0018 (step 3 of stage 3, 2026-12-07) added the four columns: `intervals_threshold_pace`, a speed in metres per second as Intervals.icu sends it, and `intervals_pace_load` were filled from the stored payload where it holds them as JSON numbers, and the sync keeps them the same way, so the first sync after the migration writes nothing; `load_pace` and `load_pace_source` started empty. The table holds that `load_pace_source` is one of the two words (`ck_activity_load_pace_source`), that the two are set together (`ck_activity_load_pace_with_source`), that `load_pace` is above zero (`ck_activity_load_pace`), and that no row holds both `load_pace` and `load_ftp` (`ck_activity_load_pace_or_ftp`). Migration 0020 (`0020_activity_heart_rate_load`, step 4 of stage 3, 2026-12-07) added nine columns: `intervals_hr_load`, `intervals_lthr`, `intervals_max_hr` and `intervals_resting_hr`, doubles filled from the stored payload's `hr_load`, `lthr`, `athlete_max_hr` and `icu_resting_hr` where it holds them as JSON numbers, as they were sent, and kept by the sync the same way, so the first sync after the migration writes nothing (7.1); `hr_time`, bytes, empty until the pass that computes our numbers fills it (8.9); and `load_lthr`, `load_max_hr`, `load_rest_hr` (doubles, beats per minute) and `load_hr_source` (`ours` or `intervals`), empty until the rebuild of the loads sets them. A heart-rate load's resting heart rate is always the wellness record's of the day, so `load_hr_source` says whose the LTHR and the maximum were. `hr_time` holds the seconds spent at each whole heart rate, item b being the seconds at b beats a minute, from 0 to the highest heart rate with time, packed as a channel is (little-endian float64 compressed with zlib, `encode_hr_time`); an activity whose heart-rate stream has no sample that counts holds the empty list, which is not empty: empty means not worked out yet, or no time and heart-rate stream. The table holds that `load_hr_source` is one of the two words (`ck_activity_load_hr_source`), that the four are set together (`ck_activity_load_hr_with_source`), that the resting heart rate is above zero, below the LTHR, and the LTHR below the maximum (`ck_activity_load_hr_order`), and that no row holds `load_hr_source` beside `load_ftp` (`ck_activity_load_hr_or_ftp`) or beside `load_pace` (`ck_activity_load_hr_or_pace`); the columns' names and the checks, their form and their names are rulings of step 4 of stage 3, the columns themselves decided by the athlete with the step's plan. Migration 0037 (`0037_activity_grade`, step A1 of stage 5, 2026-12-18) added two doubles, nullable: `intervals_gap`, Intervals.icu's grade-adjusted pace of the activity, its `gap` field, filled from the stored payload where it holds a JSON number, as it was sent, and kept by the sync the same way, so the first sync after the migration writes nothing; its unit is not known (7.1, **Verify**) and the number is kept as it comes; and `grade_factor`, ours, empty until the pass that computes our numbers fills it for a run that is not indoors and has a time, a distance and an altitude stream (8.3, 8.9). No load reads either yet. Its downgrade drops the two columns, the payload still holding every `gap`. `dedup_group_id` is shared by the copies of one workout and `is_canonical` marks the one that counts (7.3); an activity counts when it is canonical and not deleted. Migration 0044 (`0044_activity_origin`, step G4 of the Garmin connection, 2026-12-23) added `origin`, whose default is `intervals`, so every activity stored before is Intervals.icu's and the version of the code before it can still store one; added `origin_id`; and let `intervals_id` be null. An upload's `origin_id` is the SHA-256 of the unpacked FIT, a colon and the recording's place in the file, from 1 (7.7). The table holds that `origin` is one of its words, three since migration 0045 (`ck_activity_origin`), that an activity of Intervals.icu has an `intervals_id` and any other none (`ck_activity_origin_intervals_id`), that any other has an `origin_id` and an activity of Intervals.icu none (`ck_activity_origin_origin_id`), and that an athlete has one `origin_id` of an origin once (`uq_activity_athlete_id_origin_origin_id`). Its downgrade is refused by the database while an upload is stored. An upload's `raw` holds one thing, `created`, when it was stored; its `intervals_` columns, name, source and external id are empty. Migration 0045 (`0045_garmin_origin`, step G5 of the Garmin connection, 2026-12-23) let `origin` be `garmin` too, with no row changed (7.8). The `origin_id` of a workout from Garmin is its number at Garmin, a colon and the recording's place in the file, from 1; the rest of its row is as an upload's. The downgrade of 0045 is refused by the database while one is stored, hidden or not. Migration 0046 (`0046_activity_zone_times`, pull request B of the Statistics lane, 2026-12-23) added `power_time` and `speed_time`, bytes, nullable, empty until the pass that computes our numbers fills them (8.1, 8.9): the first for a ride with measured power that has a time and a power stream, the second for a run that has a time and a speed stream. `power_time` holds the seconds at each whole watt, item w being the seconds at w watts; `speed_time` the seconds at each hundredth of a metre per second, item b being the seconds at b × 0.01 m/s. Each runs from 0 to the highest value with time and is packed as a channel is (`encode_samples`); as with `hr_time`, the empty list means worked out and no time that counts, and empty means not worked out yet or nothing to work it out from. Neither holds a threshold. Since pull request C of the lane (2026-12-28) `GET /stats/distribution` reads both, and nothing else does (8.1, 16). Its downgrade drops the two columns, which the pass can work out again from the streams. Migration 0048 (`0048_activity_conditions`, pull request 2 of the heat and altitude log, 2026-12-29) added three doubles, nullable, never rounded when stored: `average_temp`, `average_weather_temp` and `average_altitude`, filled from the stored payload where it holds each as a JSON number, as it was sent, and kept by the sync the same way, so the first sync after the migration writes nothing (7.1). For an activity read from a file the first is the file's own and the third the mean of its altitude readings (7.6), and the weather's stays empty. One stored from a file before the migration has none of the three (R749). No number of ours is worked out from them, so a changed one makes no activity due again. Its downgrade drops the three: the payload still holds those of Intervals.icu, and those of a file are lost |
 | `activity_stream` | activity, channel (time, power, heart rate, cadence, speed, distance, altitude), sample count, compressed array | One row per activity and channel. The array is little-endian float64 compressed with zlib; a missing sample is NaN, so every channel is as long as `time`. `time` is stored because sampling is uneven (7.1). Altitude is kept for the run model (8.3). Positions, torque and temperature are not stored: nothing uses them, and positions show where the athlete lives and trains |
 | `activity_lap` | activity, position (from 0), kind (work, recovery, other), distance in metres, moving and elapsed seconds, first and last sample | A pool swim's intervals as Intervals.icu draws them, its sets and its rests (7.1), one row per interval in the swim's order, unique with the activity. Migration 0038, step A3 of stage 5. Intervals.icu's `WORK` and `RECOVERY` are stored as `work` and `recovery`, anything else as `other`; a value it did not give is stored empty. Written only by the pass of the laps (7.2), whole: the same laps write nothing, laps that differ replace the swim's rows. Since step A4 of stage 5 the CSS proposed from laps reads them (8.4). Since step G4 of the Garmin connection the laps of an uploaded pool swim are stored here too, with the upload, and the CSS does not read those (7.7) |
 | `activity_curve` | activity, kind (power, pace), durations, best values | Mean-maximal curve per activity. Kinds stored: `power` (8.2); since step A2 of stage 5, `run_distance` and `run_distance_flat`, a run's furthest distance in metres in each duration from 3 to 30 minutes, as recorded and flat-equivalent (8.3). `kind` is free text held by no constraint, so the step added no migration |
 | `activity_flag` | activity, kind (power_spike, hr_dropout, gap), start and end in seconds from the start of the recording | A stretch of the recording that a stream check does not trust (7.4). A stretch is flagged once for each kind. Derived from the stored streams: written only by the pass that computes our numbers (8.9), and only where it differs |
-| `activity_check_in` | activity (the key), effort (1 to 10), feel (`strong`, `good`, `normal`, `poor`, `weak`), reasons (an array of text, empty by default), when it was last changed (`answered_at`) | What the athlete said of a completed activity: how hard, how it felt, and why (4.1, 16). Health data, written only by the athlete's own answer (`app/athlete/check_in.py`). One row per activity at most; no row means no answer. Migration 0047 (pull request 1 of the check-in, 2026-12-29). Effort and feel may each be empty. The table holds the bounds of the effort and the words of the feel and of the reasons (`ck_activity_check_in_effort`, `_feel`, `_reasons`). It does not hold that a row has an effort or a feel: that rule is the application's, because something else said of the same activity, such as what was eaten, may get columns of its own here in a later lane, each nullable. Since pull request 2 of the check-in the weekly rules read the effort (13.2). Nothing reads the feel or the reasons, no load reads any of it, and no tool of the coach returns it (15.3). Erasing the activity erases its row; an activity marked deleted keeps it. The downgrade drops the table and every answer, which cannot be worked out again |
+| `activity_check_in` | activity (the key), effort (1 to 10), feel (`strong`, `good`, `normal`, `poor`, `weak`), reasons (an array of text, empty by default), when it was last changed (`answered_at`) | What the athlete said of a completed activity: how hard, how it felt, and why (4.1, 16). Health data, written only by the athlete's own answer (`app/athlete/check_in.py`). One row per activity at most; no row means no answer. Migration 0047 (pull request 1 of the check-in, 2026-12-29). Effort and feel may each be empty. The table holds the bounds of the effort and the words of the feel and of the reasons (`ck_activity_check_in_effort`, `_feel`, `_reasons`). It does not hold that a row has an effort or a feel: that rule is the application's, because something else said of the same activity, such as what was eaten, may get columns of its own here in a later lane, each nullable. Since pull request 2 of the check-in the weekly rules read the effort (13.2). Since pull request 2 of the heat and altitude log the conditions of a workout read whether `heat` is among the reasons, for a mark and for no number (4.1). Nothing reads the feel or any other reason, no load reads any of it, and no tool of the coach returns it (15.3). Erasing the activity erases its row; an activity marked deleted keeps it. The downgrade drops the table and every answer, which cannot be worked out again |
+| `activity_conditions` | activity (the key), hot and at altitude (`hot`, `at_altitude`: true marked, false the mark removed, empty nothing said), the temperature the athlete measured in whole °C (`temperature_c`), when it was last changed (`said_at`) | What the athlete says of a completed activity's conditions (4.1, 16), written only by the athlete's own word (`app/athlete/conditions.py`). One row per activity at most; no row means nothing said, and a save that says nothing removes the row. Migration 0048 (pull request 2 of the heat and altitude log, 2026-12-29). The table holds the bounds of the temperature, -40 to 60 (`ck_activity_conditions_temperature_c`), and not that a row says something: that rule is the application's. No load, plan or rule reads it, and no tool of the coach returns it (15.3). Erasing the activity erases its row; an activity marked deleted keeps it. The downgrade drops the table and all that was said, which cannot be worked out again |
 | `dedup_choice` | activity, choice (counts, alone), chosen at | The athlete's own word on a recording and its copies (7.3). One row per activity at most. Written only when the athlete chooses; the pass that marks copies reads it and never writes it |
 | `wellness_day` | local date, resting HR, HRV, sleep duration, sleep score, which of those four Garmin filled (`from_garmin`), Intervals.icu's own fitness and fatigue | From Intervals.icu wellness, and from Garmin where Intervals.icu gave none, once the fetch of 7.8 is built. The last two are kept for the data check (8.8). `from_garmin` came with migration 0045 (step G5 of the Garmin connection, 2026-12-23): an array of text, never null and empty by default, so on every day stored before. The table holds that it names only `resting_hr`, `hrv`, `sleep_seconds` and `sleep_score` (`ck_wellness_day_from_garmin`). `app/ingestion/garmin_days.py` adds a name and the sync takes it out (7.2). The downgrade drops the column and keeps the values: nothing says any more that they were Garmin's |
 | `daily_load` | local date, sport or `all`, load, the part of it that counts toward fitness, fitness, fatigue, form | Derived from the activities that count; rebuilt whole and written only where it differs (8.9). Ramp is worked out when read |
@@ -5564,9 +5613,9 @@ per kilometre or per 100 m, to the nearest whole second, a half going up. The
 order of the run's and the swim's groups, the rounding, and leaving out a pace
 outside its bounds are rulings of step 2 of stage 3.
 
-**A temperature and an altitude in an activity's record** are a **Verify**. Before a log of heat
-and altitude is built (17), a command counts which fields of Intervals.icu's stored records hold
-one: `python -m app.ingestion.conditions_check`, on a development database, run by a person. It is
+**A temperature and an altitude in an activity's record.** Before the log of heat and altitude was
+built (17), a command counted which fields of Intervals.icu's stored records hold one:
+`python -m app.ingestion.conditions_check`, on a development database, run by a person. It is
 read-only and prints counts and the names of the record's own fields, never a value, a date, an id
 or a name of an activity.
 
@@ -5579,8 +5628,24 @@ or a name of an activity.
   under such a key, and how many activities have a stored altitude stream.
 - It relies on columns every revision since migration 0006 has, so it runs on a copy far behind.
   An activity not known to be indoors or not counts as outdoors.
-- Built on 2026-12-29. **Its counts are still to come**: the athlete has not run it, nothing in the
-  code reads what it finds, and which field holds which is not known until then (R644, R646).
+
+A session of another lane ran it on 2026-12-29 on the local development copy, 269 activities of the
+first import, and the athlete let its counts stand that day (R654). They confirm the names:
+
+| Field | What it is | A number on, of 269 |
+|---|---|---|
+| `average_temp` | The device's average, in °C. `min_temp` and `max_temp` stand beside it | 71: every outdoor ride and run, the indoor runs, a few swims and other sports, and no indoor ride |
+| `average_weather_temp` | The weather record's average, in °C. `average_feels_like`, `has_weather` and the weather's lowest and highest stand beside it | None, and no other field of the weather's is a number on any |
+| `average_altitude` | The mean altitude, in metres. `min_altitude` and `max_altitude` stand beside it | 148, every one with an altitude recording, indoor rides included, whose altitude is a virtual course's |
+
+The device's average and highest lie under 2 apart on 68 of the 71, so one temperature a session is
+kept, the average. `indoor` was true or unknown on that copy, never false (R748).
+
+Since migration 0048 (pull request 2 of the log, 2026-12-29) the sync keeps those three, where they
+are JSON numbers, in columns of the same names (6); anything else there is kept as nothing. No
+request was added. Whether Intervals.icu ever fills `average_weather_temp` is still a **Verify**
+(R653): its column is kept as sent, so that it shows if it does. What a page shows of the three is
+4.1's.
 
 ### 7.2 Triggers
 
@@ -6034,8 +6099,8 @@ it and is stored (7.7); the check below calls it too, and stores nothing. The re
 written to disk.
 
 **What is read.** The file's type and device; each sport's start, sport and sub-sport, its
-times, distance, average heart rate and power, and the length of the pool; the laps and the
-lengths of a pool swim; the watch's own clock; and of each sample its power, heart rate,
+times, distance, average heart rate, power and temperature, and the length of the pool; the
+laps and the lengths of a pool swim; the watch's own clock; and of each sample its power, heart rate,
 cadence, speed, distance and altitude. **Never read:** positions and serial numbers. A field
 that an add-on of the watch wrote is not taken for one of ours, whatever its name.
 
@@ -6071,6 +6136,11 @@ cannot be read is refused whole, with one of six reasons and nothing of the file
   grows evenly across a length that was swum and stands still at rest. A length lasts its
   elapsed time, since the samples are on the clock too. Intervals.icu makes its traces from
   the lengths as well, says its developer on the forum (2023-04-19); how is not said there.
+- **The average temperature** is the session's own (`avg_temperature`, in °C), the device's,
+  and nothing when the file gives none: no mean is made from the samples. **The mean altitude**
+  is that of the samples that have an altitude, each counting the same, however long it stands
+  for (R750), and nothing when none has. Both since pull request 2 of the heat and altitude
+  log (17), and `fit_check` compares neither.
 - **Laps** are read for a pool swim alone, as today (7.2). A lap with no length swum is a
   rest; where the watch does not count lengths, one with no distance is.
 - **The day** is the one on the watch's own clock, and the athlete's time zone's where the
@@ -6164,9 +6234,9 @@ a sport, all in one transaction, or none. A sport removed since comes back alone
 is sent again.
 
 **What is stored** (`store_recording`, `app/ingestion/recordings.py`): the start, day, sport
-and type, moving and elapsed time, distance, average power and heart rate, indoors, measured
-power, the device, the pool's length, the channels of 6 and a pool swim's laps, their times in
-whole seconds. What only Intervals.icu gives stays empty.
+and type, moving and elapsed time, distance, average power and heart rate, average temperature
+and mean altitude (7.6), indoors, measured power, the device, the pool's length, the channels of
+6 and a pool swim's laps, their times in whole seconds. What only Intervals.icu gives stays empty.
 
 **What is not.** The file, its name and any position. The screen sends the bytes without the
 name, the server reads them in memory and throws them away, and nothing of them is in a table,
@@ -17925,7 +17995,9 @@ Intervals.icu (of the athlete or of an activity), the ids of an activity's copie
 the athlete's name or time zone, the heart-rate weighting, sleep, HRV and resting
 heart rate. Since 2026-12-29 also what the athlete said of a workout: the effort, how it felt
 and the reasons, and whether a workout is asked about (`GET /activities/{id}/check-in` and the
-Calendar's `check_in`, 16): a test names the fields. One thing of an answer is told, since pull
+Calendar's `check_in`, 16): a test names the fields. The conditions of a workout, its
+temperature, its mean altitude and its marks (`conditions` of the detail, 16), are given by none
+either, and a test of their own holds it. One thing of an answer is told, since pull
 request 2 of the check-in and accepted by the athlete with its plan: `get_adaptation_report`
 gives a key session's outcome as stored, and `rated_hard` says that its effort was rated 9 or
 10, without saying which (13.2). `GET /coach` says so. The tool does not send `what_counts` nor an
@@ -19524,7 +19596,7 @@ error." A test over the application's own catalogs holds it
 | Plan | `GET /plan` (what Generate would make now, what is missing, and the newest plan), `POST /plan/generate`, `GET /plan/weeks?from=&to=` (the weeks generated). Built in step 11 of stage 2. `GET /plan/sessions/{id}` (one planned session, its steps and its workout text), built in step 12. `GET /plan/brief?week_start=` (what a brief of the week Generate makes may hold, and what the methodology fills), built in the week brief of stage 3 |
 | Sessions | `GET /sessions/{id}`. Not built: one planned session is read at `GET /plan/sessions/{id}` (Plan) |
 | Commands | `POST /commands/preview` (the week before and after a list of commands, and the token; writes nothing), `POST /commands/apply` (stores the change), `GET /commands/options?week_start=` (what an edit of a generated week may hold now; writes nothing), `GET /changes?week_start=` (the history of a generated week; writes nothing). The first two are built in step 11 of stage 3, the options in step 12, the history in step 13. A revert is the eleventh command, `revert_change`, sent through the preview and the apply: the `POST /changes/{id}/revert` once listed here is not built and will not be, since a revert is a command like the others and gets the same preview, token and stored change (a ruling approved with the plan of step 13 of stage 3). Since step 14 of stage 3 "Make again" and "Apply thresholds" are the commands `regenerate_week` and `apply_threshold`, through the same two routes, with no route of their own |
-| Activities | `GET /activities/{id}` (the detail of one activity), `POST /activities/{id}/dedup` (the athlete's word on its copies). Since 2026-12-23, `GET /activities/{id}/recording` (what was recorded of it, thinned for its charts, since 2026-12-28 the planned work found on it, and since 2026-12-29 the climbs of its road and the gradient at each point; writes nothing). Since 2026-12-29, `GET /activities/{id}/steady` (how far power over heart rate fell in a steady ride on the trainer; writes nothing). Since step G4 of the Garmin connection, `POST /activities/files` (store what a FIT file recorded, 7.7) and `DELETE /activities/{id}` (remove an upload; since step G5 also hide a workout from Garmin, 7.8). Since 2026-12-29, `GET`, `PUT` and `DELETE /activities/{id}/check-in` (how the athlete said the workout went: read it, keep an answer, remove it). A list of activities is what `GET /calendar` gives |
+| Activities | `GET /activities/{id}` (the detail of one activity), `POST /activities/{id}/dedup` (the athlete's word on its copies). Since 2026-12-23, `GET /activities/{id}/recording` (what was recorded of it, thinned for its charts, since 2026-12-28 the planned work found on it, and since 2026-12-29 the climbs of its road and the gradient at each point; writes nothing). Since 2026-12-29, `GET /activities/{id}/steady` (how far power over heart rate fell in a steady ride on the trainer; writes nothing). Since step G4 of the Garmin connection, `POST /activities/files` (store what a FIT file recorded, 7.7) and `DELETE /activities/{id}` (remove an upload; since step G5 also hide a workout from Garmin, 7.8). Since 2026-12-29, `GET`, `PUT` and `DELETE /activities/{id}/check-in` (how the athlete said the workout went: read it, keep an answer, remove it), and `PUT /activities/{id}/conditions` (keep what the athlete says of its conditions: hot, at altitude, a temperature). A list of activities is what `GET /calendar` gives |
 | Calendar | `GET /calendar?from=&to=` (planned, completed, matches, week summaries; since step 12 of stage 2 the planned sessions and the completed activities, and week summaries of both sides; the matches since step 2 of stage 4; readiness on today since step 4 of stage 4) |
 | Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods, and since 2026-12-29 the critical power of the last 90 days), `/stats/pace-curve` (the outdoor runs' best pace per duration over the same periods, hill-corrected and as recorded, and the critical speed of the last 90 days, built on 2026-12-29, 17), `/stats/thresholds` (not built: since step 5 of stage 3 the screen's thresholds over time read `GET /athlete/thresholds`, 4.3), `/stats/volume?weeks=` (the hours and load of each week by sport, beside what was planned) and `/stats/compliance?weeks=` (the planned sessions of each week counted by the class the matching gives them), both built on 2026-12-23 (17), with `weeks` from 1 to 52, 12 when not said, `/stats/distribution?weeks=` (the time done in each zone in each week, counted in two ways, beside the planned time and the aim, built on 2026-12-28, 17, with the same `weeks`), `/stats/wellness?days=` (HRV, resting heart rate and sleep on each day, with the lines readiness judges them by, built on 2026-12-28, 17, with `days` from 1 to 366, 90 when not said), `/stats/data-check` (days and rides, from stored data, with loads worked out with Intervals.icu's FTP when read, and `rides_on_another_ftp`, 8.8; since step 3 of stage 3 also `runs_and_swims`: the tolerance, `runs` and `swims` each as compared and agreeing, `on_another_threshold`, and every run and swim compared, newest first, with its day, name, Intervals.icu id, sport, our load on Intervals.icu's threshold, `intervals_pace_load`, the difference and whether it agrees, and no `met`, 8.8; since step 4 of stage 3 also `heart_rate`: `weighting_set`, the tolerance, `rides_with_power`, `outdoor_rides`, `runs`, `swims` and `others` each as compared and agreeing, `on_other_heart_rates`, and every activity compared, newest first, with its day, name, Intervals.icu id, group, our heart-rate load on Intervals.icu's heart rates, `intervals_hr_load`, the difference and whether it agrees, and no `met`; with no weighting set the counts are none and the list is empty, and the weighting itself is never in it, 8.8; since step A1 of stage 5 also `grade_adjusted_pace`: `pace_tolerance_share`, `load_tolerance_share`, `load_tolerance_points`, `paces`, `loads_on_recorded_distance` and `loads_on_graded_distance` each as compared and agreeing, and every run compared, newest first, with its day, name, Intervals.icu id, `grade_factor`, `grade_adjusted_pace`, `intervals_grade_adjusted_pace`, `pace_difference` and `pace_agrees` (null without a `gap`), `intervals_pace_load`, and each load of ours with whether it agrees (null without a load from pace), and no `met`, 8.8), `/stats/data-check/power-curve` (asks Intervals.icu; since 2026-12-22 the screen asks this route and `/stats/data-check` only once its group of data checks is opened, 4.3; 409, 502 or 503 when it cannot; it also lists the rides set aside for flagged power, 8.8) |
 | Intervals.icu key | `GET /intervals/connection`, `PUT /intervals/key`, `DELETE /intervals/key` (step D2 of stage 5; the session's account's, below) |
@@ -19673,6 +19745,23 @@ activity of sport `other` have `planned` null and `unplanned` false. The route t
 the application's clock for today, as the Calendar's does; the answer of
 `POST /activities/{id}/dedup` does too. An activity gone from Intervals.icu is not
 found, as before.
+
+Since pull request 2 of the heat and altitude log (2026-12-29) the detail also has
+`conditions`, last among its fields and never null (4.1):
+
+- `temperature_c`, whole °C, and `temperature_source`, `typed`, `weather` or `device`; both
+  null without a temperature.
+- `altitude_m`, the mean altitude in whole metres; null without one and for an activity known
+  to be indoors.
+- `hot` and `at_altitude`, each `marked`; `by`, `hand` or `check_in`, null when it is not
+  marked; and `removed`, true when the athlete removed the mark while something else would put
+  it there. `check_in` is heat among the reasons of the workout's check-in, and marks hot alone.
+- `said`, the athlete's own three values as kept, `hot`, `at_altitude` and `temperature_c`,
+  each null where nothing was said.
+
+A copy set aside gives its recorded temperature and altitude, both marks not marked and `said`
+all null. The rounding is the server's, a half going up, below zero too. No tool of the coach
+returns any of it (15.3).
 
 **`GET /activities/{id}/recording`** (step P1 of the page of an activity, 2026-12-23; 4.1)
 answers what was recorded of one activity, thinned to at most 600 points for its page to
@@ -19859,6 +19948,32 @@ and nothing is rebuilt: no load reads an answer, and the weekly rules read its e
 are worked out (13.2). A test counts the statements
 of each route, and holds that a read writes nothing, a first save inserts one row and the
 same save again writes none. No tool of the coach reads these routes (15.3).
+
+**`PUT /activities/{id}/conditions`** (pull request 2 of the heat and altitude log, 2026-12-29;
+4.1, 6) keeps what the athlete says of a workout's conditions, `{"hot", "at_altitude",
+"temperature_c"}`, and answers the detail's `conditions` as they then stand, alone. The body is
+the whole of what is said: a value null or not sent is nothing said, and with nothing said
+nothing is kept. True marks, and false removes a mark whatever put it there. `temperature_c` is
+taken as any number, so that one that is not whole gets a sentence. An unknown field or a value
+of another type is the framework's own 422, which comes first (R753). Then the refusals, in this
+order, each having written nothing:
+
+| Refused | Status | Sentence |
+|---|---|---|
+| Never stored, marked deleted or another athlete's | 404 | The detail's: "No such activity. It may be gone from Intervals.icu" |
+| A copy set aside | 409 | "This recording is set aside. Mark the one that counts" |
+| A temperature that is not a whole number within its bounds (R747) | 422 | "A temperature is a whole number from -40 to 60" |
+
+**What is said belongs to the workout, whichever of its recordings counts**, as a check-in does:
+the one that counts reads its own, else the newest said on another recording of the same workout
+that is not marked deleted. A save writes it on the one that counts and removes what was said on
+the others.
+
+The row is written only where it differs, so the same thing said twice writes nothing and leaves
+`said_at`, and the route is safe to send twice. It takes the athlete's lock and never the
+sync's, so a running sync refuses nothing. **A mark changes no number**: no load, daily series,
+matching or plan reads one, so nothing is rebuilt, and a test holds every activity's row and
+every day of the series as they were after a save.
 
 **`POST /activities/{id}/dedup`** takes `{"choice": "counts" | "alone" | "rules"}`
 (7.3): this recording counts, it is no copy of anything, or what was said is taken
@@ -29799,7 +29914,8 @@ passed on by the session that started them), every pick as recommended:
    and the fitted curve drawn. Nothing says how much is left above either.
 3. Strength comes in as a log of what was done, with no plan and no exercise builder.
 4. A temperature is what the athlete typed, else the weather's, else the device's, always said to
-   be the device's. The order is fixed after the count of what the records hold.
+   be the device's. The order was to be fixed after the count of what the records hold, and is
+   fixed as written since pull request 2 (7.1).
 5. A session is marked hot, or at altitude, by two numbers of the athlete's own, empty to start,
    and by the athlete's hand, which wins.
 6. A mark changes no sum: the sections built say that a week holds a marked session.
@@ -29814,7 +29930,9 @@ It has four pull requests:
 - **3.** The log of heat and altitude on Statistics.
 - **S.** Strength told apart in Volume, which changes a non-goal of 1.5 (D25).
 
-1 and S are built. 2 and 3 are not: they wait for the athlete's run of the count (7.1).
+1, 2 and S are built. 3 is not. Both 2 and 3 waited for the count (7.1), which a session of another
+lane ran on 2026-12-29 on the local development copy; the athlete, asked whether its counts stand,
+answered that day "Let the counts stand". That accepts no number.
 
 **Pull request 1** was built on 2026-12-29 on `statistics/pace-curve` (4.3, 7.1, 8.2, 8.3, 16):
 
@@ -29863,6 +29981,60 @@ the same backend tests, with a database and with none reachable, ruff, format an
 frontend's whole suite, lint, format, type check and build. Not run: `conditions_check` against
 anything but a test database, any command against real training, and the real-call check of
 the coach, since no tool, schema or prompt changed.
+
+**Pull request 2** was built on 2026-12-29 on `statistics/conditions` (4.1, 6, 7.1, 7.6, 16):
+
+- **What is stored:** migration 0048 adds `average_temp`, `average_weather_temp` and
+  `average_altitude` to `activity`, filled from the stored records, and the table
+  `activity_conditions`. The sync keeps the three as sent (`app/ingestion/schemas.py`, `sync.py`).
+- **A file's own:** `app/ingestion/fit.py` reads the session's average temperature and works out
+  the mean altitude, and `app/ingestion/recordings.py` stores both, for an upload and for a workout
+  from Garmin.
+- **The rules:** `app/athlete/conditions.py`, the one place that says which temperature is shown,
+  what marks a workout and what a typed temperature may be. Its functions are pure, and those that
+  read and write rows follow the check-in's.
+- **The routes:** `conditions` on `GET /activities/{id}` (`app/api/activities.py`) and
+  `PUT /activities/{id}/conditions` (`app/api/conditions.py`). The two sentences of a refusal are in
+  `conditions.yaml`. No field of an answer is a `Sentence`.
+- **The screen:** `Conditions.tsx` and `conditionsWords.ts` in `src/pages/calendar`, its request in
+  `src/api/conditions.ts`, and one line in `ActivityPage.tsx`. Saving or removing a check-in asks the
+  activity's detail again (`CheckIn.tsx`), so the mark that heat puts there shows at once. The words
+  are in the three languages and the terms in `docs/glossary.md`.
+- **The mock** answers `conditions` with invented values and keeps what is said, by scene, while it
+  runs: `?conditions=weather|typed|marked|indoors|none` on an activity's page.
+
+**Decided by the checker**, which the athlete has not reviewed:
+
+- **One temperature a session**, the average, from what the counts say of the average and the
+  highest (7.1).
+- **Indoors** neither the weather's temperature nor the mean altitude is shown. An activity not
+  known to be indoors counts as outdoors (R748).
+- **Heat among the reasons of a check-in marks the workout hot** (R752). It was agreed between the
+  lanes that were built side by side.
+- **What is said belongs to the workout**, and a copy set aside takes none, as with a check-in.
+- **The bounds of a typed temperature**, -40 to 60 °C, which no source gives (R747).
+
+The athlete's own two numbers, which will mark a session hot or at altitude (pick 5), come with pull
+request 3. No pass, no change of the formula version, no new dependency and no new request to
+Intervals.icu. No number of the training changes. The coach is given none of it, which a test holds,
+and no tool, schema or prompt changed. Risks R653 to R655 and R747 to R755, in
+`docs/risks/statistics.md`; R646 is changed in the table of 18.
+
+Checked on 2026-12-29, by the checker's own runs, with no whole backend suite before the push
+(`docs/development.md`, "Before a push"): that is CI's, on the pull request. With `development`
+merged in, on the head the pull request was opened from: the backend tests of the files touched
+and of what reads them, every migration test, the check-in's, the examples', the words' and the
+coach's tools' among them, with a database and with none reachable; ruff, format and mypy. The
+frontend's whole suite ran twice on a machine where several lanes were testing at once, and both
+times everything passed but two tests that timed out, one of `mock/recording.test.ts` and one of
+`mock/words.test.ts`, which this change does not touch and which pass when their files are run
+alone; it was not run a third time, and CI is the proof for them. Lint, format, type check and
+build passed. The checker looked at the part in the mock at desktop width in English and
+Portuguese and at phone width in Spanish: the default scene, a temperature typed, the weather's,
+a ride with nothing recorded, a mark set and removed by hand, a refused temperature, and a
+check-in saved with the reason heat, which marked the ride at once. A copy set aside and an
+indoor ride were not looked at and are held by tests alone. Not run: any command against real
+training, and the real-call check of the coach, since no tool, schema or prompt changed.
 
 **Pull request S** was built on 2026-12-29 on `statistics/strength-log` (1.5, D25, 4.3, 8.6, 16):
 
@@ -30893,7 +31065,7 @@ here.
 | R610 | The read of a check-in runs the matching for its activity, as the read of the activity already does (13.1, 16, pull request 1 of the check-in) | Opening the page makes that work twice, and each write once more | Open, small. The statements are counted by a test; nothing was timed on the server |
 | R611 | The Portuguese and Spanish of "How it went", of the card's link and of the server's four sentences were not read by the athlete, and Spanish has no reader (R443, pull request 1 of the check-in) | Wrong or odd words once the languages are offered | Open. The terms are in `docs/glossary.md`. Nothing an athlete sees: only English is offered until the last step of the languages |
 | R612 | Intervals.icu's own rating (`icu_rpe`, `feel`) is not read (17, pull request 1 of the check-in) | An athlete who rates a workout on the watch or there sees no answer here, and is asked again | Open until pull request 3. **Verify**: the range of `icu_rpe`, that `feel` runs from 1, the strongest, to 5, and that the athlete's workouts carry either |
-| R613 | An answer is health data, kept in the application's database beside the training (6, pull request 1 of the check-in) | A feeling, an illness or a pain is more private than a number of a workout | No log line and no refusal holds one, tests and examples hold invented ones only, and no tool of the coach returns one or says that there is one, which a test holds, but that a stored weekly report may say so by the outcome `rated_hard` (R702). Open: whether the coach may read it, the athlete's decision of pull request 4 |
+| R613 | An answer is health data, kept in the application's database beside the training (6, pull request 1 of the check-in) | A feeling, an illness or a pain is more private than a number of a workout | No log line and no refusal holds one, tests and examples hold invented ones only, and no tool of the coach returns one or says that there is one, which a test holds, but that a stored weekly report may say so by the outcome `rated_hard` (R702). A workout whose answer has the reason heat is marked hot on its own page, a mark no tool returns, which a test of the conditions holds (R752). Open: whether the coach may read it, the athlete's decision of pull request 4 |
 | R614 | The Calendar's link names the section in its address (`#how-it-went`), and nothing moves the view or the focus there when the page opens, as Settings and Planning do (4.1, pull request 1 of the check-in) | With a keyboard or a screen reader the section has still to be found | Open, small: it stands right under the title at both widths |
 | R615 | On a phone a workout that is asked about shows the open form before its numbers, which then stand about a screen lower, more when the reasons are asked (4.1, pull request 1 of the check-in) | An athlete who opens a recent workout for its numbers scrolls past the form | Open, small. The place is the checker's ruling. Once answered the section is a few lines |
 | R616 | The three numbers that say where a climb begins and ends, a fifth of its gain given back by a dip, a third of its length with no new high, and flat ends under 2% over 100 m, rest on no source and were tried on made-up roads only (13.1, step P3 of the page of an activity). The check has not been run on real data | One hill may be cut in two, two may be joined, or a climb may start or end where the athlete would not say it does | Defaults, open until the athlete has run `python -m app.athlete.climbs_check` and accepted them (pick 8.2). The check compares three sizes of the dip and does not vary the other two numbers. Each is one constant in `app/adaptation/ascents.py` |
@@ -30926,7 +31098,7 @@ here.
 | R643 | The Portuguese and Spanish of the pace curve, the two readings and the new sentence of the server were not read by the athlete, and Spanish has no reader (R443, pull request 1 of the curves) | Wrong or odd words on the two sections once the languages are offered | Open. The terms are in `docs/glossary.md`, under Statistics |
 | R644 | `conditions_check` matches a field by the letters of its name (7.1, pull request 1 of the curves): `tempo` holds `temp`, and a field the athlete defined at Intervals.icu is listed by the name the athlete gave it. A copy far behind does not say which activities came from a file, whose records hold no such field | A field that is no temperature counts in the lines on temperatures, a name of the athlete's own may be printed, and uploads count among the activities without one | Left as it is: the names are printed for a person to tell them apart, and the output is read by the athlete before it is shared |
 | R645 | In Portuguese "no plano" is said of the flat in the pace curve's first sentence, and "nenhum plano" of a training plan in its last (`paceCurveWords.ts`, pull request 1 of the curves) | The first may be read as a pace of the training plan | Open, for the athlete's read of the Portuguese (R643) |
-| R646 | Which fields of Intervals.icu's record hold a temperature or a mean altitude is not known (7.1, 17, pull request 1 of the curves) | The order of the sources, and what pull requests 2 and 3 store, rest on names nobody has seen in a record | **Verify**, by the athlete's run of `conditions_check`. Neither pull request starts before it |
+| R646 | Which fields of Intervals.icu's record hold a temperature or a mean altitude was not known (7.1, 17, pull request 1 of the curves) | The order of the sources, and what pull requests 2 and 3 store, would have rested on names nobody had seen in a record | Closed on 2026-12-29 for the device's temperature, `average_temp`, and the mean altitude, `average_altitude`: a session of another lane ran `conditions_check` that day on the local development copy, 269 activities of the first import, and the athlete let its counts stand (7.1, R654). The weather's temperature, `average_weather_temp`, is a name of the record and was a number on none: its **Verify** is R653, in `docs/risks/statistics.md` |
 | R647 | A run with no altitude profile is in neither form of the pace curve, as recorded included, since both are of the runs the proposal reads (8.3, pull request 1 of the curves) | A fast run on a flat road with a watch that records no altitude is missing, and the athlete's best may not be there | By design: the two forms compare the same runs. The section says that it counts outdoor runs with an altitude profile |
 | R648 | Strength is the type `WeightTraining` alone (`STRENGTH_TYPES`, 8.6, pull request S of the curves, strength and conditions) | A CrossFit session or a circuit filed under another type stays in "Other", and the hours of strength read low | Open, the checker's ruling. The type can be put right at Intervals.icu; a wider list is the athlete's to ask |
 | R649 | "Other" means two things on Statistics: Volume leaves strength out of it, and Fitness, fatigue and form and Intensity still hold it (4.3, pull request S of the curves, strength and conditions) | The athlete compares two parts named alike and finds other hours, or looks for strength's fitness and finds it under Other | Open: said here and in `docs/using-it.md`, and on no screen. The two others go by the stored sport, which was left alone so that no number changed |

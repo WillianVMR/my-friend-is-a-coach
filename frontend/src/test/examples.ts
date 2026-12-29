@@ -1,5 +1,6 @@
 import type {
   AccountLanguage,
+  ActivityConditions,
   ActivityDetail,
   AdaptationPlanning,
   AdaptationReport,
@@ -60,6 +61,7 @@ import type {
   WellnessTrend,
 } from '../api/types'
 import activityCheckIn from './examples/activity-check-in.json'
+import activityConditions from './examples/activity-conditions.json'
 import activityFile from './examples/activity-file.json'
 import activityGarmin from './examples/activity-garmin.json'
 import activityRecording from './examples/activity-recording.json'
@@ -175,6 +177,7 @@ const checkedActivity: AsJson<ActivityDetail> = activity
 const checkedActivityRun: AsJson<ActivityDetail> = activityRun
 const checkedActivityFile: AsJson<ActivityDetail> = activityFile
 const checkedActivityCheckIn: AsJson<CheckIn> = activityCheckIn
+const checkedActivityConditions: AsJson<ActivityConditions> = activityConditions
 const checkedActivityRecording: AsJson<Recording> = activityRecording
 const checkedActivitySteady: AsJson<SteadyWork> = activitySteady
 const checkedActivityGarmin: AsJson<ActivityDetail> = activityGarmin
@@ -280,6 +283,9 @@ export const activityRecordingExample = checkedActivityRecording as Recording
 export const activitySteadyExample = checkedActivitySteady as SteadyWork
 /** How a workout went, answered: an effort and a feel, and no reason. */
 export const activityCheckInExample = checkedActivityCheckIn as CheckIn
+/** A ride by the weather record, marked hot by its check-in and at altitude by hand. */
+export const activityConditionsExample =
+  checkedActivityConditions as ActivityConditions
 /** An outdoor ride fetched from Garmin, which Intervals.icu has not. */
 export const activityGarminExample = checkedActivityGarmin as ActivityDetail
 /** What a file of a ride and a run became, the run being another recording of one here. */

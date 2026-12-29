@@ -127,6 +127,11 @@ export function formatWatts(watts: number): string {
   return `${whole().format(watts)} W`
 }
 
+/** A temperature in whole degrees Celsius: 24 °C, −5 °C. */
+export function formatDegrees(celsius: number): string {
+  return `${formatWhole(celsius)} °C`
+}
+
 /** Work the server gives in joules, in kilojoules to one decimal: 17.5 kJ. */
 export function formatKilojoules(joules: number): string {
   return `${formatNumber(joules / 1000)} kJ`

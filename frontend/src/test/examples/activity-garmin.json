@@ -41,5 +41,13 @@
   "copies": [],
   "flags": [],
   "planned": null,
-  "unplanned": false
+  "unplanned": false,
+  "conditions": {
+    "temperature_c": 26,
+    "temperature_source": "device",
+    "altitude_m": 748,
+    "hot": { "marked": false, "by": null, "removed": true },
+    "at_altitude": { "marked": false, "by": null, "removed": false },
+    "said": { "hot": false, "at_altitude": null, "temperature_c": null }
+  }
 }
