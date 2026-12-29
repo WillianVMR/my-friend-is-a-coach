@@ -1,9 +1,14 @@
 import { useEffect, useId, useRef, type FormEvent } from 'react'
 import { explain } from '../../api/explain'
 import { formatDayInFull } from '../../format'
+import { useWords } from '../../words/useLanguage'
+import { standingAlone } from '../planning/words'
 import styles from './settings.module.css'
+import { settingsWords } from './settingsWords'
+import { singleDaysWords } from './singleDaysWords'
 import { hasEmptyTime, type WindowDraft } from './windows'
 import { WindowRows } from './WindowRows'
+import { windowRowsWords } from './windowRowsWords'
 
 /** What stands in the form of a single day: its date and its rows as typed, nothing read into them. */
 export interface DayDraft {
@@ -44,6 +49,9 @@ export function DayForm({
   onSave: (event: FormEvent) => void
   onCancel: () => void
 }) {
+  const words = useWords(singleDaysWords)
+  const shared = useWords(settingsWords)
+  const rows = useWords(windowRowsWords)
   const form = useRef<HTMLFormElement>(null)
   const dayId = useId()
   const differsId = useId()
@@ -58,9 +66,7 @@ export function DayForm({
     <form
       ref={form}
       key={draft.opened}
-      aria-label={
-        changing === null ? 'Add a day' : `Change ${formatDayInFull(changing)}`
-      }
+      aria-label={changing === null ? words.add : words.changing(changing)}
       className={`${styles.confirming} ${styles.dayForm}`}
       tabIndex={-1}
       // The server says whether a day can be, in its own sentence.
@@ -69,7 +75,7 @@ export function DayForm({
     >
       {changing === null ? (
         <div className={`${styles.field} ${styles.whole}`}>
-          <label htmlFor={dayId}>Day</label>
+          <label htmlFor={dayId}>{words.day}</label>
           <input
             id={dayId}
             className={`${styles.input} ${styles.dayInput}`}
@@ -83,25 +89,20 @@ export function DayForm({
           />
           {differs && (
             <p id={differsId} className={styles.hint}>
-              This day already differs from the usual week. Saving replaces what
-              it has.
+              {words.differsAlready}
             </p>
           )}
         </div>
       ) : (
         <p className={`${styles.dayName} ${styles.whole}`}>
-          {formatDayInFull(changing)}
+          {standingAlone(formatDayInFull(changing))}
         </p>
       )}
-      <p className={`${styles.aside} ${styles.whole}`}>
-        A day saved with no window is a day you are not available.
-      </p>
-      <p className={`${styles.aside} ${styles.whole}`}>
-        No sport ticked: the window is for any sport.
-      </p>
+      <p className={`${styles.aside} ${styles.whole}`}>{words.noWindowSaved}</p>
+      <p className={`${styles.aside} ${styles.whole}`}>{rows.noSportTicked}</p>
       <div className={`${styles.dayRows} ${styles.whole}`}>
         <WindowRows
-          name={changing === null ? 'the day' : formatDayInFull(changing)}
+          name={changing === null ? rows.theDay : formatDayInFull(changing)}
           windows={draft.windows}
           disabled={sending}
           onChange={(windows) => onType({ windows })}
@@ -118,7 +119,7 @@ export function DayForm({
             hasEmptyTime(draft.windows)
           }
         >
-          Save
+          {shared.save}
         </button>
         <button
           type="button"
@@ -126,7 +127,7 @@ export function DayForm({
           disabled={sending}
           onClick={onCancel}
         >
-          Cancel
+          {shared.cancel}
         </button>
       </div>
       {failure !== null && (

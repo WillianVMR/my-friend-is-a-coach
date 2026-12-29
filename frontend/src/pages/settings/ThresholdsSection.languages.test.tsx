@@ -39,7 +39,7 @@ const SAID = [
       'A carga de um pedal é calculada com o FTP em vigor no dia dele, a de uma corrida com o ritmo de limiar e a de um treino de natação com o CSS; nos dias anteriores ao seu primeiro limiar, com o que o Intervals.icu registrou. A carga de uma corrida ou de um treino de natação só conta para seu condicionamento a partir do primeiro dia do seu próprio limiar: antes dele, conta a carga do próprio Intervals.icu. O plano gerado em Planejamento lê o FTP e o LTHR da bike, o ritmo de limiar da corrida e o CSS da natação, para os esportes que ele planeja. Uma carga por frequência cardíaca lê o LTHR e a frequência cardíaca máxima do esporte dela, os da bike para um pedal sem potência medida e para qualquer outra atividade, e só conta quando você tem os dois em vigor.',
     ],
     importFirst:
-      'Importe primeiro o histórico, em Intervals.icu, acima: não há limiar sem atleta, e não há atleta antes de chegar algum dado.',
+      'Importe primeiro o histórico, na seção Intervals.icu, acima: não há limiar sem atleta, e não há atleta antes de chegar algum dado.',
     sports: ['Bike', 'Corrida', 'Natação'],
     elsewhere: {
       both: 'Os limiares da corrida e da natação aparecem aqui quando você marcar Corrida ou Natação em Perfil, acima.',
@@ -177,7 +177,7 @@ const SAID = [
       'La carga de una salida en bici se calcula con el FTP vigente ese día, la de una sesión de carrera con el ritmo umbral y la de una sesión de natación con el CSS; en los días anteriores a tu primer umbral, con el que registró Intervals.icu. La carga de una sesión de carrera o de natación solo cuenta para tu condición física a partir del primer día de tu propio umbral: antes de él, cuenta la carga del propio Intervals.icu. El plan generado en Planificación lee el FTP y el LTHR de la bici, el ritmo umbral de la carrera a pie y el CSS de la natación, para los deportes que planifica. Una carga por frecuencia cardíaca lee el LTHR y la frecuencia cardíaca máxima de su deporte, los de la bici para una salida en bici sin potencia medida y para cualquier otra actividad, y solo cuenta cuando tus dos valores están vigentes.',
     ],
     importFirst:
-      'Importa primero el historial, en Intervals.icu, más arriba: no hay umbral sin atleta, y no hay atleta antes de que llegue algún dato.',
+      'Importa primero el historial, en la sección Intervals.icu, más arriba: no hay umbral sin atleta, y no hay atleta antes de que llegue algún dato.',
     sports: ['Bici', 'Carrera', 'Natación'],
     elsewhere: {
       both: 'Los umbrales de la carrera a pie y de la natación aparecerán aquí cuando marques Carrera o Natación en Perfil, más arriba.',

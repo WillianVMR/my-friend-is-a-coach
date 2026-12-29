@@ -20,12 +20,14 @@ import {
   useGoals,
   type Goal,
   type Goals,
-  type GoalState,
 } from '../../api/goals'
 import { Figures, type Figure } from '../../components/Figures'
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
-import { formatDay, formatDayInFull, formatKilometres } from '../../format'
+import { formatDayInFull, formatKilometres } from '../../format'
+import { wordsNow } from '../../words/catalog'
+import { useWords } from '../../words/useLanguage'
+import { planSportWords } from '../planning/planWords'
 import { EventForm } from './EventForm'
 import {
   givenBack,
@@ -34,19 +36,20 @@ import {
   storedEvent,
   type EventDraft,
 } from './eventDraft'
+import { disciplineWords, triathlonFormatWords } from './eventWords'
 import {
-  DISCIPLINE_NAMES,
-  focusBlockSentence,
-  FORMAT_NAMES,
-  LEG_NAMES,
-  lighterDaysInWords,
+  earlierGoalWords,
+  goalDoneWords,
+  goalSectionWords,
+  goalStateWords,
+} from './goalSectionWords'
+import {
+  eventPartWords,
+  LEGS,
+  lighterDaysWords,
   markerName,
   notPracticedSentence,
-  nowSentence,
-  REACHED,
-  sportName,
-  targetSentence,
-  testWeekSentence,
+  setGoalWords,
 } from './goalWords'
 import { Legs } from './Legs'
 import { MarkerForm } from './MarkerForm'
@@ -61,16 +64,16 @@ import {
 import { useReturnFocus } from './returnFocus'
 import { sectionName, type SectionId } from './sections'
 import styles from './settings.module.css'
+import { settingsWords } from './settingsWords'
+import { written } from './thresholdWords'
 
-/** What an earlier goal is, in words. The server says which. */
-const STATES: Record<GoalState, string> = {
-  in_force: 'in force',
-  past: 'past',
-  set_aside: 'set aside',
-}
+/** What the section says after a write went through, as a code: `doneSentence` has the words. */
+type Done = 'saved' | 'setAside' | 'takenBack'
 
-/** What the section says after a write went through. */
-type Done = 'Saved.' | 'Set aside.' | 'Taken back.'
+const doneSentence = (done: Done): string =>
+  done === 'saved'
+    ? wordsNow(settingsWords).saved
+    : wordsNow(goalDoneWords)[done]
 
 /**
  * The athlete's goals: the events they train for and the thresholds they
@@ -83,6 +86,7 @@ type Done = 'Saved.' | 'Set aside.' | 'Taken back.'
  * was typed can be a goal. The screen reads the lists in the order given.
  */
 export function GoalSection() {
+  const words = useWords(goalSectionWords)
   const headingId = useId()
   const heading = useRef<HTMLHeadingElement>(null)
   const asked = useGoals()
@@ -96,13 +100,8 @@ export function GoalSection() {
       <h2 ref={heading} id={headingId} className={styles.heading} tabIndex={-1}>
         {sectionName('goal')}
       </h2>
-      <p className={styles.lede}>
-        What you train for: the events and marker goals you set, or a base when
-        there is none.
-      </p>
-      <p className={styles.ledeNote}>
-        The plan generated on Planning reads the goals.
-      </p>
+      <p className={styles.lede}>{words.lede}</p>
+      <p className={styles.ledeNote}>{words.whatReadsThem}</p>
       {asked.isPending ? (
         <Pending />
       ) : asked.isError ? (
@@ -112,10 +111,7 @@ export function GoalSection() {
           onRetry={() => void asked.refetch()}
         />
       ) : asked.data.today === null ? (
-        <p className={styles.note}>
-          Import the history first, under Intervals.icu above: a goal belongs to
-          an athlete, and there is none before anything has come in.
-        </p>
+        <p className={styles.note}>{words.importFirst}</p>
       ) : (
         <Standing
           goals={asked.data}
@@ -151,6 +147,8 @@ function Standing({
   /** The section's heading: where the focus goes when nothing nearer is there. */
   heading: RefObject<HTMLHeadingElement | null>
 }) {
+  const words = useWords(goalSectionWords)
+  const set = useWords(setGoalWords)
   const client = useQueryClient()
   // Set an event and Set a marker goal, under the goals in force.
   const eventOpener = useRef<HTMLButtonElement>(null)
@@ -232,7 +230,7 @@ function Standing({
         draft.draft.id ??
         now.in_force.find((one) => !before.has(one.id))?.id ??
         null
-      took(now, 'Saved.')
+      took(now, 'saved')
       setDraft(null)
       closed(changer(saved), () => openerOf(kind).current)
     } catch (error) {
@@ -254,7 +252,7 @@ function Standing({
         kind === 'marker'
           ? await changeMarker(goal.id, { ...markerGivenBack(goal), status })
           : await changeEvent(goal.id, { ...givenBack(goal), status })
-      took(now, status === 'set_aside' ? 'Set aside.' : 'Taken back.')
+      took(now, status === 'set_aside' ? 'setAside' : 'takenBack')
       // The goal set aside is in the fold now: open it, so its Take back shows.
       if (status === 'set_aside') setEarlierOpen(true)
       // The button pressed is gone: a goal taken back has its Change, and the
@@ -374,12 +372,7 @@ function Standing({
         />
       ))}
       <div className={styles.goal}>
-        {goals.base !== null && (
-          <p className={styles.goalSays}>
-            No event or marker goal is set. The plan follows a base: structured
-            training with no event in sight.
-          </p>
-        )}
+        {goals.base !== null && <p className={styles.goalSays}>{words.base}</p>}
         {formFor(null) ?? (
           <div className={styles.goalButtons}>
             <button
@@ -394,7 +387,7 @@ function Standing({
                 }))
               }
             >
-              Set an event
+              {set.event}
             </button>
             <button
               ref={markerOpener}
@@ -408,14 +401,14 @@ function Standing({
                 }))
               }
             >
-              Set a marker goal
+              {set.marker}
             </button>
           </div>
         )}
       </div>
 
       <p role="status" className={styles.confirmed}>
-        {done}
+        {done !== null && doneSentence(done)}
       </p>
 
       {goals.earlier.length > 0 && (
@@ -426,7 +419,7 @@ function Standing({
         >
           <summary>
             <h3 id={earlierId} className={styles.subheading}>
-              Earlier goals
+              {words.earlier}
             </h3>
           </summary>
           <ul aria-labelledby={earlierId} className={styles.events}>
@@ -434,16 +427,7 @@ function Standing({
               <li key={one.id} className={styles.candidate}>
                 <span className={styles.thresholdName}>{goalName(one)}</span>
                 <span className={`${styles.holds} ${styles.since}`}>
-                  {whatItWas(one)}
-                  {one.date === null
-                    ? ''
-                    : one.type === 'marker'
-                      ? `test day ${formatDay(one.date)}, `
-                      : `${formatDay(one.date)}, `}
-                  {one.light_days === null
-                    ? ''
-                    : `${lighterDaysInWords(one.light_days)}, `}
-                  {STATES[one.state]}
+                  <EarlierLine goal={one} />
                 </span>
                 {one.can_take_back && (
                   <button
@@ -452,9 +436,7 @@ function Standing({
                     disabled={sending}
                     onClick={() => void move(one, 'active')}
                   >
-                    {/* The space stands outside the hidden part, or the name runs together. */}
-                    {'Take back '}
-                    <span className={styles.unseen}>{goalName(one)}</span>
+                    {words.takeBack(goalName(one))}
                   </button>
                 )}
                 {refused(one.id)}
@@ -500,6 +482,8 @@ function InForce({
   onSetAside: () => void
 }) {
   const nameId = useId()
+  const words = useWords(goalSectionWords)
+  const shared = useWords(settingsWords)
 
   return (
     <div role="group" aria-labelledby={nameId} className={styles.goal}>
@@ -516,7 +500,7 @@ function InForce({
             disabled={sending}
             onClick={onChange}
           >
-            Change
+            {shared.change}
           </button>
           <button
             type="button"
@@ -524,7 +508,7 @@ function InForce({
             disabled={sending}
             onClick={onSetAside}
           >
-            Set aside
+            {words.setAside}
           </button>
         </div>
       )}
@@ -539,50 +523,61 @@ function InForce({
  * 3, part 1), as given, with its own full stop.
  */
 function EventDetails({ event }: { event: Goal }) {
+  const words = useWords(goalSectionWords)
+  const parts = useWords(eventPartWords)
+  const lighterDays = useWords(lighterDaysWords)
+  const disciplines = useWords(disciplineWords)
+  const formats = useWords(triathlonFormatWords)
   const figures: Figure[] = []
   if (event.date !== null) {
-    figures.push({ name: 'Day', value: formatDayInFull(event.date) })
+    figures.push({ name: parts.day, value: formatDayInFull(event.date) })
   }
   if (event.discipline !== null) {
     figures.push({
-      name: 'Discipline',
-      value: DISCIPLINE_NAMES[event.discipline],
+      name: parts.discipline,
+      value: disciplines[event.discipline],
     })
   }
   if (event.format !== null) {
-    figures.push({ name: 'Format', value: FORMAT_NAMES[event.format] })
+    figures.push({ name: parts.format, value: formats[event.format] })
   }
   // A triathlon's legs, in race order, then its distance: the legs added up by the server.
-  for (const { leg, name } of LEG_NAMES) {
+  for (const leg of LEGS) {
     if (event.legs !== null) {
-      figures.push({ name, value: formatKilometres(event.legs[leg]) })
+      figures.push({
+        name: words[leg],
+        value: formatKilometres(event.legs[leg]),
+      })
     }
   }
   if (event.distance_km !== null) {
     figures.push({
-      name: 'Distance',
+      name: words.distance,
       value: formatKilometres(event.distance_km),
     })
   }
   if (event.duration !== null) {
     // As the server writes it: hours and minutes, "5:30".
-    figures.push({ name: 'Duration', value: event.duration })
+    figures.push({ name: parts.duration, value: event.duration })
   }
   if (event.priority !== null) {
     // A B event says its lighter days beside its letter: "B, 3 lighter days before".
     figures.push({
-      name: 'Priority',
+      name: parts.priority,
       value:
         event.light_days === null
           ? event.priority
-          : `${event.priority}, ${lighterDaysInWords(event.light_days)}`,
+          : words.priorityAndLighterDays(
+              event.priority,
+              lighterDays.before(event.light_days),
+            ),
     })
   }
   const notPracticed = notPracticedSentence(event.not_practiced)
 
   return (
     <>
-      <Figures label="The event" figures={figures} />
+      <Figures label={words.theEvent} figures={figures} />
       {notPracticed !== null && (
         <p className={styles.notPracticed}>{notPracticed}</p>
       )}
@@ -593,9 +588,7 @@ function EventDetails({ event }: { event: Goal }) {
       {event.id !== null && event.state === 'in_force' && (
         <p className={styles.raceDay}>
           <Link to={`/calendar/event/${event.id}`}>
-            {/* The space stands outside the hidden part, or the name runs together. */}
-            {'Race day '}
-            <span className={styles.unseen}>of {event.name}</span>
+            {words.raceDay(event.name ?? '')}
           </Link>
         </p>
       )}
@@ -614,39 +607,41 @@ function EventDetails({ event }: { event: Goal }) {
  * sentence is the server's.
  */
 function MarkerDetails({ goal }: { goal: Goal }) {
+  const words = useWords(goalSectionWords)
+  const sports = useWords(planSportWords)
   const sport = goal.sports[0]
   const notPracticed = notPracticedSentence(goal.not_practiced)
   const target =
     goal.marker === null || goal.target === null
       ? null
       : [
-          targetSentence(goal.marker, goal.target),
+          words.target(written(goal.marker, goal.target)),
           ...(goal.threshold_now === null
             ? []
-            : [nowSentence(goal.marker, goal.threshold_now)]),
-          ...(goal.reached === true ? [REACHED] : []),
+            : [words.now(written(goal.marker, goal.threshold_now))]),
+          ...(goal.reached === true ? [words.reached] : []),
         ].join(' ')
 
   return (
     <>
       {sport !== undefined && (
         <Figures
-          label="The marker goal"
-          figures={[{ name: 'Sport', value: sportName(sport) }]}
+          label={words.theMarkerGoal}
+          figures={[{ name: words.sport, value: sports[sport] }]}
         />
       )}
       <div className={styles.markerSays}>
         {goal.test_week_first_day !== null &&
           goal.test_week_last_day !== null && (
             <p>
-              {testWeekSentence(
+              {words.testWeek(
                 goal.test_week_first_day,
                 goal.test_week_last_day,
               )}
             </p>
           )}
         {goal.focus_weeks !== null && goal.block_first_day !== null && (
-          <p>{focusBlockSentence(goal.focus_weeks, goal.block_first_day)}</p>
+          <p>{words.focusBlock(goal.focus_weeks, goal.block_first_day)}</p>
         )}
         {target !== null && <p>{target}</p>}
         {notPracticed !== null && (
@@ -663,30 +658,42 @@ function MarkerDetails({ goal }: { goal: Goal }) {
   )
 }
 
+/** The line of an earlier goal: what it was, its day, a B event's lighter days, and what it is now. */
+function EarlierLine({ goal }: { goal: Goal }) {
+  const words = useWords(earlierGoalWords)
+  const states = useWords(goalStateWords)
+  const lighterDays = useWords(lighterDaysWords)
+
+  return words.line({
+    what: whatItWas(goal),
+    day:
+      goal.date === null
+        ? null
+        : goal.type === 'marker'
+          ? words.testDay(goal.date)
+          : words.eventDay(goal.date),
+    lighterDays:
+      goal.light_days === null ? null : lighterDays.before(goal.light_days),
+    state: states[goal.state],
+  })
+}
+
 /**
- * What an earlier goal was, before its day: an event's discipline, and a
- * triathlon's format and legs, "Triathlon, Olympic (swim 1.5 km, ride 40 km,
- * run 10 km), "; a marker goal's sport, "Bike, ".
+ * What an earlier goal was: an event's discipline, and a triathlon's format
+ * and legs, "Triathlon, Olympic (swim 1.5 km, ride 40 km, run 10 km)"; a
+ * marker goal's sport, "Bike". Null when the server gives none of them.
  */
 function whatItWas(goal: Goal): ReactNode {
   if (goal.type === 'marker') {
     const sport = goal.sports[0]
-    return sport === undefined ? '' : `${sportName(sport)}, `
+    return sport === undefined ? null : wordsNow(planSportWords)[sport]
   }
-  if (goal.discipline === null) return ''
-  const discipline = DISCIPLINE_NAMES[goal.discipline]
-  if (goal.format === null) return `${discipline}, `
-  return (
-    <>
-      {`${discipline}, ${FORMAT_NAMES[goal.format]}`}
-      {goal.legs !== null && (
-        <>
-          {' ('}
-          <Legs legs={goal.legs} />
-          {')'}
-        </>
-      )}
-      {', '}
-    </>
-  )
+  if (goal.discipline === null) return null
+  const discipline = wordsNow(disciplineWords)[goal.discipline]
+  if (goal.format === null) return discipline
+  const format = wordsNow(triathlonFormatWords)[goal.format]
+  const words = wordsNow(earlierGoalWords)
+  return goal.legs === null
+    ? words.triathlon(discipline, format)
+    : words.triathlonOfLegs(discipline, format, <Legs legs={goal.legs} />)
 }
