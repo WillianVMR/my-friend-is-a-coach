@@ -1,0 +1,270 @@
+"""The climbs of an outdoor ride or run, found on its recording: the rows of the climbs on
+the page of an activity (the activity's page, part 3).
+
+A pure function: no database and no clock. `ascents` takes the decoded channels of an
+activity and gives each climb with what it held. (`app.adaptation.weekly` has a `Climb` of
+its own, a template's levels, so a climb of the road is an `Ascent` here.) The rules:
+
+1. **The profile** is the grade factor's (`app.athlete.grade`), its own functions called
+   here: the altitude along the distance, a straight line between samples. Without one (no
+   altitude, no distance gained, or a road shorter than `WINDOW_M`) the climbs were not
+   looked for, and the answer is None. A road with no climb answers none, an empty tuple.
+2. **The grid.** The road is walked at a point every `GRID_M` metres from the profile's
+   first distance, a last partial step dropped. The height at a point is the mean of the
+   profile's altitude at the points from `WINDOW_M` / 2 before it to `WINDOW_M` / 2 after
+   it, `GRID_M` apart, each held inside the profile's two ends: one noisy sample then
+   neither starts nor ends a climb. Every rule below and every number of a row reads these
+   heights, so a row says the numbers the rule judged. They round the foot and the top of
+   a hill off, so a climb reads a little less steep than its road.
+3. **The walk** keeps a start, the lowest point while nothing was gained, and a top, the
+   highest point since. At a point that is no new high the climb ends when the road has
+   dropped more than `DIP_SHARE` of what was gained from the start to the top, or has gone
+   on from the top for more than `FLAT_SHARE` of the distance from the start to it. The end
+   of the road ends it too. It is the road from the start to the top, and the walk goes on
+   from the top: the whole road is walked, and no two climbs share any of it.
+4. **The flat ends are cut off.** While the first `WINDOW_M` metres rise less than
+   `TRIM_GRADIENT`, the start moves one point on; then the same at the end, the top moving
+   back. What gets shorter than `WINDOW_M` is no climb.
+5. **Kept** when it is at least `MIN_LENGTH_M` long and its gain over its length is at
+   least `MIN_GRADIENT`.
+6. **On the clock**, the recording's own (`app.adaptation.thinned`, rule 2). A climb starts
+   at the moment of the profile's first sample at or beyond its start, to the whole second
+   before, and ends at that of the first at or beyond its top, to the whole second after: a
+   moment that is a whole second is itself. Its seconds are its end less its start, so a
+   pause on the way up is counted. One that does not end after it starts, as when the whole
+   climb lies between two samples or the time goes backwards, has no place on the clock and
+   is left out.
+7. **What it held** is read as a repeat's window is (`app.adaptation.repeats`, rule 3, by
+   its own function), over the recording's seconds whose moment is from its start up to but
+   not including its end. A channel that is not as long as the time channel is none.
+
+Nothing is rounded but the two ends on the clock, and nothing is judged.
+"""
+
+import bisect
+import math
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+
+from app.adaptation.measured import Channel, laid, on_seconds
+from app.adaptation.repeats import held_in
+from app.adaptation.thinned import moments
+from app.athlete import grade
+from app.validation.violation import ON_THE_BOUND
+
+# A climb is at least 500 m long at an average of 3% or steeper: the rule Garmin publishes
+# for its bike computers. It is a product's rule, not a study's, and written for cycling;
+# the athlete accepted it for a run too, with the plan of the activity's page (picks 8.1
+# and 8.4).
+MIN_LENGTH_M = 500
+MIN_GRADIENT = 0.03
+
+# Where a climb ends and what is cut off its ends (pick 8.2). Ours: no source gives any of
+# the three. They are defaults until the athlete has run `app.athlete.climbs_check` and
+# accepted them.
+#
+# A climb goes on through a dip that gives back no more than this share of its gain,
+DIP_SHARE = 0.2
+# and through a stretch with no new high no longer than this share of its length so far.
+FLAT_SHARE = 1 / 3
+# Its two ends rise at least this much, over `WINDOW_M` metres.
+TRIM_GRADIENT = 0.02
+
+# The metres a height is averaged over: the window the grade factor reads a slope over,
+# settled there on made-up noisy runs. Nothing was measured on a bike.
+WINDOW_M = grade.WINDOW_M
+# How finely the road is walked, in metres. A technical step, chosen by the checker; no
+# source gives it. `WINDOW_M` / 2 is a whole number of these.
+GRID_M = 10
+
+# The grid points in half a window, and in a whole one.
+_HALF_WINDOW = WINDOW_M // 2 // GRID_M
+_WINDOW = 2 * _HALF_WINDOW
+
+SECONDS_PER_HOUR = 3600
+
+
+@dataclass(frozen=True)
+class Ascent:
+    """One climb. Metres, and nothing rounded but the two whole seconds."""
+
+    # Along the recording's distance.
+    start_m: float
+    end_m: float
+    # The heights of the grid at its start and at its top.
+    start_height: float
+    top_height: float
+    # Whole seconds on the recording's own clock, pauses included.
+    starts_at: int
+    ends_at: int
+    # Over its span; None without a reading, or without the channel.
+    heart_rate: float | None
+    power: float | None
+    # Seconds per kilometre.
+    pace: float | None
+
+    @property
+    def length(self) -> float:
+        return self.end_m - self.start_m
+
+    @property
+    def gain(self) -> float:
+        return self.top_height - self.start_height
+
+    @property
+    def gradient(self) -> float:
+        """Its gain over its length, a fraction."""
+        return self.gain / self.length
+
+    @property
+    def seconds(self) -> int:
+        """How long it took on the clock, a pause counted."""
+        return self.ends_at - self.starts_at
+
+
+def climb_rate(gain: float, seconds: int) -> float:
+    """The metres climbed per hour of the clock."""
+    return gain * SECONDS_PER_HOUR / seconds
+
+
+def ascents(
+    time: Sequence[float],
+    distance: Sequence[float],
+    altitude: Sequence[float],
+    *,
+    heart_rate: Sequence[float] | None = None,
+    power: Sequence[float] | None = None,
+    speed: Sequence[float] | None = None,
+    min_length_m: float = MIN_LENGTH_M,
+    min_gradient: float = MIN_GRADIENT,
+    dip_share: float = DIP_SHARE,
+    flat_share: float = FLAT_SHARE,
+    trim_gradient: float = TRIM_GRADIENT,
+) -> tuple[Ascent, ...] | None:
+    """The climbs of the road in order; None when there is no profile to look for them on.
+
+    The channels are the stored ones, NaN where a sample is missing; `distance` and
+    `altitude` in metres, `speed` in metres per second, read for the pace.
+    """
+    profile = grade.profile_of(grade.rises_of(time, distance, altitude), WINDOW_M)
+    if profile is None:
+        return None
+    at, _ = profile
+    heights = _grid(*profile)
+
+    found = []
+    for start, top in _walked(heights, dip_share=dip_share, flat_share=flat_share):
+        ends = _trimmed(heights, start, top, trim_gradient)
+        if ends is None:
+            continue
+        start, top = ends
+        length = (top - start) * GRID_M
+        gain = heights[top] - heights[start]
+        if length >= min_length_m - ON_THE_BOUND and gain / length >= min_gradient - ON_THE_BOUND:
+            found.append((start, top))
+    if not found:
+        return ()
+
+    # The moment of each distance reached: the profile takes the first sample at it.
+    reached: dict[float, float] = {}
+    for moment, point in zip(time, distance, strict=False):
+        if math.isfinite(moment):
+            reached.setdefault(point, moment)
+
+    def moment_at(point: float) -> float:
+        return reached[at[min(bisect.bisect_left(at, point - ON_THE_BOUND), len(at) - 1)]]
+
+    spans = on_seconds(time)
+    clock = moments(time)
+    given: Mapping[Channel, Sequence[float] | None] = {
+        "heart_rate": heart_rate,
+        "power": power,
+        "pace": speed,
+    }
+    seconds = {
+        channel: laid(samples, spans)
+        for channel, samples in given.items()
+        if samples is not None and len(samples) == len(time)
+    }
+
+    climbs = []
+    for start, top in found:
+        start_m, end_m = at[0] + start * GRID_M, at[0] + top * GRID_M
+        starts_at, ends_at = math.floor(moment_at(start_m)), math.ceil(moment_at(end_m))
+        if ends_at <= starts_at:
+            continue
+        inside = [index for index, one in enumerate(clock) if starts_at <= one < ends_at]
+        held = {
+            channel: held_in(channel, [readings[index] for index in inside])
+            for channel, readings in seconds.items()
+        }
+        climbs.append(
+            Ascent(
+                start_m=start_m,
+                end_m=end_m,
+                start_height=heights[start],
+                top_height=heights[top],
+                starts_at=starts_at,
+                ends_at=ends_at,
+                heart_rate=held.get("heart_rate"),
+                power=held.get("power"),
+                pace=held.get("pace"),
+            )
+        )
+    return tuple(climbs)
+
+
+def _grid(at: Sequence[float], height: Sequence[float]) -> list[float]:
+    """The height at each point of the grid (rule 2)."""
+    # A road that is a whole number of steps on paper is one here too.
+    steps = math.floor((at[-1] - at[0]) / GRID_M + ON_THE_BOUND)
+    # The points a mean reads are the grid's own, and those past the two ends, where
+    # `height_at` holds the profile's first and last altitudes.
+    read = [
+        grade.height_at(at, height, at[0] + point * GRID_M)
+        for point in range(-_HALF_WINDOW, steps + _HALF_WINDOW + 1)
+    ]
+    readings = _WINDOW + 1
+    return [sum(read[point : point + readings]) / readings for point in range(steps + 1)]
+
+
+def _walked(
+    heights: Sequence[float], *, dip_share: float, flat_share: float
+) -> list[tuple[int, int]]:
+    """Each start and top the walk closes, as points of the grid (rule 3)."""
+    closed = []
+    start = top = 0
+    here = 1
+    while here < len(heights):
+        if heights[here] > heights[top]:
+            top = here
+        elif top == start:
+            # Nothing gained yet: a lower point is the start, and so is one as high, which
+            # is the walk going one step on.
+            start = top = here
+        elif (
+            heights[top] - heights[here]
+            > dip_share * (heights[top] - heights[start]) + ON_THE_BOUND
+            or here - top > flat_share * (top - start) + ON_THE_BOUND
+        ):
+            closed.append((start, top))
+            start = here = top
+        here += 1
+    if top > start:
+        closed.append((start, top))
+        # What follows the top is short, but it is road: it is walked like the rest.
+        rest = _walked(heights[top:], dip_share=dip_share, flat_share=flat_share)
+        closed.extend((top + one, top + other) for one, other in rest)
+    return closed
+
+
+def _trimmed(
+    heights: Sequence[float], start: int, top: int, trim_gradient: float
+) -> tuple[int, int] | None:
+    """The climb without its flat ends, None when less than a window is left (rule 4)."""
+    least = trim_gradient * WINDOW_M - ON_THE_BOUND
+    while top - start >= _WINDOW and heights[start + _WINDOW] - heights[start] < least:
+        start += 1
+    while top - start >= _WINDOW and heights[top] - heights[top - _WINDOW] < least:
+        top -= 1
+    return (start, top) if top - start >= _WINDOW else None
