@@ -9,9 +9,10 @@ Nothing it answers is stored. The rules, in this order:
    called here (`on_seconds`, `laid`): a sample stands for the seconds until the next one,
    and a pause is no time. Where each second is on the recording's own clock, pauses
    included, is `app.adaptation.thinned.moments`.
-2. **The stretch** is every second after the first `warm_up_seconds` recorded: a pause in the
-   warm-up does not shorten it. Its span on the clock goes from its earliest moment to its
-   latest plus one second. No second left is `too_short`.
+2. **The stretch** is every second after the first `warm_up_seconds` recorded and before the
+   last `cool_down_seconds` recorded: a pause in either does not shorten it. Its span on the
+   clock goes from its earliest moment to its latest plus one second. No second left is
+   `too_short`.
 3. **A reading.** A second is kept when its power is a number, not negative and no spike, its
    heart rate a number at or above the floor of the stream checks, and its place on the clock
    is known. Zero watts is a reading.
@@ -45,6 +46,9 @@ from app.validation.violation import ON_THE_BOUND
 # Left out of the start of the recording, in seconds recorded: the heart rate is still
 # climbing to the work.
 WARM_UP_SECONDS = 600
+# Left out of the end of the recording, in seconds recorded: nothing, by default. Only the check
+# asks with another value.
+COOL_DOWN_SECONDS = 0
 # The fewest seconds kept: 40 minutes, so a half is 20.
 KEPT_SECONDS_MIN = 2400
 # The largest share of the stretch's seconds that may have no reading.
@@ -66,6 +70,7 @@ class Limits:
     missing_share_max: float = MISSING_SHARE_MAX
     halves_apart_max: float = HALVES_APART_MAX
     variability_max: float = VARIABILITY_MAX
+    cool_down_seconds: int = COOL_DOWN_SECONDS
 
 
 DEFAULTS = Limits()
@@ -117,14 +122,16 @@ def assess(
     heart-rate dropout, on the recording's own clock. The caller leaves the other kind out: a
     power spike is no reading by rule 3, and nothing more.
 
-    Raises a ValueError for a channel that is not as long as the time channel.
+    Raises a ValueError for a channel that is not as long as the time channel, and for a
+    warm-up or a cool-down below zero.
     """
     if not len(time) == len(power) == len(heart_rate):
         raise ValueError("every channel of an activity is as long as its time channel")
+    if limits.warm_up_seconds < 0 or limits.cool_down_seconds < 0:
+        raise ValueError("a warm-up and a cool-down are not negative")
     spans = on_seconds(time)
-    stretch = list(zip(moments(time), laid(power, spans), laid(heart_rate, spans), strict=True))[
-        limits.warm_up_seconds :
-    ]
+    recorded = list(zip(moments(time), laid(power, spans), laid(heart_rate, spans), strict=True))
+    stretch = recorded[limits.warm_up_seconds : max(len(recorded) - limits.cool_down_seconds, 0)]
     if not stretch:
         return NotMeasured("too_short")
 
