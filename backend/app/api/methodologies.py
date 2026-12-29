@@ -58,14 +58,14 @@ class MethodologyMeantFor(BaseModel):
     # when it names none.
     formats: list[NamedFormat] | None
     # The model's own sentence (`MeantFor.describe`).
-    sentence: str
+    sentence: Sentence
 
 
 class MethodologySummary(BaseModel):
     id: str
-    name: str
+    name: Sentence
     version: int
-    summary: str
+    summary: Sentence
     sports: list[Sport]
     # What the file is meant for; null for a file meant for anything (long distance,
     # stage 3).
@@ -92,6 +92,7 @@ class MethodologyChoice(BaseModel):
 
 
 class MethodologySource(BaseModel):
+    # As published, in every language.
     title: str
     author: str
     year: int | None
@@ -129,7 +130,7 @@ class MethodologyDoubleDays(BaseModel):
     per_week_max: int
     # Whole hours from the end of the day's first session to the start of its second.
     hours_between_min: int
-    sentence: str
+    sentence: Sentence
 
 
 class MethodologyKeySessions(BaseModel):
@@ -142,8 +143,8 @@ class MethodologyKeySessions(BaseModel):
 
 class MethodologyTemplate(BaseModel):
     id: str
-    name: str
-    description: str
+    name: Sentence
+    description: Sentence
     # A key session, or an easy one that fills the week.
     kind: Literal["key", "fill"]
     sport: Sport
@@ -151,7 +152,7 @@ class MethodologyTemplate(BaseModel):
     category: Category
     # The sentence of a key template's heart rate ceiling (`HrCeiling.describe`);
     # null for a template without one and for every fill template.
-    hr_ceiling: str | None
+    hr_ceiling: Sentence | None
     # The triathlon format a key template is for; null for one of every distance and
     # for every fill template (long distance, stage 3).
     distance: NamedFormat | None
@@ -170,7 +171,7 @@ class MethodologyRule(BaseModel):
     rule: str
     # The check of spec 11.1 it bounds.
     invariant: str
-    sentence: str
+    sentence: Sentence
 
 
 class MethodologyPhase(BaseModel):
@@ -181,7 +182,7 @@ class MethodologyPhase(BaseModel):
     per_week_min: int
     per_week_max: int
     # The sentence of the phase's load progression.
-    progression: str
+    progression: Sentence
     # The phase's double threshold days, merged; null for a phase whose file plans
     # none (double-threshold days, stage 3).
     double_days: MethodologyDoubleDays | None
@@ -195,9 +196,9 @@ class MethodologyPhase(BaseModel):
 
 class MethodologyDetail(BaseModel):
     id: str
-    name: str
+    name: Sentence
     version: int
-    summary: str
+    summary: Sentence
     sports: list[Sport]
     # What the file is meant for; null for a file meant for anything (long distance,
     # stage 3).
@@ -211,7 +212,7 @@ class MethodologyDetail(BaseModel):
     templates: list[MethodologyTemplate]
     long_session: list[LongSessionShare]
     # The sentence of the load progression.
-    progression: str
+    progression: Sentence
     # In the file's order.
     rules: list[MethodologyRule]
     # Only the phases the file has, in the order base, build, peak, taper.

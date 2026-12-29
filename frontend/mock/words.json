@@ -1030,6 +1030,111 @@
     "es": "El nombre debe tener de 1 a {longest} caracteres"
   },
   {
+    "en": "That methodology is not installed",
+    "pt": "Essa metodologia não está instalada",
+    "es": "Esa metodología no está instalada"
+  },
+  {
+    "en": "Polarized 80/20",
+    "pt": "Polarizado 80/20",
+    "es": "Polarizado 80/20"
+  },
+  {
+    "en": "Pyramidal",
+    "pt": "Piramidal",
+    "es": "Piramidal"
+  },
+  {
+    "en": "Norwegian",
+    "pt": "Norueguês",
+    "es": "Noruego"
+  },
+  {
+    "en": "Long distance",
+    "pt": "Longa distância",
+    "es": "Larga distancia"
+  },
+  {
+    "en": "Most training time at low intensity, a small share at high intensity, and as little as possible in between. For the bike, the run and the swim.",
+    "pt": "A maior parte do tempo de treino em intensidade baixa, uma proporção pequena em intensidade alta e o mínimo possível entre as duas. Para a bike, a corrida e a natação.",
+    "es": "La mayor parte del tiempo de entrenamiento en intensidad baja, una proporción pequeña en intensidad alta y lo mínimo posible entre las dos. Para la bici, la carrera a pie y la natación."
+  },
+  {
+    "en": "Most training time at low intensity, a clear share at moderate intensity around threshold, and the smallest share at high intensity. For the bike, the run and the swim.",
+    "pt": "A maior parte do tempo de treino em intensidade baixa, uma proporção clara em intensidade moderada, em torno do limiar, e a menor proporção em intensidade alta. Para a bike, a corrida e a natação.",
+    "es": "La mayor parte del tiempo de entrenamiento en intensidad baja, una proporción clara en intensidad moderada, en torno al umbral, y la proporción más pequeña en intensidad alta. Para la bici, la carrera a pie y la natación."
+  },
+  {
+    "en": "Most training time at low intensity, with frequent threshold work held just below threshold by power, pace and a heart rate ceiling, and a small share at high intensity. Single threshold sessions, and double-threshold days, two short threshold sessions on one day, on the weekdays the athlete names. An approximation of the Norwegian method without lactate control. For the bike, the run and the swim.",
+    "pt": "A maior parte do tempo de treino em intensidade baixa, com esforços de limiar frequentes, mantidos logo abaixo do limiar pela potência, pelo ritmo e por um teto de frequência cardíaca, e uma proporção pequena em intensidade alta. Treinos simples de limiar e dias de limiar duplo, com dois treinos curtos de limiar no mesmo dia, nos dias da semana que você indicar. Uma aproximação do método norueguês sem controle de lactato. Para a bike, a corrida e a natação.",
+    "es": "La mayor parte del tiempo de entrenamiento en intensidad baja, con trabajo de umbral frecuente, mantenido justo por debajo del umbral mediante la potencia, el ritmo y un techo de frecuencia cardíaca, y una proporción pequeña en intensidad alta. Sesiones simples de umbral y días de doble umbral, con dos sesiones cortas de umbral en un mismo día, los días de la semana que tú indiques. Una aproximación al método noruego sin control de lactato. Para la bici, la carrera a pie y la natación."
+  },
+  {
+    "en": "Pyramidal's general training, then eight race-specific weeks of race-pace sessions and long sessions that end with a block at race effort, and a two-week taper. For a half or a full distance triathlon.",
+    "pt": "O treinamento geral da metodologia Piramidal, depois oito semanas específicas de prova, com treinos em ritmo de prova e treinos longos que terminam com um bloco em esforço de prova, e um polimento de duas semanas. Para um triathlon de meia distância ou de distância completa.",
+    "es": "El entrenamiento general de la metodología Piramidal, después ocho semanas específicas de competición, con sesiones a ritmo de competición y sesiones largas que terminan con un bloque a esfuerzo de competición, y un afinamiento de dos semanas. Para un triatlón de media distancia o de distancia completa."
+  },
+  {
+    "en": "Meant for a half or a full distance triathlon.",
+    "pt": "Pensada para um triathlon de meia distância ou de distância completa.",
+    "es": "Pensada para un triatlón de media distancia o de distancia completa."
+  },
+  {
+    "en": "Double threshold days: two threshold sessions on one day, on the weekdays the athlete names, in build weeks only, each at its template's first level, the second starting at least 6 hours after the first ends; at most 2 double days a week.",
+    "pt": "Dias de limiar duplo: dois treinos de limiar no mesmo dia, nos dias da semana que você indicar, só em semanas de construção, cada um no primeiro nível do modelo dele, o segundo começando pelo menos 6 horas depois do fim do primeiro; no máximo 2 dias de limiar duplo por semana.",
+    "es": "Días de doble umbral: dos sesiones de umbral en un mismo día, los días de la semana que tú indiques, solo en semanas de construcción, cada una en el primer nivel de su plantilla, y la segunda empieza al menos 6 horas después del final de la primera; 2 días de doble umbral por semana como máximo."
+  },
+  {
+    "en": "A heart rate ceiling on every work step: 5 beats below LTHR.",
+    "pt": "Um teto de frequência cardíaca em cada etapa de esforço: 5 batimentos abaixo do LTHR.",
+    "es": "Un techo de frecuencia cardíaca en cada paso de trabajo: 5 latidos por debajo del LTHR."
+  },
+  {
+    "en": "Three weeks of building, each 6% above the build week before it, then one lighter week at 65% of the last build week.",
+    "pt": "Três semanas de construção, cada uma 6% acima da semana de construção anterior, e depois uma semana mais leve, com 65% da última semana de construção.",
+    "es": "Tres semanas de construcción, cada una un 6 % por encima de la semana de construcción anterior, y luego una semana más suave, al 65 % de la última semana de construcción."
+  },
+  {
+    "en": "Two weeks of tapering, at 65% then 45% of the load of the last week before the taper, keeping the intensity.",
+    "pt": "Duas semanas de polimento, com 65% e depois 45% da carga da última semana antes do polimento, mantendo a intensidade.",
+    "es": "Dos semanas de afinamiento, al 65 % y luego al 45 % de la carga de la última semana antes del afinamiento, manteniendo la intensidad."
+  },
+  {
+    "en": "At most one hard day in a row.",
+    "pt": "Dias fortes seguidos: no máximo um.",
+    "es": "Días fuertes seguidos: uno como máximo."
+  },
+  {
+    "en": "At least 48 hours between two key sessions.",
+    "pt": "Pelo menos 48 horas entre dois treinos-chave.",
+    "es": "Al menos 48 horas entre dos sesiones clave."
+  },
+  {
+    "en": "At least 44 hours between two key sessions.",
+    "pt": "Pelo menos 44 horas entre dois treinos-chave.",
+    "es": "Al menos 44 horas entre dos sesiones clave."
+  },
+  {
+    "en": "Fitness rises by at most 5 a week.",
+    "pt": "O condicionamento aumenta no máximo 5 por semana.",
+    "es": "La condición física aumenta 5 por semana como máximo."
+  },
+  {
+    "en": "At most two sessions on a day.",
+    "pt": "No máximo dois treinos em um dia.",
+    "es": "Dos sesiones en un día como máximo."
+  },
+  {
+    "en": "Key bike sessions above low intensity are ridden on the trainer, by power.",
+    "pt": "Os treinos-chave de bike acima da intensidade baixa são feitos no rolo, por potência.",
+    "es": "Las sesiones clave de bici por encima de la intensidad baja se hacen en rodillo, por potencia."
+  },
+  {
+    "en": "A recovery week at least every four weeks.",
+    "pt": "Uma semana de recuperação pelo menos a cada quatro semanas.",
+    "es": "Una semana de recuperación al menos cada cuatro semanas."
+  },
+  {
     "en": "The long ride and the rest day cannot be the same day",
     "pt": "O pedal longo e o dia de descanso não podem ser no mesmo dia",
     "es": "La salida larga en bici y el día de descanso no pueden ser el mismo día"
@@ -1893,6 +1998,326 @@
     "en": "{gone} of the {stored} activities stored for this period are missing from Intervals.icu. Nothing was changed. If they really are gone, import the history and confirm the deletions",
     "pt": "Atividades salvas deste período que faltam no Intervals.icu: {gone} de {stored}. Nada foi alterado. Se o que falta realmente não existe mais, importe o histórico e confirme as exclusões",
     "es": "Actividades guardadas de este período que faltan en Intervals.icu: {gone} de {stored}. No se modificó nada. Si lo que falta realmente ya no existe, importa el historial y confirma las eliminaciones"
+  },
+  {
+    "en": "Short intervals",
+    "pt": "Intervalos curtos",
+    "es": "Intervalos cortos"
+  },
+  {
+    "en": "Long intervals",
+    "pt": "Intervalos longos",
+    "es": "Intervalos largos"
+  },
+  {
+    "en": "Threshold intervals",
+    "pt": "Intervalos de limiar",
+    "es": "Intervalos de umbral"
+  },
+  {
+    "en": "VO2max intervals",
+    "pt": "Intervalos de VO2max",
+    "es": "Intervalos de VO2max"
+  },
+  {
+    "en": "Threshold 8-minute repeats",
+    "pt": "Limiar, tiros de 8 min",
+    "es": "Umbral, series de 8 min"
+  },
+  {
+    "en": "Threshold 12-minute repeats",
+    "pt": "Limiar, tiros de 12 min",
+    "es": "Umbral, series de 12 min"
+  },
+  {
+    "en": "Short run intervals",
+    "pt": "Intervalos curtos, corrida",
+    "es": "Intervalos cortos, carrera"
+  },
+  {
+    "en": "Long run intervals",
+    "pt": "Intervalos longos, corrida",
+    "es": "Intervalos largos, carrera"
+  },
+  {
+    "en": "Tempo intervals",
+    "pt": "Intervalos em ritmo tempo run",
+    "es": "Intervalos a ritmo tempo"
+  },
+  {
+    "en": "VO2max run intervals",
+    "pt": "Intervalos de VO2max, corrida",
+    "es": "Intervalos de VO2max, carrera"
+  },
+  {
+    "en": "Threshold 6-minute run repeats",
+    "pt": "Limiar, tiros de 6 min, corrida",
+    "es": "Umbral, series de 6 min, carrera"
+  },
+  {
+    "en": "Threshold 3-minute run repeats",
+    "pt": "Limiar, tiros de 3 min, corrida",
+    "es": "Umbral, series de 3 min, carrera"
+  },
+  {
+    "en": "Short swim intervals",
+    "pt": "Intervalos curtos, natação",
+    "es": "Intervalos cortos, natación"
+  },
+  {
+    "en": "Long swim intervals",
+    "pt": "Intervalos longos, natação",
+    "es": "Intervalos largos, natación"
+  },
+  {
+    "en": "CSS hundreds",
+    "pt": "Tiros de cem metros em CSS",
+    "es": "Series de cien metros a CSS"
+  },
+  {
+    "en": "VO2max swim intervals",
+    "pt": "Intervalos de VO2max, natação",
+    "es": "Intervalos de VO2max, natación"
+  },
+  {
+    "en": "Threshold 100 m swim repeats",
+    "pt": "Limiar, tiros de 100 m, natação",
+    "es": "Umbral, series de 100 m, natación"
+  },
+  {
+    "en": "Threshold 200 m swim repeats",
+    "pt": "Limiar, tiros de 200 m, natação",
+    "es": "Umbral, series de 200 m, natación"
+  },
+  {
+    "en": "Long ride with a late race block",
+    "pt": "Pedal longo, bloco final de prova",
+    "es": "Salida larga, bloque final de competición"
+  },
+  {
+    "en": "Long ride with a late Ironman block",
+    "pt": "Pedal longo, bloco final de Ironman",
+    "es": "Salida larga, bloque final de Ironman"
+  },
+  {
+    "en": "Half distance race-pace ride",
+    "pt": "Pedal em ritmo de meia distância",
+    "es": "Bici a ritmo de media distancia"
+  },
+  {
+    "en": "Long run with a late race block",
+    "pt": "Corrida longa, bloco final de prova",
+    "es": "Rodaje largo, bloque final de competición"
+  },
+  {
+    "en": "Long run with a late Ironman block",
+    "pt": "Corrida longa, bloco final de Ironman",
+    "es": "Rodaje largo, bloque final de Ironman"
+  },
+  {
+    "en": "Half distance race-pace run",
+    "pt": "Corrida em ritmo de meia distância",
+    "es": "Carrera a ritmo de media distancia"
+  },
+  {
+    "en": "Half distance race-pace swim",
+    "pt": "Natação em ritmo de meia distância",
+    "es": "Natación a ritmo de media distancia"
+  },
+  {
+    "en": "Full distance race-pace swim",
+    "pt": "Natação em ritmo de distância completa",
+    "es": "Natación a ritmo de distancia completa"
+  },
+  {
+    "en": "Endurance ride indoors",
+    "pt": "Pedal de endurance no rolo",
+    "es": "Resistencia en rodillo"
+  },
+  {
+    "en": "Endurance ride outdoors",
+    "pt": "Pedal de endurance ao ar livre",
+    "es": "Resistencia en bici al aire libre"
+  },
+  {
+    "en": "Endurance run outdoors",
+    "pt": "Rodagem ao ar livre",
+    "es": "Rodaje al aire libre"
+  },
+  {
+    "en": "Endurance run on the treadmill",
+    "pt": "Rodagem na esteira",
+    "es": "Rodaje en cinta"
+  },
+  {
+    "en": "Endurance swim in the pool",
+    "pt": "Natação de endurance na piscina",
+    "es": "Resistencia en piscina"
+  },
+  {
+    "en": "Endurance swim in open water",
+    "pt": "Natação de endurance em águas abertas",
+    "es": "Resistencia en aguas abiertas"
+  },
+  {
+    "en": "FTP test, 20 minutes",
+    "pt": "Teste de FTP, 20 min",
+    "es": "Test de FTP, 20 min"
+  },
+  {
+    "en": "Run threshold test, 30 minutes",
+    "pt": "Teste de limiar na corrida, 30 min",
+    "es": "Test de umbral en carrera, 30 min"
+  },
+  {
+    "en": "CSS test, 400 m and 200 m",
+    "pt": "Teste de CSS, 400 m e 200 m",
+    "es": "Test de CSS, 400 m y 200 m"
+  },
+  {
+    "en": "Repeats of four to five minutes above FTP with easy spinning between, after a long warm-up. More or longer repeats at each level.",
+    "pt": "Tiros de quatro a cinco minutos acima do FTP, com pedal leve entre eles, depois de um aquecimento longo. Mais tiros ou tiros mais longos a cada nível.",
+    "es": "Series de cuatro a cinco minutos por encima del FTP, con pedaleo suave entre ellas, después de un calentamiento largo. Más series o series más largas en cada nivel."
+  },
+  {
+    "en": "Repeats of eight minutes just above FTP with two easy minutes between, after a long warm-up. One more repeat at each level.",
+    "pt": "Tiros de oito minutos logo acima do FTP, com dois minutos leves entre eles, depois de um aquecimento longo. Um tiro a mais a cada nível.",
+    "es": "Series de ocho minutos justo por encima del FTP, con dos minutos suaves entre ellas, después de un calentamiento largo. Una serie más en cada nivel."
+  },
+  {
+    "en": "Repeats of six to eight minutes just below FTP with two easy minutes between, after a long warm-up. More or longer repeats at each level.",
+    "pt": "Tiros de seis a oito minutos logo abaixo do FTP, com dois minutos leves entre eles, depois de um aquecimento longo. Mais tiros ou tiros mais longos a cada nível.",
+    "es": "Series de seis a ocho minutos justo por debajo del FTP, con dos minutos suaves entre ellas, después de un calentamiento largo. Más series o series más largas en cada nivel."
+  },
+  {
+    "en": "Repeats of eight minutes just under FTP with two easy minutes between, after a long warm-up. Hold the effort controlled and under threshold, and heart rate at or below the ceiling; if easing off does not bring it back under, end the session there. One more repeat at each level.",
+    "pt": "Tiros de oito minutos logo abaixo do FTP, com dois minutos leves entre eles, depois de um aquecimento longo. Mantenha o esforço controlado e abaixo do limiar, e a frequência cardíaca no teto ou abaixo dele; se diminuir a intensidade não fizer com que ela volte a ficar abaixo do teto, encerre o treino ali. Um tiro a mais a cada nível.",
+    "es": "Series de ocho minutos justo por debajo del FTP, con dos minutos suaves entre ellas, después de un calentamiento largo. Mantén el esfuerzo controlado y por debajo del umbral, y la frecuencia cardíaca en el techo o por debajo de él; si bajar la intensidad no hace que vuelva a quedar por debajo del techo, termina la sesión ahí. Una serie más en cada nivel."
+  },
+  {
+    "en": "Repeats of twelve minutes just under FTP with two easy minutes between, after a long warm-up. Hold the effort controlled and under threshold, and heart rate at or below the ceiling; if easing off does not bring it back under, end the session there. One more repeat at each level.",
+    "pt": "Tiros de doze minutos logo abaixo do FTP, com dois minutos leves entre eles, depois de um aquecimento longo. Mantenha o esforço controlado e abaixo do limiar, e a frequência cardíaca no teto ou abaixo dele; se diminuir a intensidade não fizer com que ela volte a ficar abaixo do teto, encerre o treino ali. Um tiro a mais a cada nível.",
+    "es": "Series de doce minutos justo por debajo del FTP, con dos minutos suaves entre ellas, después de un calentamiento largo. Mantén el esfuerzo controlado y por debajo del umbral, y la frecuencia cardíaca en el techo o por debajo de él; si bajar la intensidad no hace que vuelva a quedar por debajo del techo, termina la sesión ahí. Una serie más en cada nivel."
+  },
+  {
+    "en": "Repeats of twelve to twenty minutes at half distance race power with three easy minutes between, after a long warm-up. More or longer repeats at each level.",
+    "pt": "Tiros de doze a vinte minutos em potência de prova de meia distância, com três minutos leves entre eles, depois de um aquecimento longo. Mais tiros ou tiros mais longos a cada nível.",
+    "es": "Series de doce a veinte minutos a potencia de competición de media distancia, con tres minutos suaves entre ellas, después de un calentamiento largo. Más series o series más largas en cada nivel."
+  },
+  {
+    "en": "A long easy ride outdoors by heart rate that ends with a block at half distance race effort, then ten easy minutes. Longer at each level.",
+    "pt": "Um pedal longo e leve ao ar livre, por frequência cardíaca, que termina com um bloco em esforço de prova de meia distância e depois dez minutos leves. Mais longo a cada nível.",
+    "es": "Una salida larga y suave en bici al aire libre, por frecuencia cardíaca, que termina con un bloque a esfuerzo de competición de media distancia y luego diez minutos suaves. Más larga en cada nivel."
+  },
+  {
+    "en": "A long easy ride outdoors by heart rate that ends with a block at full distance race effort, then ten easy minutes. Longer at each level.",
+    "pt": "Um pedal longo e leve ao ar livre, por frequência cardíaca, que termina com um bloco em esforço de prova de distância completa e depois dez minutos leves. Mais longo a cada nível.",
+    "es": "Una salida larga y suave en bici al aire libre, por frecuencia cardíaca, que termina con un bloque a esfuerzo de competición de distancia completa y luego diez minutos suaves. Más larga en cada nivel."
+  },
+  {
+    "en": "Repeats of four minutes faster than threshold pace with easy running between, after a long warm-up. One more repeat at each level.",
+    "pt": "Tiros de quatro minutos mais rápidos que o ritmo de limiar, com corrida leve entre eles, depois de um aquecimento longo. Um tiro a mais a cada nível.",
+    "es": "Series de cuatro minutos más rápidas que el ritmo umbral, con carrera suave entre ellas, después de un calentamiento largo. Una serie más en cada nivel."
+  },
+  {
+    "en": "Repeats of eight minutes just faster than threshold pace with two easy minutes between, after a long warm-up. One more repeat at each level.",
+    "pt": "Tiros de oito minutos só um pouco mais rápidos que o ritmo de limiar, com dois minutos leves entre eles, depois de um aquecimento longo. Um tiro a mais a cada nível.",
+    "es": "Series de ocho minutos solo un poco más rápidas que el ritmo umbral, con dos minutos suaves entre ellas, después de un calentamiento largo. Una serie más en cada nivel."
+  },
+  {
+    "en": "Repeats of ten minutes at a steady pace below threshold with two easy minutes between, after a long warm-up. One more repeat at each level.",
+    "pt": "Tiros de dez minutos em ritmo constante abaixo do limiar, com dois minutos leves entre eles, depois de um aquecimento longo. Um tiro a mais a cada nível.",
+    "es": "Series de diez minutos a ritmo constante por debajo del umbral, con dos minutos suaves entre ellas, después de un calentamiento largo. Una serie más en cada nivel."
+  },
+  {
+    "en": "Repeats of six minutes a little slower than threshold pace with one easy minute between, after a long warm-up. Hold the effort controlled and under threshold, and heart rate at or below the ceiling; if easing off does not bring it back under, end the session there. One more repeat at each level.",
+    "pt": "Tiros de seis minutos um pouco mais lentos que o ritmo de limiar, com um minuto leve entre eles, depois de um aquecimento longo. Mantenha o esforço controlado e abaixo do limiar, e a frequência cardíaca no teto ou abaixo dele; se diminuir a intensidade não fizer com que ela volte a ficar abaixo do teto, encerre o treino ali. Um tiro a mais a cada nível.",
+    "es": "Series de seis minutos un poco más lentas que el ritmo umbral, con un minuto suave entre ellas, después de un calentamiento largo. Mantén el esfuerzo controlado y por debajo del umbral, y la frecuencia cardíaca en el techo o por debajo de él; si bajar la intensidad no hace que vuelva a quedar por debajo del techo, termina la sesión ahí. Una serie más en cada nivel."
+  },
+  {
+    "en": "Repeats of three minutes at or a little slower than threshold pace with one easy minute between, after a long warm-up. Hold the effort controlled and under threshold, and heart rate at or below the ceiling; if easing off does not bring it back under, end the session there. Two more repeats at each level.",
+    "pt": "Tiros de três minutos no ritmo de limiar ou um pouco mais lentos, com um minuto leve entre eles, depois de um aquecimento longo. Mantenha o esforço controlado e abaixo do limiar, e a frequência cardíaca no teto ou abaixo dele; se diminuir a intensidade não fizer com que ela volte a ficar abaixo do teto, encerre o treino ali. Dois tiros a mais a cada nível.",
+    "es": "Series de tres minutos al ritmo umbral o un poco más lentas, con un minuto suave entre ellas, después de un calentamiento largo. Mantén el esfuerzo controlado y por debajo del umbral, y la frecuencia cardíaca en el techo o por debajo de él; si bajar la intensidad no hace que vuelva a quedar por debajo del techo, termina la sesión ahí. Dos series más en cada nivel."
+  },
+  {
+    "en": "Repeats of ten to fifteen minutes at half distance race pace with two easy minutes between, after a long warm-up. More or longer repeats at each level.",
+    "pt": "Tiros de dez a quinze minutos em ritmo de prova de meia distância, com dois minutos leves entre eles, depois de um aquecimento longo. Mais tiros ou tiros mais longos a cada nível.",
+    "es": "Series de diez a quince minutos a ritmo de competición de media distancia, con dos minutos suaves entre ellas, después de un calentamiento largo. Más series o series más largas en cada nivel."
+  },
+  {
+    "en": "A long easy run that ends with a block at half distance race pace, then five easy minutes. Longer at each level.",
+    "pt": "Uma corrida longa e leve que termina com um bloco em ritmo de prova de meia distância e depois cinco minutos leves. Mais longa a cada nível.",
+    "es": "Un rodaje largo y suave que termina con un bloque a ritmo de competición de media distancia y luego cinco minutos suaves. Más largo en cada nivel."
+  },
+  {
+    "en": "A long easy run that ends with a block at full distance race pace, then five easy minutes. Longer at each level.",
+    "pt": "Uma corrida longa e leve que termina com um bloco em ritmo de prova de distância completa e depois cinco minutos leves. Mais longa a cada nível.",
+    "es": "Un rodaje largo y suave que termina con un bloque a ritmo de competición de distancia completa y luego cinco minutos suaves. Más largo en cada nivel."
+  },
+  {
+    "en": "Repeats of one hundred metres faster than CSS pace with easy swimming between, after a long warm-up. Two more repeats at each level.",
+    "pt": "Tiros de cem metros mais rápidos que o ritmo de CSS, com natação leve entre eles, depois de um aquecimento longo. Dois tiros a mais a cada nível.",
+    "es": "Series de cien metros más rápidas que el ritmo de CSS, con natación suave entre ellas, después de un calentamiento largo. Dos series más en cada nivel."
+  },
+  {
+    "en": "Repeats of two hundred metres just faster than CSS pace with easy swimming between, after a long warm-up. One more repeat at each level.",
+    "pt": "Tiros de duzentos metros só um pouco mais rápidos que o ritmo de CSS, com natação leve entre eles, depois de um aquecimento longo. Um tiro a mais a cada nível.",
+    "es": "Series de doscientos metros solo un poco más rápidas que el ritmo de CSS, con natación suave entre ellas, después de un calentamiento largo. Una serie más en cada nivel."
+  },
+  {
+    "en": "Repeats of one hundred metres at CSS pace with a short easy rest between, after a long warm-up. More repeats at each level.",
+    "pt": "Tiros de cem metros em ritmo de CSS, com um descanso curto e leve entre eles, depois de um aquecimento longo. Mais tiros a cada nível.",
+    "es": "Series de cien metros a ritmo de CSS, con un descanso corto y suave entre ellas, después de un calentamiento largo. Más series en cada nivel."
+  },
+  {
+    "en": "Repeats of one hundred metres a little slower than CSS pace with a short easy rest between, after a long warm-up. Hold the effort controlled and under threshold, never faster than the pace given. More repeats at each level.",
+    "pt": "Tiros de cem metros um pouco mais lentos que o ritmo de CSS, com um descanso curto e leve entre eles, depois de um aquecimento longo. Mantenha o esforço controlado e abaixo do limiar, nunca mais rápido que o ritmo indicado. Mais tiros a cada nível.",
+    "es": "Series de cien metros un poco más lentas que el ritmo de CSS, con un descanso corto y suave entre ellas, después de un calentamiento largo. Mantén el esfuerzo controlado y por debajo del umbral, nunca más rápido que el ritmo indicado. Más series en cada nivel."
+  },
+  {
+    "en": "Repeats of two hundred metres a little slower than CSS pace with a short easy rest between, after a long warm-up. Hold the effort controlled and under threshold, never faster than the pace given. Two more repeats at each level.",
+    "pt": "Tiros de duzentos metros um pouco mais lentos que o ritmo de CSS, com um descanso curto e leve entre eles, depois de um aquecimento longo. Mantenha o esforço controlado e abaixo do limiar, nunca mais rápido que o ritmo indicado. Dois tiros a mais a cada nível.",
+    "es": "Series de doscientos metros un poco más lentas que el ritmo de CSS, con un descanso corto y suave entre ellas, después de un calentamiento largo. Mantén el esfuerzo controlado y por debajo del umbral, nunca más rápido que el ritmo indicado. Dos series más en cada nivel."
+  },
+  {
+    "en": "Repeats of four hundred metres at half distance race pace with thirty easy seconds between, after a long warm-up. One more repeat at each level.",
+    "pt": "Tiros de quatrocentos metros em ritmo de prova de meia distância, com trinta segundos leves entre eles, depois de um aquecimento longo. Um tiro a mais a cada nível.",
+    "es": "Series de cuatrocientos metros a ritmo de competición de media distancia, con treinta segundos suaves entre ellas, después de un calentamiento largo. Una serie más en cada nivel."
+  },
+  {
+    "en": "Repeats of eight hundred metres at full distance race pace with thirty easy seconds between, after a long warm-up. One more repeat at each level.",
+    "pt": "Tiros de oitocentos metros em ritmo de prova de distância completa, com trinta segundos leves entre eles, depois de um aquecimento longo. Um tiro a mais a cada nível.",
+    "es": "Series de ochocientos metros a ritmo de competición de distancia completa, con treinta segundos suaves entre ellas, después de un calentamiento largo. Una serie más en cada nivel."
+  },
+  {
+    "en": "A steady easy ride on the trainer, by power.",
+    "pt": "Um pedal leve e constante no rolo, por potência.",
+    "es": "Una sesión suave y constante de bici en rodillo, por potencia."
+  },
+  {
+    "en": "A steady easy ride outside, by heart rate.",
+    "pt": "Um pedal leve e constante ao ar livre, por frequência cardíaca.",
+    "es": "Una salida suave y constante en bici al aire libre, por frecuencia cardíaca."
+  },
+  {
+    "en": "A steady easy run outside, by pace.",
+    "pt": "Uma corrida leve e constante ao ar livre, por ritmo.",
+    "es": "Un rodaje suave y constante al aire libre, por ritmo."
+  },
+  {
+    "en": "A steady easy run on the treadmill, by pace.",
+    "pt": "Uma corrida leve e constante na esteira, por ritmo.",
+    "es": "Un rodaje suave y constante en cinta, por ritmo."
+  },
+  {
+    "en": "A steady easy swim in the pool, by pace.",
+    "pt": "Um treino de natação leve e constante na piscina, por ritmo.",
+    "es": "Una sesión de natación suave y constante en piscina, por ritmo."
+  },
+  {
+    "en": "A steady easy swim in open water, by pace.",
+    "pt": "Um treino de natação leve e constante em águas abertas, por ritmo.",
+    "es": "Una sesión de natación suave y constante en aguas abiertas, por ritmo."
   },
   {
     "en": "An FTP is between 50 and 600 watts",

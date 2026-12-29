@@ -26,6 +26,7 @@ from app.words.wording import in_language, is_known, own_catalogs
 from tests.words import (
     calendar,
     frame,
+    methodologies,
     planning_rest,
     planning_rules,
     planning_week,
@@ -44,6 +45,7 @@ LISTED: tuple[str, ...] = (
     *recording.SENTENCES,
     *settings_one.SENTENCES,
     *settings_two.SENTENCES,
+    *methodologies.SENTENCES,
     *statistics.SENTENCES,
 )
 
@@ -252,6 +254,23 @@ def test_preferences_say_8_sentences_of_their_own_and_6_of_the_briefs() -> None:
     assert set(settings_two.PREFERENCES) | of_the_brief <= fixed
     assert of_the_brief <= set(planning_week.SENTENCES)
     assert len(settings_two.SENTENCES) == 26 + 43 + 8
+
+
+def test_the_methodologies_say_each_text_from_an_entry_of_its_own() -> None:
+    """The list is made from the installed files, so a text or a value one changes fails here
+    until its entry follows."""
+    fixed = {one.en for one in ENTRIES if not one.is_template}
+
+    for texts in (
+        methodologies.NAMES,
+        methodologies.SUMMARIES,
+        methodologies.BUILT,
+        methodologies.TEMPLATE_NAMES,
+        methodologies.DESCRIPTIONS,
+        methodologies.TEST_NAMES,
+    ):
+        assert texts
+        assert set(texts) <= fixed
 
 
 # --- a sync or an import refused over deletions -----------------------------------------------
