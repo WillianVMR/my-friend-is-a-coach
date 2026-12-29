@@ -8,8 +8,14 @@ import pytest
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
-from app.api.activities import ActivityConditions, ConditionMark, SaidConditions
+from app.api.activities import (
+    ActivityConditions,
+    ConditionMark,
+    SaidConditions,
+    read_activity,
+)
 from app.chat.tools import TOOLS
+from app.db.models import ActivityCheckIn, Athlete
 from app.db.models import ActivityConditions as Said
 from app.methodology.loader import Installed
 from tests.chat.tools.test_every_tool import every_field, models_below
@@ -82,3 +88,50 @@ def test_a_marked_ride_is_given_as_it_was_before_it_was_marked(
     values = [value for one in before for _, value in keys_and_values(one)]
     for stored in (33.625, 34, 31.375, 31, 2345.625, 2346):
         assert stored not in [one for one in values if isinstance(one, int | float)]
+
+
+@pytest.mark.db
+def test_a_ride_marked_hot_by_its_check_in_is_given_as_it_was_before(
+    engine: Engine, installed: Installed, rows: Rows
+) -> None:
+    """Heat among a check-in's reasons marks the ride hot on its page. That mark is the reason
+    under another name, and no tool says a check-in's reasons (spec 15.3)."""
+    ride = add(
+        engine,
+        rows.athlete_id,
+        RIDE_DAY,
+        "22:30",
+        intervals_id="i7770003",
+        sport="bike",
+        type="Ride",
+        average_temp=33.625,
+    )
+
+    def told() -> list[object]:
+        return [
+            call(engine, installed, rows.athlete_id, TOOLS[name], arguments)
+            for name, arguments in (
+                ("get_activity", {"activity_id": str(ride)}),
+                ("get_week", {"day": RIDE_DAY.isoformat()}),
+            )
+        ]
+
+    before = told()
+    with Session(engine) as session, session.begin():
+        session.add(
+            ActivityCheckIn(
+                activity_id=ride,
+                effort=None,
+                feel="poor",
+                reasons=["heat"],
+                answered_at=datetime(2027, 1, 13, 12, 0, tzinfo=UTC),
+            )
+        )
+    with Session(engine) as session:
+        athlete = session.get(Athlete, rows.athlete_id)
+        assert athlete is not None
+        shown = read_activity(session, athlete, ride)
+    assert shown is not None
+    assert (shown.conditions.hot.marked, shown.conditions.hot.by) == (True, "check_in")
+
+    assert told() == before
