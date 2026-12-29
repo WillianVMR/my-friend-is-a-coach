@@ -3,7 +3,7 @@ import { formatDay } from '../../format'
 import { catalog } from '../../words/catalog'
 import { plural } from '../../words/intl'
 import { raceDayWords } from '../calendar/raceDayWords'
-import styles from './settings.module.css'
+import { unseen } from './unseen'
 
 /**
  * The words of the Goal section: the goals in force, what sets and changes
@@ -127,14 +127,6 @@ export const goalSectionWords = catalog({
     reached: 'Alcanzado.',
   },
 })
-
-/**
- * The end of a name that only a screen reader says. The space before it stands
- * outside the hidden part, or the name runs together.
- */
-function unseen(end: string) {
-  return <span className={styles.unseen}>{end}</span>
-}
 
 /** What the section announces once a goal was set aside or taken back. "Saved." is `settingsWords`'. */
 export const goalDoneWords = catalog({
