@@ -1,6 +1,7 @@
 import type { ServerResponse } from 'node:http'
 import type { Plugin } from 'vite'
 import { climbsOf, GRADIENT_WINDOW_M, gradientsOf } from './climbs.ts'
+import { DRAFT_IT } from './draftIt.ts'
 import { readWords, wordedJson } from './words.ts'
 import type {
   AccountLanguage,
@@ -17886,6 +17887,8 @@ function scriptOf(
   text: string,
   planScene: PlanScene,
 ): Beat[] | 'refuse' | 'ceiling' {
+  // Planning's own message, worded: the words below are English.
+  if (Object.values(DRAFT_IT).includes(text)) return DRAFT
   for (const [word, script] of SCRIPTS) {
     if (!new RegExp(`\\b${word}\\b`, 'i').test(text)) continue
     // The week under way can be changed only where the scene holds it.

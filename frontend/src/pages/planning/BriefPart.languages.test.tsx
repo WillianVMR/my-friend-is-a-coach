@@ -1,6 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
+import { DRAFT_IT } from '../../../mock/draftIt'
 import type { Plan, WeekBriefOptions } from '../../api/types'
 import { loggedIn, stubBackend } from '../../test/backend'
 import { nothingToOfferRoutes } from '../../test/editOptions'
@@ -15,6 +16,7 @@ import { accountLanguageRoutes, speaking } from '../../test/language'
 import { renderApp } from '../../test/render'
 import { noReportRoutes } from '../../test/report'
 import { wordsNow } from '../../words/catalog'
+import { LANGUAGES } from '../../words/language'
 import { briefWords, noLongWords, setLongWords } from './briefWords'
 
 /**
@@ -344,6 +346,14 @@ describe.each(SAID)('the brief of the week in $language', (said) => {
     )
   })
 })
+
+it.each(LANGUAGES)(
+  'gives the coach in %s the message the stand-in drafts a brief for',
+  (language) => {
+    speaking(language)
+    expect(wordsNow(briefWords).draftIt).toBe(DRAFT_IT[language])
+  },
+)
 
 describe('the words of the brief that count or go by a sport', () => {
   it('agree in Portuguese and Spanish', () => {

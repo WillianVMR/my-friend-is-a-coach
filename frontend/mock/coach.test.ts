@@ -1,6 +1,7 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ConversationDetail } from '../src/api/types.ts'
 import { mockBackend } from './backend.ts'
+import { DRAFT_IT } from './draftIt.ts'
 
 /**
  * The mock's coach in the language a page speaks: what a turn's stream says is
@@ -65,15 +66,15 @@ async function ask(
   return body
 }
 
-/** The data of each event of a turn asked with `word`, by the event's name. */
-async function turnOf(word: string, language: string) {
+/** The data of each event of a turn asked with `text`, by the event's name. */
+async function turnOf(text: string, language: string) {
   const { id } = JSON.parse(
     await ask('/api/v1/coach/conversations', language),
   ) as ConversationDetail
   const stream = await ask(
     `/api/v1/coach/conversations/${id}/messages`,
     language,
-    { text: `Tell me: ${word}`, client_id: `made-up ${word} ${language}` },
+    { text, client_id: `made-up ${text} ${language}` },
   )
   const events = [...stream.matchAll(/^event: (.*)\ndata: (.*)$/gm)].map(
     ([, event, data]) => ({
@@ -86,6 +87,20 @@ async function turnOf(word: string, language: string) {
 }
 
 describe('a turn of the coach', () => {
+  it.each(['en', 'pt', 'es'] as const)(
+    'drafts a brief for the message Planning gives the box in %s',
+    async (language) => {
+      const of = await turnOf(DRAFT_IT[language], language)
+
+      expect(of('tool')).toHaveLength(2)
+      expect(
+        of('text')
+          .map(({ text }) => String(text))
+          .join(''),
+      ).toMatch(/Here is a draft that keeps what the week holds/)
+    },
+  )
+
   it.each([
     ['en', 'Reading your week'],
     ['pt', 'Lendo sua semana'],
