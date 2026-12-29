@@ -31,6 +31,7 @@ const NOTHING: FuelSaid = {
   high_g: null,
   lower_end_enough: false,
   mix_above_g_per_hour: null,
+  practised_up_to_g_per_hour: null,
   by_brick: false,
 }
 
@@ -44,6 +45,12 @@ const RANGE: FuelSaid = {
 }
 const TAKE =
   'Take 37 to 71 g of carbohydrate an hour: 11 to 333 g over this session.'
+
+/** Said together when the server gives what some take with practice, here 97 g an hour. */
+const PRACTISED = [
+  'With practice in training, some athletes take up to 97 g an hour of such a mix.',
+  'Studies so far have not shown that it makes you faster than 71 g an hour.',
+]
 
 /** The part "Fuel" of the example's page, with this fuel in place of its own. */
 async function part(fuel: FuelSaid) {
@@ -110,17 +117,33 @@ describe('the fuel of a planned session', () => {
     ])
   })
 
+  it('says what some take with practice, with the server’s two numbers', async () => {
+    const practised = {
+      ...RANGE,
+      mix_above_g_per_hour: 53,
+      practised_up_to_g_per_hour: 97,
+    }
+    expect(said(await part(practised))).toEqual([
+      TAKE,
+      'More than 53 g an hour needs a mix of glucose and fructose.',
+      ...PRACTISED,
+      NOTE,
+    ])
+  })
+
   it('says all of a range at once, the brick last', async () => {
     const all = {
       ...RANGE,
       lower_end_enough: true,
       mix_above_g_per_hour: 53,
+      practised_up_to_g_per_hour: 97,
       by_brick: true,
     }
     expect(said(await part(all))).toEqual([
       TAKE,
       'At a low intensity the lower end is enough.',
       'More than 53 g an hour needs a mix of glucose and fructose.',
+      ...PRACTISED,
       BRICK,
       NOTE,
     ])

@@ -89,6 +89,7 @@
     "high_g": null,
     "lower_end_enough": false,
     "mix_above_g_per_hour": null,
+    "practised_up_to_g_per_hour": null,
     "by_brick": false
   }
 }

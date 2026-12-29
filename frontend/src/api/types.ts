@@ -3246,6 +3246,11 @@ export interface FuelSaid {
    * when the range does not reach above it.
    */
   mix_above_g_per_hour: number | null
+  /**
+   * The grams an hour some athletes take up to once they have practised it, above
+   * `high_g_per_hour`; null for every session the server does not say it of.
+   */
+  practised_up_to_g_per_hour: number | null
   /** True for a leg of a brick, whose legs chose it together; never for a swim. */
   by_brick: boolean
 }

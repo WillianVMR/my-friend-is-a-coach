@@ -22,7 +22,7 @@ from tests.methodology.test_shipped_threshold_tests import THRESHOLD_TESTS_SHA25
 # The SHA-256 of `fuelling.yaml` as proposed. A change to the file changes this
 # constant: review it against the file's sources, have the athlete accept the numbers,
 # and write the day in the file's header.
-FUELLING_SHA256 = "5a4ca11396de56c45e448ffd0fa78f20febc307c26ab13ebbc19faeb39ccd896"
+FUELLING_SHA256 = "57a0e44804c963201dc9c75b38a90afced08bbf6af8f8c84fb89d30b646c9d0b"
 
 NONE = ("none", None, None)
 OPTIONAL = ("optional", None, None)
@@ -66,17 +66,58 @@ def test_the_bands(shipped: LoadedFuelling) -> None:
     ]
 
 
-def test_the_ceiling_and_the_mix(shipped: LoadedFuelling) -> None:
-    assert shipped.file.ceiling_g_per_hour.value == 90
+def test_the_ranges_most_and_the_mix(shipped: LoadedFuelling) -> None:
+    assert shipped.file.range_most_g_per_hour.value == 90
     assert shipped.file.mix_above_g_per_hour.value == 60
+
+
+def test_what_is_taken_with_practice_is_said_of_the_longest_key_session_alone(
+    shipped: LoadedFuelling,
+) -> None:
+    found = {
+        (band.starts_at, column): take.practised_up_to_g_per_hour.value
+        for band in shipped.file.bands
+        for column, take in (("easy", band.easy), ("key", band.key))
+        if take.practised_up_to_g_per_hour is not None
+    }
+
+    assert found == {(150 * MINUTE, "key"): 120}
+
+
+def test_the_practised_amount_says_it_is_no_gain(shipped: LoadedFuelling) -> None:
+    practised = shipped.file.bands[-1].key.practised_up_to_g_per_hour
+    assert practised is not None
+
+    assert practised.sources == (
+        "podlogar-2022",
+        "hearris-2022",
+        "viribay-2020",
+        "thomas-2016",
+        "smith-2013",
+    )
+    assert practised.our_reading is not None
+    assert "None of them shows that 120 makes anyone faster than 90" in practised.our_reading
+    assert "smith-2013 points the other way" in practised.our_reading
+    assert "in runners who had practised up to 90, not 120" in practised.our_reading
+
+
+def test_nothing_in_the_file_calls_90_a_ceiling() -> None:
+    assert "ceiling" not in FUELLING_FILE.read_text(encoding="utf-8").lower()
 
 
 def test_what_each_number_stands_on(shipped: LoadedFuelling) -> None:
     file = shipped.file
     position, review = "thomas-2016", "jeukendrup-2014"
 
-    assert [one.id for one in cited(file.sources)] == [position, review]
-    assert file.ceiling_g_per_hour.sources == (position,)
+    assert [one.id for one in cited(file.sources)] == [
+        position,
+        review,
+        "podlogar-2022",
+        "hearris-2022",
+        "viribay-2020",
+        "smith-2013",
+    ]
+    assert file.range_most_g_per_hour.sources == (position,)
     assert file.mix_above_g_per_hour.sources == (review,)
     assert [(band.sources, band.easy.sources, band.key.sources) for band in file.bands] == [
         ((), (position,), (position,)),
@@ -99,11 +140,26 @@ def test_what_each_number_stands_on(shipped: LoadedFuelling) -> None:
 
 
 def test_the_sources_say_who_paid_and_what_was_not_read(shipped: LoadedFuelling) -> None:
-    position, review = shipped.file.sources
+    position, review, podlogar, hearris, viribay, smith = shipped.file.sources
 
+    assert "(Table 2) was read in full on 2026-12-29" in position.supports
     assert "doi 10.1249/MSS.0000000000001162), not read here" in position.supports
     assert "Gatorade Sports Science Institute" in review.supports
     assert "an employee of that institute, a division of PepsiCo" in review.supports
+    assert "Funded by a training software company" in podlogar.supports
+    assert "Performance was not measured" in podlogar.supports
+    assert "affiliation is a sports nutrition company" in hearris.supports
+    assert "race time did not differ" in viribay.supports
+    assert "evidence against a gain from more" in smith.supports
+    assert "a sports drink maker's institute" in smith.supports
+    assert ["Only the abstract was read" in one.supports for one in shipped.file.sources] == [
+        False,
+        False,
+        False,
+        True,
+        False,
+        True,
+    ]
 
 
 def test_no_other_file_of_numbers_changed() -> None:

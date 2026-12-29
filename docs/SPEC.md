@@ -1836,9 +1836,9 @@ draft card reads too (4.6).
   page of an activity (above).
 - **Fuel** (step F1, 2026-12-29; 10.7). After the steps and before what is to be
   sent, how much carbohydrate to take during the session, in sentences chosen by the
-  server's `fuel` alone (16): by its `kind`, its two flags and `by_brick`. The page
-  multiplies, rounds and compares nothing. Each sentence is a paragraph of its own, in
-  this order.
+  server's `fuel` alone (16): by its `kind`, its two flags, the intake with practice
+  when it gives one, and `by_brick`. The page multiplies, rounds and compares nothing.
+  Each sentence is a paragraph of its own, in this order.
   - Nothing to take: "No carbohydrate is needed during this session."
   - Optional: "Carbohydrate is optional for this session: a small amount, or a mouth
     rinse, can help."
@@ -1847,6 +1847,11 @@ draft card reads too (4.6).
     intensity the lower end is enough.", worded by intensity since a key session can be
     of category low (R660); and, when the range reaches above the number the server
     gives for a mix, "More than 60 g an hour needs a mix of glucose and fructose."
+    When the server also gives an intake with practice (`practised_up_to_g_per_hour`,
+    a hard session of 2 h 30 and over), two sentences follow the mix's: "With practice
+    in training, some athletes take up to 120 g an hour of such a mix." and "Studies so
+    far have not shown that it makes you faster than 90 g an hour.", the 90 being the
+    range's own high end. They name no ratio of the two sugars (9.9).
   - A swim: "Nothing is taken in the water, so a swim has no target."
   - A leg of a brick but a swim, whatever its kind, says one sentence more, last: "This
     session is a leg of a brick, so what to take goes by the whole brick's length."
@@ -9760,11 +9765,16 @@ holds that it does (R656).
 
   A range that reaches above 60 g an hour needs a mix of glucose and fructose
   (`mix_above_g_per_hour`). One table serves a ride and a run alike.
-- **The ceiling** is 90 g an hour (`ceiling_g_per_hour`): nothing above it is ever
-  advised. The code has a limit of its own, `CEILING_MOST_G_PER_HOUR`, 90 too, and
-  refuses a file whose ceiling is above it, so raising the ceiling takes a change of
-  code. Later reviews discuss 90 to 120 g an hour for trained athletes; the file does
-  not follow them.
+- **The most a range may reach** is 90 g an hour (`range_most_g_per_hour`). It bounds
+  the ranges of the table, and is not the most the page ever names (next point). The
+  code has a limit of its own, `RANGE_MOST_G_PER_HOUR`, 90 too, and refuses a file that
+  goes above it, so a range above 90 takes a change of code.
+- **The intake with practice** is 120 g an hour (`practised_up_to_g_per_hour`), said
+  beside the range and never as part of it. The file gives it in one cell alone, the
+  `key` column from 2 h 30, as a number with its own `sources` and `our_reading`. The
+  `easy` column has none: there the page says that the lower end is enough. The code's
+  limit for it is `PRACTISED_MOST_G_PER_HOUR`, 120. Asked for by the athlete on
+  2026-12-29 (17, step F1).
 - **Where each number stands.** Every number, cut point and cell carries `sources`,
   each an id worked out from the first author and the year as a methodology's are
   (9.2), or `our_reading`, the words that say what no source gives, or both. The loader
@@ -9772,28 +9782,67 @@ holds that it does (R656).
 
   | Number | Stands on |
   |---|---|
-  | None under 45 min; the cut point at 45 min; an option for a key session of 45 min to 1 h 15; 30 to 60 g an hour; the ceiling | `thomas-2016` |
+  | None under 45 min; the cut point at 45 min; an option for a key session of 45 min to 1 h 15; 30 to 60 g an hour; 90 as the most a range may reach | `thomas-2016` |
   | An easy session of 45 min to 1 h 15 takes none | Our reading, no published source (R9): the position's row for that length is about sustained hard work |
   | The cut points at 1 h 15 and 2 h 30 | Our reading, no published source (R9): the position's rows overlap, 45 to 75 minutes and 1 to 2.5 hours, then beyond 2.5 to 3 hours |
   | 90 as the high end of the longest band | `thomas-2016`, `jeukendrup-2014` |
   | 60 as the low end of the longest band | Our reading of the review, which takes 2 to 3 hours up to about 60 g an hour |
   | A mix above 60 g an hour | Our reading of `jeukendrup-2014`: a glucose transporter saturates at around 60 g an hour, and at about 90 the carbohydrate must be of more than one kind |
+  | 120 as an intake that athletes have taken | `podlogar-2022`, `hearris-2022`, `viribay-2020`; `smith-2013` is named beside them because it points the other way |
+  | "With practice in training" | `viribay-2020`, whose runners had practised intakes of up to 90 g an hour, not 120; and `thomas-2016`, which says to practise to find a plan that suits the athlete |
+  | 120 for a session of category moderate or high of 2 h 30 and over alone, and "some athletes" | Our reading (R657) |
   | One table for a ride and a run | Our reading, no published source (R9), said in the file's header |
 
-- **The two sources.** Thomas, Erdman and Burke 2016, the joint position of the Academy
-  of Nutrition and Dietetics, Dietitians of Canada and the American College of Sports
-  Medicine (*Medicine & Science in Sports & Exercise* 48(3): 543-568). It was not read
-  again for this step: its amounts are as read in the research of 2026-12-22, and an
-  erratum to it (2017;49(1):222) was not read. And Jeukendrup 2014, one author's review
+- **The two sources of the table.** Thomas, Erdman and Burke 2016, the joint position of
+  the Academy of Nutrition and Dietetics, Dietitians of Canada and the American College
+  of Sports Medicine (*Medicine & Science in Sports & Exercise* 48(3): 543-568). Its
+  Table 2, which holds the amounts, was read on 2026-12-29 in a copy of the paper. "Up to
+  90 g an hour" is its highest amount, for exercise beyond 2.5 to 3 hours and with a mix
+  of glucose and fructose; it does not say that more is never taken. An erratum to it
+  (2017;49(1):222) was not read. And Jeukendrup 2014, one author's review
   (*Sports Medicine* 44 (Suppl 1): 25-33). The article says that it was published in a
   supplement supported by the Gatorade Sports Science Institute and that its author is an
   employee of that institute, a division of PepsiCo (R658).
+- **The four studies behind the 120**, read on 2026-12-29 as said beside each:
+  - Podlogar and others 2022 (*European Journal of Applied Physiology* 122(11):
+    2393-2401), read in full. Eleven trained male cyclists rode 3 hours at a steady
+    effort, on 120 g an hour at 0.8 parts of fructose to 1 of maltodextrin and on 90 at 1
+    to 2, so the amount and the ratio changed together. More of the drink was oxidised at
+    120, the body's own stores were spared no more, and gut symptoms did not differ.
+    Performance was not measured. It was funded by a training software company and a
+    national sports foundation, and one author consults for a sports nutrition brand.
+  - Hearris and others 2022 (*Journal of Applied Physiology* 132(6): 1394-1406), the
+    abstract only. Nine trained men rode 3 hours on 120 g an hour at 1 part of glucose to
+    0.8 of fructose, as drink, gel, chew or a mix of them. Oxidation was alike across the
+    forms and gut symptoms were minimal; there was no lower amount to compare with. One
+    author's affiliation is a sports nutrition company.
+  - Viribay and others 2020 (*Nutrients* 12(5): 1367), read in full. Twenty elite male
+    runners were analysed after a mountain marathon on 60, 90 or 120 g an hour,
+    maltodextrin to fructose at 2 to 1. All had practised up to 90 g an hour in training
+    for four weeks before, a condition of entry. Markers of muscle damage a day later
+    were lower at 120, and race time did not differ. Six withdrew during the race, three
+    of them with gut problems, and the paper does not say in which groups.
+  - Smith and others 2013 (*Medicine & Science in Sports & Exercise* 45(2): 336-341), the
+    abstract only. Fifty-one cyclists and triathletes rode 2 hours steady and then a 20 km
+    time trial, on 10 to 120 g an hour. The best performance was estimated at 78 g an
+    hour, with less gain above it, so this one is evidence against a gain from more. The
+    first author's affiliation is a sports drink maker's institute.
+- **What no study read here shows:** that 120 g an hour makes anyone faster than 90. What
+  stands is that trained athletes took 120; that in the two studies of cycling gut
+  symptoms were minimal in one and no different from 90's in the other; and that more of
+  the drink was oxidised at 120 in the one that compared the two amounts. The studies do
+  not agree on the mix, 1 to 0.8 in two and 2 to 1 in one, so neither the number nor the
+  page names a ratio (R657, R658).
 - **Its form and what the loader checks.** The YAML is read as strictly as a methodology
   file's (`read_yaml`), and its models are frozen and refuse a field they do not know.
   `cross_checks` lists every problem at once, each at the field at fault: the first band
   has no `at_least`, every other has one, and they rise; a range has both ends, in whole
-  grams from 1, the low one not above the high one and neither above the ceiling; `none`
-  and `optional` carry no number; the mix is needed from below the ceiling; every source
+  grams from 1, the low one not above the high one and neither above
+  `range_most_g_per_hour`, which is not above the code's limit; `none` and `optional`
+  carry no number, an intake with practice included; an intake with practice is refused in
+  the `easy` column, is above its range's high end and not above the code's limit for it,
+  and its range reaches above the mix's number, so that the sentence of the mix always
+  stands before it; the mix is needed from below `range_most_g_per_hour`; every source
   named is listed, and every source listed is named. The file is read once, when it is
   first asked for (`shipped` in `app/planner/fuel.py`), as the race day's is, and not when
   the application starts.
@@ -12878,6 +12927,13 @@ accepted (R656).
 - **Two flags**, on a range alone: the lower end is enough, when the column is `easy`;
   and the grams an hour above which a mix of glucose and fructose is needed, when the
   range reaches above it.
+- **The intake with practice** (`practised_up_to_g_per_hour`) is given beside a range when
+  the chosen cell of the table has one: today the `key` column from 2 h 30, 120 g an hour
+  (9.9). It is never given with the lower end being enough, and it changes neither the
+  range nor its totals. For a leg of a brick it follows the column and the band chosen for
+  the whole brick, as the range does. The rule does not know whether the athlete has
+  practised, so the number is said as what some athletes take, and advised to nobody
+  (R657).
 
 **It is worked out when read and stored nowhere**, as a race day is (10.6). So a number
 changed in the file changes what every session says, past ones too (R661). It follows the
@@ -20872,6 +20928,9 @@ during the session, worked out when read (10.7) and never null, for a skipped se
   of a brick when every leg's is;
 - `mix_above_g_per_hour`, the grams an hour above which a mix of glucose and fructose is
   needed, null when the range does not reach above it;
+- `practised_up_to_g_per_hour`, the grams an hour that some athletes take with practice, in
+  whole grams, above the range and no part of it: null unless the range is a hard session's
+  of 2 h 30 and over (10.7), so always null when `lower_end_enough` is true;
 - `by_brick`, true when all the legs of its brick chose it together, and always false for
   a swim.
 
@@ -29537,7 +29596,9 @@ the answer of a planned session (16), and the part Fuel of its page (4.1) with i
 in the three languages. No migration, no dependency, nothing stored, nothing published
 changed, and no tool of the coach gains a field. Risks R656 to R665.
 
-**It is not merged before the athlete has accepted the file's numbers** (9.9, R656).
+**Merged by the athlete on 2026-12-29** (pull request 132), who has not said that they accept
+the file's numbers. So the file's header still says that they are proposed, and R656 stays
+open (9.9).
 
 **Checks**, by the checker on 2026-12-29, before the push. On the backend: lint, the format
 check and the strict type check; the tests of the files touched and of what reads them (the
@@ -29549,6 +29610,31 @@ suite. All passed. The whole backend suite was left to CI on the pull request. T
 looked at the part in the mock, at desktop and at phone width, in English, Portuguese and
 Spanish: none, optional, a range with the lower end, a range with the mix, a leg of a brick
 and a swim.
+
+**An intake of up to 120 g an hour, said beside the range.** Changed on 2026-12-29, in a
+pull request of its own on `fuel/intake-with-practice`, cut from `main` after the merge
+above. The step was built and merged with 90 g an hour as the most the application would ever
+advise, and between the two merges the application held that hard limit. The athlete found that too strict for someone who
+trains hard and long, and asked, in the chat of another lane, from which it was relayed, to
+keep 60 to 90 for sessions of 2 h 30 and over and to say in place of the hard limit that
+athletes who have practised it use up to 120, with a mix of glucose and fructose. So the
+table stays as it was, 90 becomes the most a range of it may reach, and a hard session of
+2 h 30 and over says the 120 in two sentences of its own (4.1, 9.9, 10.7, 16). Before it was
+written, the position paper's table of amounts was read again in a copy of the paper, and
+four studies of intakes up to 120 were looked up, two read in full and two as abstracts
+(9.9). None shows that 120 makes anyone faster than 90, and one points the other way, so the
+page says that studies have not shown it. This request is no acceptance of the rest: the
+file's numbers, the 120 among them, stay proposed until the athlete accepts them (R656).
+
+This change was checked by the checker on 2026-12-29, before the push. On the backend: lint,
+the format check and the strict type check; the tests of the files touched and of what reads
+them (the file of numbers and its pinned hash, the rule and its properties, that nothing of
+it is published, the plan's routes, the examples, the coach's tools and the words); the
+changed test files once more with no database reachable; and the words exported again, with
+nothing changed. On the frontend: lint, the format check, the type check and the whole suite.
+All passed. The whole backend suite was left to CI on the pull request. The checker looked at
+the two sentences in the mock, on a key ride of 3 h, at phone width in English and at a wide
+screen in Portuguese and Spanish.
 
 **Not done:**
 
@@ -30202,11 +30288,11 @@ mock is invented. Risks R602 to R615.
 | R650 | In Volume's load, strength stands beside sports whose load may come from power or pace, while its own is a heart-rate load of ours or the one Intervals.icu gives (8.5, pull request S of the curves, strength and conditions) | A hard strength session with a low heart rate shows a small load, so its bar may say less than the work was | Left as it is: it is the load that already counted. The hours are the fairer view of strength |
 | R651 | The gray of "Other" fails the palette validator's floor of color, with strength beside it or not (`--series-reference`, 4.3, pull request S of the curves, strength and conditions) | It may read as an absent part of the bar and not as a sport | Known, and unchanged here: the name stands in the week's text and in the table |
 | R652 | The Portuguese and Spanish names of strength, "Força" and "Fuerza", were not read by the athlete, and Spanish has no reader (R443, pull request S of the curves, strength and conditions). The Calendar names the same session "Musculação" and "Musculación", as it says "Weight training" in English | Two names for one session on two screens, or a word an athlete would not use | Open. Both are in `docs/glossary.md`. Only English is offered until the last step of the languages |
-| R656 | The fuelling numbers are a proposal the athlete has not accepted (9.9, 10.7, step F1) | The page of a planned session would advise amounts nobody has agreed to | Open. Step F1 is not merged before the athlete accepts the file; the file's header says so until then, and the file is pinned |
-| R657 | Some of the table is our reading and no source's: the cut points at 1 h 15 and 2 h 30, an easy session of 45 min to 1 h 15 taking none, 60 g an hour as the low end from 2 h 30, the mix said from above 60, and one table for a ride and a run (R9; 9.9, step F1) | Between 2 h 30 and 3 h the page advises 60 to 90 g an hour where the review takes about 60 as the most; a run may be advised more than the gut takes while running | Open: the athlete's acceptance. Each is marked in the file with what it reads |
-| R658 | One of the two sources is a review by an employee of a sports drink maker's institute, in a supplement that institute supported; the other, the position paper, was not read again for this step, and an erratum to it was not read (9.9, step F1) | The amounts may lean towards what the maker sells, or a number may be misread or have been corrected since | Open. The file and 9.9 say both. The ceiling and the ranges rest on the position paper; read it and its erratum before a number is changed |
+| R656 | The fuelling numbers are a proposal the athlete has not accepted (9.9, 10.7, step F1) | The page of a planned session advises amounts nobody has agreed to | Open. The athlete merged step F1 on 2026-12-29 without saying that they accept the numbers; the file's header says that they are proposed until they do, and the file is pinned. On 2026-12-29 the athlete asked for 60 to 90 g an hour to stay from 2 h 30 and for the line about 120; that is no acceptance of the rest of the table |
+| R657 | Some of the table is our reading and no source's: the cut points at 1 h 15 and 2 h 30, an easy session of 45 min to 1 h 15 taking none, 60 g an hour as the low end from 2 h 30, the mix said from above 60, and one table for a ride and a run (R9; 9.9, step F1). So is saying the 120 g an hour only for a session of category moderate or high of 2 h 30 and over, and as what some athletes take. No study read shows that 120 makes anyone faster than 90, and one, Smith 2013, points the other way. The page says "with practice in training", but the application cannot know whether the athlete has practised | Between 2 h 30 and 3 h the page advises 60 to 90 g an hour where the review takes about 60 as the most; a run may be advised more than the gut takes while running. An athlete who has not practised may try 120 and have gut trouble, for no gain that a study has shown | Open: the athlete's acceptance. Each is marked in the file with what it reads. The 120 is outside the range and its totals, is never said where the lower end is enough, and is followed on the page by the sentence that studies have not shown it to be faster than 90 |
+| R658 | One of the table's two sources is a review by an employee of a sports drink maker's institute, in a supplement that institute supported. The other, the position paper, had its table of amounts read on 2026-12-29, but not its erratum. Of the three studies the 120 g an hour stands on, one was read as an abstract only with an author at a sports nutrition company (Hearris 2022), and one has a funder and an author with ties to the industry (Podlogar 2022); the study that points the other way was an abstract too, its first author at a sports drink maker's institute (Smith 2013). The studies at 120 do not agree on the mix of the two sugars (9.9, step F1) | The amounts may lean towards what the makers sell, or a number may be misread or have been corrected since. An athlete may ask which mix to use and find no answer | Open. The file and 9.9 say each. The ranges and their most of 90 rest on the position paper; read its erratum before a number is changed. The page names no ratio, since the studies give none in common |
 | R659 | The amounts are grams an hour, the same for every body size and every power (9.9, step F1). The review itself says to take less at a lower absolute intensity | Too much for a small or slower athlete, or for one whose gut is not used to it | Left as it is, with the file to be accepted: the page says that at a low intensity the lower end is enough and that the target is a starting point, not advice made for the athlete. Raising or lowering it from a log is a later decision (D24) |
-| R660 | The column is the session's category, one of two (10.7, step F1). A long session with one short harder step is read as `key`; and a key session of category low, as Long distance's outdoor long rides with a late race block (9.6), is read as `easy` | A mostly easy long session is not told that the lower end is enough, and a key long ride, perhaps the hardest of its week, is told that it is | Open. The page words it as low intensity, not as an easy session, so it does not contradict "Key session". Between 45 min and 1 h 15 the column decides whether anything is said to help; from 1 h 15 it decides that sentence alone |
+| R660 | The column is the session's category, one of two (10.7, step F1). A long session with one short harder step is read as `key`; and a key session of category low, as Long distance's outdoor long rides with a late race block (9.6), is read as `easy` | A mostly easy long session is not told that the lower end is enough, and from 2 h 30 is told of 120 g an hour; and a key long ride, perhaps the hardest of its week, is told that the lower end is enough | Open. The page words it as low intensity, not as an easy session, so it does not contradict "Key session". Between 45 min and 1 h 15 the column decides whether anything is said to help; from 1 h 15 it decides that sentence, and from 2 h 30 whether the 120 g an hour is said (9.9) |
 | R661 | The target is worked out when read, by the file as it is then (10.7, step F1) | A number accepted differently later changes what a past session says, and what it said before is kept nowhere | By design, as every number worked out when read. A log beside it would have to say which target it is set against (step F2) |
 | R662 | No tool gives the coach the target, so asked about fuelling it answers from general knowledge (10.7, 15.4, step F1) | It can name an amount other than the page's. The number check marks its numbers as not the application's, but not one that something else it was shown happens to hold, such as 60 | By the plan the athlete approved: a tool's new field is the athlete's decision, with the paid check of the coach. The target is not health data |
 | R663 | The athlete has not read the Portuguese of the part Fuel, and Spanish has no reader (R443; step F1) | Wrong or odd words on the page once the languages are offered | Open. The terms are in `docs/glossary.md`, under Sessions and their steps. Nothing an athlete sees: only English is offered until the last step of the languages |

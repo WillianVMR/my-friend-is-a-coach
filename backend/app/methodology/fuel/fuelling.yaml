@@ -13,8 +13,10 @@
 # brick all its legs together. A swim has no target.
 # Beside every number stand its `sources`, each by the first author and the year of a
 # source listed below, or `our_reading`, the words that say what no source gives, or
-# both. One table serves a ride and a run alike: no published source (R9), a reading
-# of ours.
+# both. In the longest band a key session also has a number that is no part of its
+# range: how much some athletes take with practice.
+# One table serves a ride and a run alike: no published source (R9), a reading of
+# ours.
 version: 1
 
 sources:
@@ -22,17 +24,39 @@ sources:
     author: Thomas DT, Erdman KA, Burke LM
     year: 2016
     url: https://doi.org/10.1249/MSS.0000000000000852
-    supports: "none needed under 45 minutes; small amounts or a mouth rinse for 45 to 75 minutes of sustained hard work; 30 to 60 g an hour for 1 to 2.5 hours; up to 90 g an hour beyond 2.5 to 3 hours, its highest amount and so the ceiling. A joint position of the Academy of Nutrition and Dietetics, Dietitians of Canada and the American College of Sports Medicine, in Medicine & Science in Sports & Exercise 48(3): 543-568 (also in the Journal of the Academy of Nutrition and Dietetics, doi 10.1016/j.jand.2015.12.006). An erratum was published (Med Sci Sports Exerc 2017;49(1):222, doi 10.1249/MSS.0000000000001162), not read here."
+    supports: "none needed under 45 minutes; small amounts or a mouth rinse for 45 to 75 minutes of sustained hard work; 30 to 60 g an hour for 1 to 2.5 hours; up to 90 g an hour beyond 2.5 to 3 hours, with products of more than one transportable carbohydrate (glucose and fructose mixtures); and that the athlete should practise to find a plan that suits them. 90 is the highest amount its table gives; it does not say that more is never taken. The table itself (Table 2) was read in full on 2026-12-29. A joint position of the Academy of Nutrition and Dietetics, Dietitians of Canada and the American College of Sports Medicine, in Medicine & Science in Sports & Exercise 48(3): 543-568 (also in the Journal of the Academy of Nutrition and Dietetics, doi 10.1016/j.jand.2015.12.006). An erratum was published (Med Sci Sports Exerc 2017;49(1):222, doi 10.1249/MSS.0000000000001162), not read here."
   - title: "A step towards personalized sports nutrition: carbohydrate intake during exercise"
     author: Jeukendrup A
     year: 2014
     url: https://doi.org/10.1007/s40279-014-0148-z
     supports: "up to about 60 g an hour for exercise of 2 to 3 hours and about 90 g an hour for ultra-endurance events; the gut's glucose transporter saturates at around 60 g an hour, and at about 90 g an hour the carbohydrate must be of more than one kind (glucose with fructose); at a lower absolute intensity the amounts should be adjusted downwards. In Sports Medicine 44 (Suppl 1): 25-33. One author's review. The article says it was published in a supplement supported by the Gatorade Sports Science Institute, and that its author is an employee of that institute, a division of PepsiCo."
+  # The four below were read on 2026-12-29, each in full or by its abstract, as it says.
+  # None of them shows that 120 g an hour makes anyone faster than 90.
+  - title: "Increased exogenous but unaltered endogenous carbohydrate oxidation with combined fructose-maltodextrin ingested at 120 g h−1 versus 90 g h−1 at different ratios"
+    author: Podlogar T, Bokal Š, Cirnski S, Wallis GA
+    year: 2022
+    url: https://doi.org/10.1007/s00421-022-05019-w
+    supports: "eleven trained male cyclists, 3 hours at a steady effort: more of the drink was oxidised at 120 g an hour than at 90, the body's own stores were spared no more, and gut symptoms did not differ. Performance was not measured. The mix was 0.8 parts fructose to 1 of maltodextrin at 120 and 1 to 2 at 90, so the amount and the ratio changed together. In European Journal of Applied Physiology 122(11): 2393-2401. Read in full. Funded by a training software company and a national sports foundation; one author consults for a sports nutrition brand."
+  - title: "13C-glucose-fructose labeling reveals comparable exogenous CHO oxidation during exercise when consuming 120 g/h in fluid, gel, jelly chew, or coingestion"
+    author: Hearris MA and colleagues
+    year: 2022
+    url: https://doi.org/10.1152/japplphysiol.00091.2022
+    supports: "nine trained men, 3 hours of cycling at 120 g an hour, 1 part glucose to 0.8 of fructose, as a drink, gel, chew or a mix of them: oxidation was alike across the forms and gut symptoms were minimal. There was no lower amount to compare with. In Journal of Applied Physiology 132(6): 1394-1406. Only the abstract was read. One author's affiliation is a sports nutrition company."
+  - title: "Effects of 120 g/h of Carbohydrates Intake during a Mountain Marathon on Exercise-Induced Muscle Damage in Elite Runners"
+    author: Viribay A and colleagues
+    year: 2020
+    url: https://doi.org/10.3390/nu12051367
+    supports: "twenty elite male runners analysed in three groups, at 60, 90 and 120 g an hour, 2 parts maltodextrin to 1 of fructose. Every runner had practised intakes of up to 90 g an hour in training for four weeks before, a condition of entry. Markers of muscle damage a day after were lower at 120; race time did not differ. Six withdrew during the race, three of them with gut problems, and the article does not say from which groups. In Nutrients 12(5): 1367. Read in full."
+  - title: "Curvilinear dose-response relationship of carbohydrate (0-120 g·h−1) and performance"
+    author: Smith JW and colleagues
+    year: 2013
+    url: https://doi.org/10.1249/MSS.0b013e31827205d1
+    supports: "evidence against a gain from more: fifty-one cyclists and triathletes, 2 hours steady then a 20 km time trial, with drinks from 10 to 120 g an hour. The best performance was estimated at 78 g an hour, with less gain above it. In Medicine & Science in Sports & Exercise 45(2): 336-341. Only the abstract was read. The first author's affiliation is a sports drink maker's institute."
 
-# Nothing above it is ever advised. Later reviews discuss 90 to 120 g an hour for
-# trained athletes; this file does not follow them. The code refuses a ceiling above
-# 90 (CEILING_MOST_G_PER_HOUR in numbers.py), so raising it takes a change of code.
-ceiling_g_per_hour: {value: 90, sources: [thomas-2016]}
+# The most a range of this table may reach. It does not say that nobody takes more: see
+# practised_up_to_g_per_hour in the last band. The code refuses a value above 90
+# (RANGE_MOST_G_PER_HOUR in numbers.py), so a range above it takes a change of code.
+range_most_g_per_hour: {value: 90, sources: [thomas-2016]}
 
 mix_above_g_per_hour:
   value: 60
@@ -69,3 +93,9 @@ bands:
       high_g_per_hour: 90
       sources: [thomas-2016, jeukendrup-2014]
       our_reading: "the high end is the position's; the low end is a reading of ours, since the review takes 2 to 3 hours up to about 60 g an hour"
+      # Not part of the range: how much some athletes take with practice, of a mix of
+      # glucose and fructose. At most 120 (PRACTISED_MOST_G_PER_HOUR in numbers.py).
+      practised_up_to_g_per_hour:
+        value: 120
+        sources: [podlogar-2022, hearris-2022, viribay-2020, thomas-2016, smith-2013]
+        our_reading: "the amount is the one podlogar-2022, hearris-2022 and viribay-2020 gave, and each shows its own thing: podlogar-2022 that more of the drink was oxidised at 120 g an hour than at 90; hearris-2022 that at 120 its form made no difference to the oxidation and gut symptoms were minimal, with no lower amount to compare with; viribay-2020 that markers of muscle damage a day after were lower at 120 and race time did not differ, in runners who had practised up to 90, not 120, and of whom three withdrew with gut problems, the groups not said. None of them shows that 120 makes anyone faster than 90, and smith-2013 points the other way. The words about practice rest on viribay-2020's condition of entry and on the position's advice to practise. Readings of ours: that it is said as something some athletes do; that it is said only for a session of category moderate or high of 2 hours 30 minutes or more, since for an easy one the lower end is enough; and that no ratio is given, since these studies do not agree on one"

@@ -343,6 +343,8 @@ Rules for every translator.
 | Grams an hour | "60 g an hour" `P/calendar/fuelWords.ts` | g por hora | g por hora | The unit stays "g", as km and min do. |
 | Mouth rinse | "a mouth rinse" `P/calendar/fuelWords.ts` | Bochecho | Enjuague bucal | **?** A carbohydrate drink held in the mouth and spat out. ES: "enjuague bucal" is also the product sold for the teeth. |
 | Glucose and fructose mix | "a mix of glucose and fructose" `P/calendar/fuelWords.ts` | Mistura de glicose e frutose | Mezcla de glucosa y fructosa |  |
+| Take with practice (an intake) | "With practice in training, some athletes take up to" `P/calendar/fuelWords.ts` | Com prática nos treinos, consumir | Con práctica en los entrenamientos, tomar | **?** What some athletes do, never an instruction. "Such a mix" is the one of the sentence before: "uma mistura assim" / "una mezcla así". |
+| Studies have not shown (a gain) | "Studies so far have not shown that it makes you faster" `P/calendar/fuelWords.ts` | Os estudos não mostraram que isso faça você ir mais rápido | Los estudios no han mostrado que eso te haga ir más rápido | **?** Not shown, which is less than shown to be false. "So far" is "Até agora" / "Hasta ahora". "Mais rápido" / "más rápido" goes with the verb, so it agrees with nobody. |
 
 ### Marks and verdicts on a session
 
