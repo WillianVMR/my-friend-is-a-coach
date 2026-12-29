@@ -72,9 +72,19 @@ export const templateOf = (templates: EditTemplate[], draft: EditDraft) =>
 export const asksLevel = (template: EditTemplate | undefined) =>
   template?.levels != null
 
-/** A template asks for a length: an easy one, which has lengths. */
+/** A template asks for a length: an easy one, which has lengths. The benchmark ride has none. */
 export const asksLength = (template: EditTemplate | undefined) =>
   template?.lengths != null
+
+/**
+ * A template that is one fixed session: not key, with neither levels nor
+ * lengths, as the server lists the benchmark ride.
+ */
+export const isFixed = (template: EditTemplate | undefined) =>
+  template !== undefined &&
+  !template.key &&
+  !asksLevel(template) &&
+  !asksLength(template)
 
 /**
  * The command a session's form makes, or null while a field it shows is
@@ -131,7 +141,7 @@ export function sessionCommand(
  * The command the form of a session added makes, or null while a field it
  * shows is empty: a day, a start and a template, then a level for a template
  * with levels or a length for an easy one, and nothing more for a key
- * template without levels.
+ * template without levels or for the benchmark ride.
  */
 export function addCommand(
   draft: EditDraft,

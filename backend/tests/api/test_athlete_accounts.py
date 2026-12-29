@@ -19,6 +19,8 @@ from tests.ingestion.fake import API_KEY
 pytestmark = pytest.mark.db
 
 PROFILE = "/api/v1/athlete"
+# The two numbers of the conditions, none set.
+NO_LINES: dict[str, Any] = {"hot_from_c": None, "altitude_from_m": None}
 THRESHOLDS = f"{PROFILE}/thresholds"
 PROPOSALS = f"{PROFILE}/threshold-proposals"
 AT_INTERVALS = f"{THRESHOLDS}/intervals"
@@ -28,12 +30,15 @@ AN_FTP = {"sport": "bike", "kind": "ftp", "value": 250, "source": "manual"}
 
 def test_each_account_saves_and_reads_its_own_profile(two: TwoAccounts) -> None:
     theirs = two.second.get(PROFILE).json()
-    saved = two.owner.put(PROFILE, json={"sports": ["run"], "hr_weighting": 1.92})
+    saved = two.owner.put(
+        PROFILE,
+        json={"sports": ["run"], "hr_weighting": 1.92, "hot_from_c": 28, "altitude_from_m": 1800},
+    )
 
     assert saved.status_code == 200
     assert two.second.get(PROFILE).json() == theirs
 
-    changed = two.second.put(PROFILE, json={"sports": ["swim"], "hr_weighting": 1.67})
+    changed = two.second.put(PROFILE, json={"sports": ["swim"], "hr_weighting": 1.67, **NO_LINES})
     assert changed.json()["sports"] == ["swim"]
     assert two.owner.get(PROFILE).json() == saved.json()
 
@@ -91,12 +96,12 @@ def test_an_account_with_no_athlete_gets_what_there_is_before_the_first_sync(
     assert two.owner.post(THRESHOLDS, json=AN_FTP).status_code == 200
     unbind(two)
 
-    empty: dict[str, Any] = {"timezone": None, "sports": [], "hr_weighting": None}
+    empty: dict[str, Any] = {"timezone": None, "sports": [], "hr_weighting": None, **NO_LINES}
     assert two.second.get(PROFILE).json() == empty
     assert two.second.get(THRESHOLDS).json() == {"today": None, "thresholds": NOTHING_HOLDS}
     assert two.second.get(PROPOSALS).json() == {"today": None, "proposals": []}
     for refused in (
-        two.second.put(PROFILE, json={"sports": ["run"], "hr_weighting": None}),
+        two.second.put(PROFILE, json={"sports": ["run"], "hr_weighting": None, **NO_LINES}),
         two.second.post(THRESHOLDS, json=AN_FTP),
     ):
         assert (refused.status_code, refused.json()) == (409, NO_ATHLETE)

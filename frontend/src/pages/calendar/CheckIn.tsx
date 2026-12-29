@@ -24,6 +24,7 @@ import {
 } from '../../api/checkIn'
 import { explain } from '../../api/explain'
 import { askPlanAgain } from '../../api/plan'
+import { askBenchmarksAgain } from '../../api/stats'
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
 import { wordsNow } from '../../words/catalog'
@@ -140,6 +141,8 @@ function Standing({
       // Heat among the reasons marks the workout hot on its detail.
       void client.invalidateQueries({ queryKey: activityKey(id), exact: true })
       askPlanAgain(client)
+      // Statistics shows a benchmark ride's effort beside its heart rate.
+      askBenchmarksAgain(client)
     }
   }
 

@@ -164,8 +164,10 @@ know better, type yours under **Temperature you measured, °C**, in whole degree
 in place of the other.
 
 **Mark as hot** and **Mark as at altitude** keep a note on the workout. If you gave heat as a
-reason under **How it went**, it is marked hot already. You can remove a mark, and what you say
-wins. A mark changes no number of your training.
+reason under **How it went**, it is marked hot already. So is a ride or a run outdoors whose
+temperature reaches the number you set under [Profile](#profile), and any workout whose mean altitude
+reaches yours is marked at altitude. You can remove a mark, and what you say wins. A mark changes no
+number of your training. Statistics [lists the workouts marked](#heat-and-altitude-on-statistics).
 
 ## What an activity's recording shows
 
@@ -241,7 +243,8 @@ fell by 3.2% from the first half to the second." This is called decoupling. Unde
 stretch of the recording it was measured on, and the average power and heart rate of each half.
 
 The first 10 minutes recorded are left out as a warm-up. The rest is measured to the end, so a
-cool-down counts too.
+cool-down counts too. Of a planned benchmark ride only its steady hour is measured, when the
+recording holds all of it.
 
 The number is given and not judged. Heat, a fan, how much you drank or a coffee can move it as
 much as fitness does, so compare only rides done in the same way. It may also differ from the
@@ -353,7 +356,10 @@ bike alone is ticked until you change it. Your time zone is shown and not set he
 it comes from Intervals.icu at each sync, so change it there. The **heart-rate weighting** is the constant of the load
 from heart rate: choose one of the two published ones, 1.67 or 1.92, or none, which
 is where it starts. No load from heart rate of ours is worked out until one is
-chosen, and saving works every load out again before the screen says "Saved.". Units are metric. Before anything has come in there is no
+chosen, and saving works every load out again before the screen says "Saved.". **Count a session as
+hot from** and **Count a session as at altitude from** are two numbers of your own, in °C and in
+metres, both empty until you set them: a workout that reaches one is
+[marked](#the-conditions-of-a-workout). They change no number of your training. Units are metric. Before anything has come in there is no
 athlete, and the section says to import the history first.
 
 ## Language
@@ -363,6 +369,11 @@ The application speaks English, Brazilian Portuguese and Spanish. Choose one in 
 save is lost. The language belongs to your account and follows it to every device you log in on.
 Before you log in, and for as long as your account has never chosen, it is your browser's language,
 or the one that browser used here last, and English when it is none of the three.
+
+Published sessions take their names in Intervals.icu, and so on the watch, in the language saved
+here. An account that has never saved one keeps English names there, whatever the screen speaks. After
+you save another language, the coming sessions whose names change are sent again at the next publish,
+the daily one included, over anything you edited by hand on them in Intervals.icu.
 
 ## Thresholds
 
@@ -820,6 +831,16 @@ second by second, a pool swim lap by lap, while a plan counts a whole step by it
 week under way shows what you have done so far beside the plan of the whole week. Nothing
 there judges you.
 
+## Benchmark rides on Statistics
+
+**Benchmarks**, right after Sessions done as planned, compares the benchmark rides you planned and
+did, the same easy hour at the same watts every few weeks, one series at a time. One chart shows your
+heart rate at those watts and another how far power to heart rate fell in the hour. The table lists
+every ride of the series, with the temperature and the effort you gave it, and says why when one is
+left off the line, as when you did not hold the series' watts. Fewer heartbeats at the same watts are
+good news only when the ride did not feel harder. Nothing there judges a ride. You start a series in
+**Settings**, under **Thresholds**, and add its ride to a week on **Planning**.
+
 ## The pace curve and critical power on Statistics
 
 **Pace curve**, right after **Power curve**, shows the fastest pace you held for each length of time
@@ -856,7 +877,7 @@ for a sync: once read, they may bring a reading or change it.
 
 ## Recovery signals on Statistics
 
-**Recovery signals**, between Pace curve and Data checks, shows your nights over time: **HRV**,
+**Recovery signals**, right after Pace curve, shows your nights over time: **HRV**,
 **Resting heart rate** or **Sleep**, one at a time, for the last **3 months**, **6 months** or
 **1 year**. Each dot is a night. The numbers of one night stand above the chart, the newest
 recorded to start with: choose another with a finger, a mouse or the arrow keys. **Show as
@@ -877,6 +898,25 @@ Where a line is missing the text says why: **Not enough data yet** when fewer th
 before have a value, and **Not enough nights for an average** when fewer than 4 of the last 7 do.
 
 All of it is decision support, not a medical judgment. The coach is given none of these values.
+
+## Heat and altitude on Statistics
+
+**Heat and altitude**, between Recovery signals and Data checks, lists the workouts
+[marked](#the-conditions-of-a-workout) hot or at altitude in the last **12 weeks**, **26 weeks** or
+**1 year**, newest first: what marked each, its temperature and whose it is, and its mean altitude.
+Above the list it says how many were marked in the last 14 days and in the last 28. A workout with
+both marks is in both counts, and two workouts on one day count two.
+
+Two numbers of yours, set under [Profile](#profile), mark workouts by themselves: a temperature marks
+rides and runs outdoors, and an altitude marks any workout outdoors. Change one and past workouts are
+marked by the new number; what you marked or removed by hand stays.
+
+**Volume**, **Intensity** and **Sessions done as planned** say under a week's numbers how many of its
+workouts are marked. Intensity adds, by heart rate, that heart rate reads higher in heat and at
+altitude. **Recovery signals** says when the day before a night held a workout marked at altitude.
+
+It is a record. It changes none of those numbers, sets no target and gives no advice on training in
+heat or at altitude, and the coach is not told of it.
 
 ## Readiness
 

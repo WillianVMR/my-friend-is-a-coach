@@ -145,8 +145,9 @@ class ProposeArguments(_Closed):
     )
     why: str = Field(
         description=(
-            "Your reason for the brief, in plain words with no number; at most 500 characters."
-            " It is stored with the week when the athlete generates it."
+            "Your reason for the brief, in plain words with no number, in the language the"
+            " athlete writes in; at most 500 characters. It is stored with the week when the"
+            " athlete generates it."
         )
     )
 

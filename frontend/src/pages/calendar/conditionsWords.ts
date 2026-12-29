@@ -24,8 +24,13 @@ export const conditionsWords = catalog({
     deviceWarmth: "A device reads its own warmth, not the air's.",
     hotByHand: 'Marked hot by you.',
     hotByCheckIn: 'Marked hot: heat is a reason you gave under “How it went”.',
+    /** By the athlete's own number, set in Settings. */
+    hotByNumber:
+      'Marked hot: its temperature reaches the number you set in Settings.',
     hotRemoved: 'You removed the hot mark.',
     altitudeByHand: 'Marked at altitude by you.',
+    altitudeByNumber:
+      'Marked at altitude: its mean altitude reaches the number you set in Settings.',
     altitudeRemoved: 'You removed the altitude mark.',
     markHot: 'Mark as hot',
     removeHot: 'Remove the hot mark',
@@ -51,8 +56,12 @@ export const conditionsWords = catalog({
     hotByHand: 'Você marcou como treino no calor.',
     hotByCheckIn:
       'Marcado como treino no calor: o calor é um dos motivos que você deu em “Como foi”.',
+    hotByNumber:
+      'Marcado como treino no calor: a temperatura atinge o valor que você definiu em Configurações.',
     hotRemoved: 'Você removeu a marca de calor.',
     altitudeByHand: 'Você marcou como treino em altitude.',
+    altitudeByNumber:
+      'Marcado como treino em altitude: a altitude média atinge o valor que você definiu em Configurações.',
     altitudeRemoved: 'Você removeu a marca de altitude.',
     markHot: 'Marcar como treino no calor',
     removeHot: 'Remover a marca de calor',
@@ -76,8 +85,12 @@ export const conditionsWords = catalog({
     hotByHand: 'Lo marcaste como entrenamiento con calor.',
     hotByCheckIn:
       'Marcado como entrenamiento con calor: el calor es uno de los motivos que diste en «Cómo fue».',
+    hotByNumber:
+      'Marcado como entrenamiento con calor: la temperatura alcanza el valor que definiste en Configuración.',
     hotRemoved: 'Quitaste la marca de calor.',
     altitudeByHand: 'Lo marcaste como entrenamiento en altitud.',
+    altitudeByNumber:
+      'Marcado como entrenamiento en altitud: la altitud media alcanza el valor que definiste en Configuración.',
     altitudeRemoved: 'Quitaste la marca de altitud.',
     markHot: 'Marcar como entrenamiento con calor',
     removeHot: 'Quitar la marca de calor',

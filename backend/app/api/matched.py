@@ -49,7 +49,7 @@ from app.athlete.availability import clock_text
 from app.athlete.load import Source, load_brought
 from app.db.models import Activity, Athlete
 from app.db.models import PlannedSession as PlannedSessionRow
-from app.planner.model import Item
+from app.planner.model import Item, PlannedSession
 from app.planner.store import session_values
 from app.words.door import Sentence
 
@@ -636,6 +636,18 @@ def recording_work(
         hr_end_seconds=HR_END_SECONDS,
         hr_rise_min_seconds=HR_RISE_MIN_SECONDS,
     )
+
+
+def carried_out(
+    session: Session, athlete: Athlete, activity_id: uuid.UUID, day: date, *, today: date
+) -> PlannedSession | None:
+    """The planned session the activity `activity_id` of `day` carried out, as the planner's
+    value, or None: the one `activity_planned` names."""
+    _, planned = _carried_out(session, athlete, activity_id, day, today=today)
+    if planned is None:
+        return None
+    (value,) = session_values([session.get_one(PlannedSessionRow, planned.id)])
+    return value
 
 
 def touches(

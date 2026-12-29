@@ -1615,6 +1615,7 @@ def test_a_planned_session_has_its_steps_targets_and_text(
         "length_agrees": None,
         # A key template of the methodology, no threshold test (step 16 of stage 3, part 2).
         "test": None,
+        "benchmark": None,
         # Not written by the coach (step C4 of the coach).
         "purpose": None,
         # No ride on its day, which is still to come: neither done nor missed.

@@ -149,6 +149,8 @@
         "case": "no_plan",
         "sentence": "No plan was generated for this week, so it has no aim."
       },
+      "marked": { "hot": 0, "at_altitude": 0 },
+      "heart_rate_note": null,
       "four_weeks": {
         "power_pace": {
           "scopes": [
@@ -277,7 +279,9 @@
         "no_aim": {
           "case": "not_one_aim",
           "sentence": "These four weeks do not share one aim."
-        }
+        },
+        "marked": { "hot": 0, "at_altitude": 0 },
+        "heart_rate_note": null
       }
     },
     {
@@ -468,6 +472,8 @@
         "marks": [0.93, 0.93]
       },
       "no_aim": null,
+      "marked": { "hot": 0, "at_altitude": 0 },
+      "heart_rate_note": null,
       "four_weeks": {
         "power_pace": {
           "scopes": [
@@ -645,7 +651,9 @@
         "no_aim": {
           "case": "not_one_aim",
           "sentence": "These four weeks do not share one aim."
-        }
+        },
+        "marked": { "hot": 0, "at_altitude": 0 },
+        "heart_rate_note": null
       }
     },
     {
@@ -824,6 +832,8 @@
         "marks": [0.93, 0.93]
       },
       "no_aim": null,
+      "marked": { "hot": 0, "at_altitude": 0 },
+      "heart_rate_note": null,
       "four_weeks": {
         "power_pace": {
           "scopes": [
@@ -1012,7 +1022,9 @@
         "no_aim": {
           "case": "not_one_aim",
           "sentence": "These four weeks do not share one aim."
-        }
+        },
+        "marked": { "hot": 0, "at_altitude": 0 },
+        "heart_rate_note": null
       }
     }
   ]

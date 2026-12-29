@@ -38,7 +38,8 @@ export function saveProfile(said: ProfileSent): Promise<Profile> {
  * Have every screen ask again for what the loads feed, after the server
  * worked them out again before it answered: a confirmed threshold, any of
  * them, or a saved profile, whose heart-rate weighting the heart-rate loads
- * are worked out with (step 4 of stage 3). Every number the Statistics screen
+ * are worked out with (step 4 of stage 3) and whose two numbers mark workouts
+ * hot and at altitude. Every number the Statistics screen
  * shows, each activity on the Calendar and the page of any one of them.
  */
 export function askLoadsAgain(client: QueryClient): void {

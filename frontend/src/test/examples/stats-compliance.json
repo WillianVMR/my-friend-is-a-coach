@@ -8,10 +8,12 @@
       "sessions": null,
       "key": null,
       "unplanned": 0,
+      "marked": { "hot": 0, "at_altitude": 0 },
       "four_weeks": {
         "sessions": null,
         "key": null,
-        "unplanned": 0
+        "unplanned": 0,
+        "marked": { "hot": 0, "at_altitude": 0 }
       }
     },
     {
@@ -39,6 +41,7 @@
         "share": 0.5
       },
       "unplanned": 1,
+      "marked": { "hot": 0, "at_altitude": 0 },
       "four_weeks": {
         "sessions": {
           "planned": 5,
@@ -60,7 +63,8 @@
           "judged": 2,
           "share": 0.5
         },
-        "unplanned": 1
+        "unplanned": 1,
+        "marked": { "hot": 0, "at_altitude": 0 }
       }
     },
     {
@@ -88,6 +92,7 @@
         "share": null
       },
       "unplanned": 0,
+      "marked": { "hot": 0, "at_altitude": 0 },
       "four_weeks": {
         "sessions": {
           "planned": 10,
@@ -109,7 +114,8 @@
           "judged": 2,
           "share": 0.5
         },
-        "unplanned": 1
+        "unplanned": 1,
+        "marked": { "hot": 0, "at_altitude": 0 }
       }
     }
   ]

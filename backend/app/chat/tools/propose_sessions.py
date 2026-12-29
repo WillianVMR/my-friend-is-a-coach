@@ -161,11 +161,16 @@ class WrittenSession(_Closed):
             " or outdoor for a run, pool or open_water for a swim."
         )
     )
-    title: str = Field(description=f"Its title, one line of 1 to {WRITTEN_TITLE_MAX} characters.")
+    title: str = Field(
+        description=(
+            f"Its title, one line of 1 to {WRITTEN_TITLE_MAX} characters, in the language the"
+            " athlete writes in."
+        )
+    )
     purpose: str = Field(
         description=(
-            f"Why this session, one line of 1 to {WRITTEN_PURPOSE_MAX} characters, shown on its"
-            " page to the athlete."
+            f"Why this session, one line of 1 to {WRITTEN_PURPOSE_MAX} characters, in the"
+            " language the athlete writes in, shown on its page to the athlete."
         )
     )
     long: bool = Field(
@@ -214,8 +219,9 @@ class ProposeSessionsArguments(_Closed):
     add: list[WrittenSession] = Field(description="The sessions to add, in any order.")
     why: str = Field(
         description=(
-            f"Your reason for the draft, in plain words with no number; at most {WHY_MOST}"
-            " characters. The athlete reads it on the draft's card."
+            "Your reason for the draft, in plain words with no number, in the language the"
+            f" athlete writes in; at most {WHY_MOST} characters. The athlete reads it on the"
+            " draft's card."
         )
     )
 

@@ -28,6 +28,7 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
+from app.adaptation.benchmarks import steady_part
 from app.api.athlete import NO_ATHLETE
 from app.api.calendar import MAX_PERIOD_DAYS, PERIOD_ENDS_BEFORE_IT_STARTS, PERIOD_TOO_LONG
 from app.api.intervals import athlete_id_of
@@ -60,6 +61,7 @@ from app.db.models import PlanPhase as PlanPhaseRow
 from app.db.models import PlanWeek as PlanWeekRow
 from app.db.session import get_session
 from app.editing.store import week_thresholds_read
+from app.methodology.benchmark_rides import is_benchmark
 from app.methodology.loader import LoadedMethodology
 from app.methodology.schema import Category, NamedFormat, PhaseName, Sport
 from app.methodology.threshold_tests import LoadedThresholdTests
@@ -852,6 +854,28 @@ class SessionTest(BaseModel):
     after: Sentence
 
 
+# What the page says of a benchmark ride (step B2), fixed sentences.
+BENCHMARK_ABOUT = (
+    "A benchmark ride: the same watts each time, so your heart rate at that power can be"
+    " compared over months."
+)
+BENCHMARK_FTP = (
+    "Its watts come from the FTP its series was started with, which may not be your FTP today."
+)
+
+
+class SessionBenchmark(BaseModel):
+    """A planned session that is a benchmark ride (step B2), as its row holds it: nothing of
+    its series is read, and no number is worked out."""
+
+    # The watts of its steady step.
+    steady_w: int
+    # The FTP in its own snapshot, its series'.
+    ftp_w: int
+    about: Sentence
+    why_its_ftp: Sentence
+
+
 class FuelSaid(BaseModel):
     """How much carbohydrate to take during a planned session (step F1), as
     `app.planner.fuel.target` works it out when the page is read; the page words it."""
@@ -903,6 +927,8 @@ class PlannedSessionDetail(PlanSession):
     # The threshold test it is, when its template is a test's id among the installed
     # threshold tests; else null (step 16 of stage 3, part 2).
     test: SessionTest | None
+    # The benchmark ride it is, when its template is a benchmark's id; else null (step B2).
+    benchmark: SessionBenchmark | None
     # Why the session, as the coach wrote it; null unless `written` (step C4 of the coach).
     purpose: str | None
     # The activity that carried it out, with its class (`app.api.matched`); null for a
@@ -1346,6 +1372,7 @@ def read_planned_session(
             if not published or row.remote_seconds is None
             else row.remote_seconds == row.seconds,
             "test": _session_test(row.template_id, tests),
+            "benchmark": _session_benchmark(value),
             # The coach's purpose of a session it wrote, null for any other (step C4 of
             # the coach); the table holds one exactly when it holds no template.
             "purpose": row.purpose,
@@ -1405,6 +1432,19 @@ def _session_test(
         if one.id == template_id:
             return SessionTest(marker=one.marker, after=focus.AFTER_TEST[one.marker])
     return None
+
+
+def _session_benchmark(value: PlannedSession) -> SessionBenchmark | None:
+    """What the page says of a benchmark ride, or None for any other session (step B2)."""
+    if not is_benchmark(value.template_id):
+        return None
+    steady = steady_part(value)
+    return SessionBenchmark(
+        steady_w=steady.watts,
+        ftp_w=steady.ftp,
+        about=BENCHMARK_ABOUT,
+        why_its_ftp=BENCHMARK_FTP,
+    )
 
 
 # --- GET /plan ----------------------------------------------------------------------------

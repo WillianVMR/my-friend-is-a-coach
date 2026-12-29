@@ -1,9 +1,15 @@
-import { useQuery, type keepPreviousData } from '@tanstack/react-query'
+import {
+  useQuery,
+  type keepPreviousData,
+  type QueryClient,
+} from '@tanstack/react-query'
 import { getJson } from './http'
 import { whenAwake } from './wake'
 
 import type {
+  BenchmarkPoints,
   Compliance,
+  ConditionsLog,
   DataCheck,
   Distribution,
   LoadSeries,
@@ -25,8 +31,12 @@ import type {
 export type {
   Agreement,
   BandedSignalDay,
+  BenchmarkPoint,
+  BenchmarkPoints,
+  BenchmarkSeriesPoints,
   Compliance,
   ComplianceWeek,
+  ConditionsLog,
   Count,
   CriticalPowerReading,
   CriticalSpeedReading,
@@ -48,6 +58,9 @@ export type {
   HeartRateGroup,
   LoadDay,
   LoadSeries,
+  LoggedMark,
+  MarkedSession,
+  MarkedSessions,
   PacedActivityCheck,
   PaceCurve,
   PacePoint,
@@ -149,6 +162,65 @@ export function useWellness(
       ),
     ...options,
   })
+}
+
+/** The workouts of the last `weeks` weeks marked hot or at altitude, with the athlete's two numbers. */
+export function useConditionsLog(
+  weeks: number,
+  options: { placeholderData?: typeof keepPreviousData } = {},
+) {
+  return useQuery({
+    queryKey: ['stats', 'conditions', weeks],
+    queryFn: ({ signal }) =>
+      whenAwake(
+        () => getJson<ConditionsLog>(`/api/v1/stats/conditions?weeks=${weeks}`),
+        signal,
+      ),
+    ...options,
+  })
+}
+
+/** Where the benchmark rides are kept, once read. */
+const benchmarkPointsKey = ['stats', 'benchmarks'] as const
+
+/** The benchmark rides done, by series, with what was measured of each one's steady hour. */
+export function useBenchmarkPoints() {
+  return useQuery({
+    queryKey: benchmarkPointsKey,
+    queryFn: ({ signal }) =>
+      whenAwake(
+        () => getJson<BenchmarkPoints>('/api/v1/stats/benchmarks'),
+        signal,
+      ),
+  })
+}
+
+/**
+ * Have Statistics ask again for the benchmark rides: a series was started or
+ * ended, or a workout's effort was given or removed.
+ */
+export function askBenchmarksAgain(client: QueryClient): void {
+  void client.invalidateQueries({ queryKey: benchmarkPointsKey })
+}
+
+/**
+ * What of Statistics says something of a workout's conditions: the log, the
+ * bars of a week and the nights by its marks, a benchmark ride by its temperature.
+ */
+const SAY_MARKS = [
+  'benchmarks',
+  'conditions',
+  'volume',
+  'distribution',
+  'compliance',
+  'wellness',
+] as const
+
+/** Have Statistics ask again for what a workout's conditions change there, after they were saved. */
+export function askMarksAgain(client: QueryClient): void {
+  for (const read of SAY_MARKS) {
+    void client.invalidateQueries({ queryKey: ['stats', read] })
+  }
 }
 
 export function useDataCheck() {
