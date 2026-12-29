@@ -11,7 +11,9 @@ accepted yet:
   when any leg's is; else `easy`, for which a range's lower end is enough;
 - a range's totals are its grams an hour over this session's own planned time, a
   leg's own and not the brick's, each to the nearest whole gram, a half going up
-  (`app.planner.targets.nearest_whole`).
+  (`app.planner.targets.nearest_whole`);
+- beside a range, how much some athletes take with practice comes from the same
+  column, where the file has it, and never where the lower end is enough.
 
 It is worked out when asked and stored nowhere. Pure: no table, no clock.
 """
@@ -22,7 +24,8 @@ from functools import cache
 from typing import Literal, get_args
 
 from app.methodology.fuel.numbers import (
-    CEILING_MOST_G_PER_HOUR,
+    PRACTISED_MOST_G_PER_HOUR,
+    RANGE_MOST_G_PER_HOUR,
     FuellingNumbers,
     LoadedFuelling,
     band_of,
@@ -51,8 +54,10 @@ class FuelTarget:
 
     For a `range`: its ends in grams an hour as the file gives them, the same ends
     over the session's own time in whole grams, whether the lower end is enough (every
-    leg's category is low), and, when the range reaches above it, the grams an hour above
-    which a mix of glucose and fructose is needed. None of them for any other kind.
+    leg's category is low), when the range reaches above it, the grams an hour above
+    which a mix of glucose and fructose is needed, and where the file has it, the grams an
+    hour of such a mix that some athletes take with practice, above the range. None of them
+    for any other kind.
     `by_brick` says that the whole brick's length and legs chose it.
     """
 
@@ -63,6 +68,7 @@ class FuelTarget:
     high_g: int | None = None
     lower_end_enough: bool = False
     mix_above_g_per_hour: int | None = None
+    practised_up_to_g_per_hour: int | None = None
     by_brick: bool = False
 
     def __post_init__(self) -> None:
@@ -71,9 +77,10 @@ class FuelTarget:
         if self.kind == "not_in_water" and self.by_brick:
             raise ValueError("a swim's target is no brick's")
         low, high = self.low_g_per_hour, self.high_g_per_hour
-        numbers = (low, high, self.low_g, self.high_g)
+        mix_above, practised = self.mix_above_g_per_hour, self.practised_up_to_g_per_hour
+        numbers = (low, high, self.low_g, self.high_g, mix_above, practised)
         if self.kind != "range":
-            if any(one is not None for one in (*numbers, self.mix_above_g_per_hour)):
+            if any(one is not None for one in numbers):
                 raise ValueError("only a range carries a number")
             if self.lower_end_enough:
                 raise ValueError("only a range has a lower end")
@@ -82,10 +89,20 @@ class FuelTarget:
             raise ValueError("a range has both its ends, an hour and in all")
         if not 1 <= low <= high or not 0 <= self.low_g <= self.high_g:
             raise ValueError("a range's low end is not above its high end")
-        if high > CEILING_MOST_G_PER_HOUR:
-            raise ValueError("a range is never above the ceiling")
-        if self.mix_above_g_per_hour is not None and self.mix_above_g_per_hour >= high:
+        if high > RANGE_MOST_G_PER_HOUR:
+            raise ValueError("a range is never above the most a range may reach")
+        if mix_above is not None and mix_above >= high:
             raise ValueError("a mix is needed only by a range that reaches above it")
+        if practised is None:
+            return
+        if self.lower_end_enough:
+            raise ValueError(
+                "what is taken with practice is not said where the lower end is enough"
+            )
+        if mix_above is None:
+            raise ValueError("what is taken with practice is taken as a mix")
+        if not high < practised <= PRACTISED_MOST_G_PER_HOUR:
+            raise ValueError("what is taken with practice is above the range, within its limit")
 
 
 @cache
@@ -122,6 +139,7 @@ def target(
         # A loaded file's `none` and `optional` carry no number, and its ranges both.
         return FuelTarget(take.kind, by_brick=by_brick)
     mix_above = numbers.mix_above_g_per_hour.value
+    practised = take.practised_up_to_g_per_hour
     return FuelTarget(
         "range",
         low_g_per_hour=low,
@@ -130,5 +148,6 @@ def target(
         high_g=nearest_whole(high * seconds / SECONDS_IN_AN_HOUR),
         lower_end_enough=easy,
         mix_above_g_per_hour=mix_above if high > mix_above else None,
+        practised_up_to_g_per_hour=None if practised is None else practised.value,
         by_brick=by_brick,
     )

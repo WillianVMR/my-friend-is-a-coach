@@ -163,11 +163,14 @@ devices recorded, from the start to the end, pauses included:
 - **Power**, for a ride with a power meter or a smart trainer;
 - **Pace**, for a run, as recorded: hills are not taken out. Faster is higher;
 - **Heart rate**, for any workout. A swim shows this alone;
-- **Altitude**, for a workout outdoors, but not for a swim.
+- **Altitude**, for a workout outdoors, but not for a swim;
+- **Altitude profile**, under it: the same altitude over distance in place of time, so the
+  line is steeper where the road is steeper.
 
 Move the mouse or a finger along a chart, or use the arrow keys on the first one. The line
 moves on all of them, and the numbers of that moment stand above, with the distance so
-far. **Show as table** lists every point.
+far and, where there is a profile, the **gradient** of the road there: how steep it is over
+about 100 m around that point, below zero when it goes down. **Show as table** lists every point.
 
 **How to read the lines.** A long workout has more seconds than fit on a chart, so each
 point stands for several, and the page says how many. The line is their average, and the
@@ -209,7 +212,7 @@ one sentence says why in place of the table.
 
 **The climbs of a ride or a run outdoors** are found on its altitude. A climb here is a
 stretch of road at least 500 m long that rises 3% or more on average; a small dip or a short
-flat on the way up is part of it. Each one is a shaded box on the altitude chart, from its
+flat on the way up is part of it. Each one is a shaded box on the two altitude charts, from its
 start to its top. A table, **Climbs**, says where it is on the recording, its length, the
 height you gained, how steep it was, how long it took and how much height that is per hour,
 with your average heart rate and your power, on a ride with a power meter, or your pace, on a
@@ -545,6 +548,10 @@ while you train, by the session's planned length and its intensity.
   session. At a low intensity the lower end is enough, and the page says so: a key session
   can be one, like a long ride by heart rate. When the range goes above 60 g an hour, the
   page says that you need a mix of glucose and fructose.
+- A hard session of 2 h 30 or more also says that, with practice in training, some athletes
+  take up to 120 g an hour of such a mix, and that studies so far have not shown it makes
+  you faster than 90. It is not a target: the range and its total stay as they are. The
+  application cannot know whether you have practised, so that is for you to judge.
 - A leg of a brick goes by the whole brick's length, and its total is for that leg alone.
 - A swim has no target, since nothing is taken in the water.
 

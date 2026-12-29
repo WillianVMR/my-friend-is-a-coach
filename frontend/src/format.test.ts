@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   formatClimbRate,
+  formatDistanceTick,
   formatDayOfInstant,
   formatDurationToTheSecond,
   formatFactor,
@@ -8,6 +9,7 @@ import {
   formatKilometres,
   formatMetres,
   formatPace,
+  formatPercent,
   formatPercentToTenth,
   formatRange,
   formatRoadLength,
@@ -220,6 +222,21 @@ describe('the numbers of a climb', () => {
     expect(formatRoadLength(999)).toBe('999 m')
     expect(formatRoadLength(1000)).toBe('1.0 km')
     expect(formatRoadLength(12_340)).toBe('12.3 km')
+  })
+
+  it('writes a descent with a real minus sign', () => {
+    expect(formatPercent(-3)).toBe('−3%')
+    expect(formatPercent(0)).toBe('0%')
+  })
+
+  it('writes a distance along a chart with no digit it does not need', () => {
+    expect(
+      [0, 500, 1000, 1050, 1500, 20_000].map((one) => formatDistanceTick(one)),
+    ).toEqual(['0 m', '500 m', '1 km', '1.05 km', '1.5 km', '20 km'])
+    expect([0, 500].map((one) => formatDistanceTick(one, true))).toEqual([
+      '0 km',
+      '0.5 km',
+    ])
   })
 
   it('writes the metres climbed in an hour', () => {

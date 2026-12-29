@@ -16,6 +16,12 @@ export const fuelWords = catalog({
     /** After a range that reaches above so many grams an hour. */
     mix: (anHour: string) =>
       `More than ${anHour} g an hour needs a mix of glucose and fructose.`,
+    /** Right after the mix, which "such a mix" points at: what some take, above the range. */
+    practisedUpTo: (upTo: string) =>
+      `With practice in training, some athletes take up to ${upTo} g an hour of such a mix.`,
+    /** Right after that, which "it" points at: beside the high end of the range. */
+    notShownFaster: (high: string) =>
+      `Studies so far have not shown that it makes you faster than ${high} g an hour.`,
     notInWater: 'Nothing is taken in the water, so a swim has no target.',
     /** After what a leg of a brick takes, a range or not. */
     byBrick:
@@ -34,6 +40,10 @@ export const fuelWords = catalog({
     lowerEnd: 'Em intensidade baixa, o limite inferior basta.',
     mix: (anHour) =>
       `Mais de ${anHour} g por hora exige uma mistura de glicose e frutose.`,
+    practisedUpTo: (upTo) =>
+      `Com prática nos treinos, alguns atletas consomem até ${upTo} g por hora de uma mistura assim.`,
+    notShownFaster: (high) =>
+      `Até agora, os estudos não mostraram que isso faça você ir mais rápido do que com ${high} g por hora.`,
     notInWater:
       'Não se consome nada na água, por isso um treino de natação não tem alvo.',
     byBrick:
@@ -51,6 +61,10 @@ export const fuelWords = catalog({
     lowerEnd: 'A intensidad baja, basta con el límite inferior.',
     mix: (anHour) =>
       `Más de ${anHour} g por hora requiere una mezcla de glucosa y fructosa.`,
+    practisedUpTo: (upTo) =>
+      `Con práctica en los entrenamientos, algunos atletas toman hasta ${upTo} g por hora de una mezcla así.`,
+    notShownFaster: (high) =>
+      `Hasta ahora, los estudios no han mostrado que eso te haga ir más rápido que con ${high} g por hora.`,
     notInWater:
       'En el agua no se toma nada, por eso una sesión de natación no tiene objetivo.',
     byBrick:

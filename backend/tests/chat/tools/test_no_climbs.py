@@ -1,4 +1,5 @@
-"""No tool of the coach returns anything of an activity's climbs (the activity's page, part 3)."""
+"""No tool of the coach returns anything of an activity's climbs or of its gradients (the
+activity's page, part 3)."""
 
 import typing
 
@@ -8,7 +9,7 @@ from tests.chat.tools.test_every_tool import every_field, models_below
 
 
 def test_no_tool_has_a_field_of_the_climbs() -> None:
-    """The page of an activity lists its climbs with its recording
+    """The page of an activity lists its climbs and its gradients with its recording
     (`GET /activities/{id}/recording`). None of it leaves the machine: no tool gains a field
     (the athlete's pick 8.6)."""
     theirs = set(models_below(Recording))
@@ -26,4 +27,7 @@ def test_no_tool_has_a_field_of_the_climbs() -> None:
         "to_altitude_m",
         "min_length_m",
         "min_gradient_percent",
+        "gradient_window_m",
+        "start_distance_m",
+        "end_distance_m",
     }

@@ -1538,11 +1538,11 @@ panel over the month, and the Calendar stays marked in the navigation.
 - **Recording** (step P1 of the page of an activity, 17; 2026-12-23) is a section
   after "Planned as" and before what a stream check flagged: what was recorded, drawn
   over the recording's own clock, pauses included, which is the clock the flagged
-  stretches count on. It is read by itself (`GET /activities/{id}/recording`, 16), so
+  stretches count on; one chart, the altitude profile, runs over distance (below). It is read by itself (`GET /activities/{id}/recording`, 16), so
   the numbers above never wait for it. The frontend works out nothing: the server
   thinned and rounded the values and says where two of the axes end, and the page
   draws and formats them.
-  - **The charts** stand one above another, at most three, each only where there is
+  - **The charts** stand one above another, at most four, each only where there is
     something to draw:
 
     | Chart | When | Its axis |
@@ -1551,6 +1551,7 @@ panel over the month, and the Calendar stays marked in the navigation.
     | Pace (min/km) | A run that moved, as recorded, not adjusted for slopes | Faster is higher. The slow end is one and a half times the pace of the run's mean moving speed, so that a stop does not flatten the run |
     | Heart rate (bpm) | Any sport. A swim has this chart alone | Spans the values |
     | Altitude (m) | Any sport but a swim, and not indoors | Spans the values |
+    | Altitude profile (m), since 2026-12-29 | Where there are gradients (below, "The altitude profile") | Spans the values, over the road's distance |
 
     What lies beyond an axis is drawn on its edge, and the text gives its real number.
   - **A point** stands for a whole number of seconds, so that a recording is never more
@@ -1566,13 +1567,14 @@ panel over the month, and the Calendar stays marked in the navigation.
   - **A break** in a line is where a point has no reading: "A break in a line is a pause
     or a stretch with no reading." A missing heart rate, or one under 30, is no reading.
     A pace also has none where the run stood still.
-  - **A flagged stretch** (7.4) is hatched on every chart: "Hatched stretches are flagged
+  - **A flagged stretch** (7.4) is hatched on every chart that runs over the clock:
+    "Hatched stretches are flagged
     in the recording, listed below." The sentence stands only where there is one.
   - **One moment is shown on every chart at once**, the start of the recording at first.
     A mouse, a finger or the keyboard chooses another, and a mouse that leaves goes back
     to the start. Its numbers stand above the charts as text, "At 0:42:10" and each
-    thing recorded, with the highest or the fastest beside the average, and the distance
-    covered, which has no chart. The first chart is the one slider for the keyboard and
+    thing recorded, with the highest or the fastest beside the average, the gradient where
+    there is one, and the distance covered; these two have no chart of their own. The first chart is the one slider for the keyboard and
     a screen reader, and says the whole moment; the others are pictures of it.
   - **"Show as table"** opens the same numbers, one row a point.
   - **With nothing to draw** the section is one sentence of the server's: "The activity's
@@ -1653,10 +1655,27 @@ panel over the month, and the Calendar stays marked in the navigation.
     - **With no climb** on the road, one sentence stands under the heading in the table's
       place: "No climb here of 500 m or longer at an average of 3% or steeper."
     - **Shaded boxes** stand behind the altitude, one a climb, from its start to its end on the
-      clock and from the altitude at its start to that at its top. A sentence under the charts
-      says so: "On the altitude chart, the shaded boxes are the climbs: each from its start to
-      its top, as tall as the height gained." The boxes of the planned work stay on their own
-      chart, each kind with its sentence.
+      clock and from the altitude at its start to that at its top; and, since step P3b, behind
+      the altitude profile, from where it starts on the road to where it ends. A sentence under
+      the charts says so: "On the altitude charts, the shaded boxes are the climbs: each from
+      its start to its top, as tall as the height gained." The boxes of the planned work stay on
+      their own chart, each kind with its sentence.
+  - **The altitude profile** (step P3b of the page of an activity, 17; 2026-12-29) is one more
+    chart, under the altitude: the same altitudes, over the distance of the road in place of the
+    clock. It is there exactly when the server gives gradients (16): any activity outdoors but a
+    swim, a hike among them, with an altitude and at least 100 m of road.
+    - It shares the chosen moment with the other charts, both ways. Where the recording stood
+      still, several moments lie at one distance, and a pointer chooses the first. It has no
+      hatched stretches, which are read on the clock.
+    - **"Gradient"** stands among the moment's numbers and in the table of points, between the
+      altitude and the distance: the slope of the road where the point ended, in whole percent,
+      a descent with a minus sign. A point with no distance says "no reading". It is not the
+      gradient of a climb, which is an average over the climb.
+    - **Two notes** stand under the charts with it: "The altitude profile runs over distance, so
+      the line is steeper where the road is steeper. The altitude chart above it runs over
+      time."; and "The gradient at a point is read over a stretch of 100 m of road with the
+      point in its middle." The metres are the server's. Near the two ends of the road the point
+      is not in the middle (13.1, R630).
 - **Steady work** (since 2026-12-29; 8.10) is a section after Recording and before what a
   stream check flagged. It says how far power over heart rate fell, or rose, in a ride on the
   trainer. It is read by itself (`GET /activities/{id}/steady`, 16), and the page works out
@@ -1836,9 +1855,9 @@ draft card reads too (4.6).
   page of an activity (above).
 - **Fuel** (step F1, 2026-12-29; 10.7). After the steps and before what is to be
   sent, how much carbohydrate to take during the session, in sentences chosen by the
-  server's `fuel` alone (16): by its `kind`, its two flags and `by_brick`. The page
-  multiplies, rounds and compares nothing. Each sentence is a paragraph of its own, in
-  this order.
+  server's `fuel` alone (16): by its `kind`, its two flags, the intake with practice
+  when it gives one, and `by_brick`. The page multiplies, rounds and compares nothing.
+  Each sentence is a paragraph of its own, in this order.
   - Nothing to take: "No carbohydrate is needed during this session."
   - Optional: "Carbohydrate is optional for this session: a small amount, or a mouth
     rinse, can help."
@@ -1847,6 +1866,11 @@ draft card reads too (4.6).
     intensity the lower end is enough.", worded by intensity since a key session can be
     of category low (R660); and, when the range reaches above the number the server
     gives for a mix, "More than 60 g an hour needs a mix of glucose and fructose."
+    When the server also gives an intake with practice (`practised_up_to_g_per_hour`,
+    a hard session of 2 h 30 and over), two sentences follow the mix's: "With practice
+    in training, some athletes take up to 120 g an hour of such a mix." and "Studies so
+    far have not shown that it makes you faster than 90 g an hour.", the 90 being the
+    range's own high end. They name no ratio of the two sugars (9.9).
   - A swim: "Nothing is taken in the water, so a swim has no target."
   - A leg of a brick but a swim, whatever its kind, says one sentence more, last: "This
     session is a leg of a brick, so what to take goes by the whole brick's length."
@@ -4551,7 +4575,9 @@ and `highest`, where the values' axis ends, such as 1 for shares of a whole. The
 words what a mark and a fainter bar mean. The same day the chart of lines took two more, each off
 unless asked too: `range`, a low and a high for each point, shaded behind the lines and broken
 where a point has none; and `dotsAlone` on a series, its values as dots with no line between
-them, under every line. Both charts now measure their width with `useWidth.ts`.
+them, under every line. Both charts now measure their width with `useWidth.ts`. Since 2026-12-29 the
+chart of lines can also run over the metres of a road, off unless asked too: its `distance` axis
+(17, step P3b of the page of an activity).
 
 ### 5.3 Repository layout
 
@@ -9760,11 +9786,16 @@ holds that it does (R656).
 
   A range that reaches above 60 g an hour needs a mix of glucose and fructose
   (`mix_above_g_per_hour`). One table serves a ride and a run alike.
-- **The ceiling** is 90 g an hour (`ceiling_g_per_hour`): nothing above it is ever
-  advised. The code has a limit of its own, `CEILING_MOST_G_PER_HOUR`, 90 too, and
-  refuses a file whose ceiling is above it, so raising the ceiling takes a change of
-  code. Later reviews discuss 90 to 120 g an hour for trained athletes; the file does
-  not follow them.
+- **The most a range may reach** is 90 g an hour (`range_most_g_per_hour`). It bounds
+  the ranges of the table, and is not the most the page ever names (next point). The
+  code has a limit of its own, `RANGE_MOST_G_PER_HOUR`, 90 too, and refuses a file that
+  goes above it, so a range above 90 takes a change of code.
+- **The intake with practice** is 120 g an hour (`practised_up_to_g_per_hour`), said
+  beside the range and never as part of it. The file gives it in one cell alone, the
+  `key` column from 2 h 30, as a number with its own `sources` and `our_reading`. The
+  `easy` column has none: there the page says that the lower end is enough. The code's
+  limit for it is `PRACTISED_MOST_G_PER_HOUR`, 120. Asked for by the athlete on
+  2026-12-29 (17, step F1).
 - **Where each number stands.** Every number, cut point and cell carries `sources`,
   each an id worked out from the first author and the year as a methodology's are
   (9.2), or `our_reading`, the words that say what no source gives, or both. The loader
@@ -9772,28 +9803,67 @@ holds that it does (R656).
 
   | Number | Stands on |
   |---|---|
-  | None under 45 min; the cut point at 45 min; an option for a key session of 45 min to 1 h 15; 30 to 60 g an hour; the ceiling | `thomas-2016` |
+  | None under 45 min; the cut point at 45 min; an option for a key session of 45 min to 1 h 15; 30 to 60 g an hour; 90 as the most a range may reach | `thomas-2016` |
   | An easy session of 45 min to 1 h 15 takes none | Our reading, no published source (R9): the position's row for that length is about sustained hard work |
   | The cut points at 1 h 15 and 2 h 30 | Our reading, no published source (R9): the position's rows overlap, 45 to 75 minutes and 1 to 2.5 hours, then beyond 2.5 to 3 hours |
   | 90 as the high end of the longest band | `thomas-2016`, `jeukendrup-2014` |
   | 60 as the low end of the longest band | Our reading of the review, which takes 2 to 3 hours up to about 60 g an hour |
   | A mix above 60 g an hour | Our reading of `jeukendrup-2014`: a glucose transporter saturates at around 60 g an hour, and at about 90 the carbohydrate must be of more than one kind |
+  | 120 as an intake that athletes have taken | `podlogar-2022`, `hearris-2022`, `viribay-2020`; `smith-2013` is named beside them because it points the other way |
+  | "With practice in training" | `viribay-2020`, whose runners had practised intakes of up to 90 g an hour, not 120; and `thomas-2016`, which says to practise to find a plan that suits the athlete |
+  | 120 for a session of category moderate or high of 2 h 30 and over alone, and "some athletes" | Our reading (R657) |
   | One table for a ride and a run | Our reading, no published source (R9), said in the file's header |
 
-- **The two sources.** Thomas, Erdman and Burke 2016, the joint position of the Academy
-  of Nutrition and Dietetics, Dietitians of Canada and the American College of Sports
-  Medicine (*Medicine & Science in Sports & Exercise* 48(3): 543-568). It was not read
-  again for this step: its amounts are as read in the research of 2026-12-22, and an
-  erratum to it (2017;49(1):222) was not read. And Jeukendrup 2014, one author's review
+- **The two sources of the table.** Thomas, Erdman and Burke 2016, the joint position of
+  the Academy of Nutrition and Dietetics, Dietitians of Canada and the American College
+  of Sports Medicine (*Medicine & Science in Sports & Exercise* 48(3): 543-568). Its
+  Table 2, which holds the amounts, was read on 2026-12-29 in a copy of the paper. "Up to
+  90 g an hour" is its highest amount, for exercise beyond 2.5 to 3 hours and with a mix
+  of glucose and fructose; it does not say that more is never taken. An erratum to it
+  (2017;49(1):222) was not read. And Jeukendrup 2014, one author's review
   (*Sports Medicine* 44 (Suppl 1): 25-33). The article says that it was published in a
   supplement supported by the Gatorade Sports Science Institute and that its author is an
   employee of that institute, a division of PepsiCo (R658).
+- **The four studies behind the 120**, read on 2026-12-29 as said beside each:
+  - Podlogar and others 2022 (*European Journal of Applied Physiology* 122(11):
+    2393-2401), read in full. Eleven trained male cyclists rode 3 hours at a steady
+    effort, on 120 g an hour at 0.8 parts of fructose to 1 of maltodextrin and on 90 at 1
+    to 2, so the amount and the ratio changed together. More of the drink was oxidised at
+    120, the body's own stores were spared no more, and gut symptoms did not differ.
+    Performance was not measured. It was funded by a training software company and a
+    national sports foundation, and one author consults for a sports nutrition brand.
+  - Hearris and others 2022 (*Journal of Applied Physiology* 132(6): 1394-1406), the
+    abstract only. Nine trained men rode 3 hours on 120 g an hour at 1 part of glucose to
+    0.8 of fructose, as drink, gel, chew or a mix of them. Oxidation was alike across the
+    forms and gut symptoms were minimal; there was no lower amount to compare with. One
+    author's affiliation is a sports nutrition company.
+  - Viribay and others 2020 (*Nutrients* 12(5): 1367), read in full. Twenty elite male
+    runners were analysed after a mountain marathon on 60, 90 or 120 g an hour,
+    maltodextrin to fructose at 2 to 1. All had practised up to 90 g an hour in training
+    for four weeks before, a condition of entry. Markers of muscle damage a day later
+    were lower at 120, and race time did not differ. Six withdrew during the race, three
+    of them with gut problems, and the paper does not say in which groups.
+  - Smith and others 2013 (*Medicine & Science in Sports & Exercise* 45(2): 336-341), the
+    abstract only. Fifty-one cyclists and triathletes rode 2 hours steady and then a 20 km
+    time trial, on 10 to 120 g an hour. The best performance was estimated at 78 g an
+    hour, with less gain above it, so this one is evidence against a gain from more. The
+    first author's affiliation is a sports drink maker's institute.
+- **What no study read here shows:** that 120 g an hour makes anyone faster than 90. What
+  stands is that trained athletes took 120; that in the two studies of cycling gut
+  symptoms were minimal in one and no different from 90's in the other; and that more of
+  the drink was oxidised at 120 in the one that compared the two amounts. The studies do
+  not agree on the mix, 1 to 0.8 in two and 2 to 1 in one, so neither the number nor the
+  page names a ratio (R657, R658).
 - **Its form and what the loader checks.** The YAML is read as strictly as a methodology
   file's (`read_yaml`), and its models are frozen and refuse a field they do not know.
   `cross_checks` lists every problem at once, each at the field at fault: the first band
   has no `at_least`, every other has one, and they rise; a range has both ends, in whole
-  grams from 1, the low one not above the high one and neither above the ceiling; `none`
-  and `optional` carry no number; the mix is needed from below the ceiling; every source
+  grams from 1, the low one not above the high one and neither above
+  `range_most_g_per_hour`, which is not above the code's limit; `none` and `optional`
+  carry no number, an intake with practice included; an intake with practice is refused in
+  the `easy` column, is above its range's high end and not above the code's limit for it,
+  and its range reaches above the mix's number, so that the sentence of the mix always
+  stands before it; the mix is needed from below `range_most_g_per_hour`; every source
   named is listed, and every source listed is named. The file is read once, when it is
   first asked for (`shipped` in `app/planner/fuel.py`), as the race day's is, and not when
   the application starts.
@@ -12878,6 +12948,13 @@ accepted (R656).
 - **Two flags**, on a range alone: the lower end is enough, when the column is `easy`;
   and the grams an hour above which a mix of glucose and fructose is needed, when the
   range reaches above it.
+- **The intake with practice** (`practised_up_to_g_per_hour`) is given beside a range when
+  the chosen cell of the table has one: today the `key` column from 2 h 30, 120 g an hour
+  (9.9). It is never given with the lower end being enough, and it changes neither the
+  range nor its totals. For a leg of a brick it follows the column and the band chosen for
+  the whole brick, as the range does. The rule does not know whether the athlete has
+  practised, so the number is said as what some athletes take, and advised to nobody
+  (R657).
 
 **It is worked out when read and stored nowhere**, as a race day is (10.6). So a number
 changed in the file changes what every session says, past ones too (R661). It follows the
@@ -15602,7 +15679,21 @@ which look like a fault of the altitude and which the rule does not read; and ho
 there would be with a dip of up to 10%, 20% or 30% of the gain. Never a date, a name, or a
 number of one climb. A person runs it. **Nothing real was measured before the push.**
 
-No tool of the coach reads any of it (pick 8.6).
+**The gradient at a point of a recording** (step P3b of the page of an activity, 2026-12-29;
+4.1, 16) is worked out by `gradients` in `app/api/recording.py`, pure, when the recording is
+read, and stored nowhere. It is the slope of the same profile, by the grade factor's own
+functions (8.3): the rise over the 100 m (`WINDOW_M`) centred on the distance the point
+reached, taken before that distance is rounded.
+
+- Near the two ends of the road the 100 m are held inside it, so every point of the first 50 m
+  has the slope of the first 100, and the last 50 m likewise (R630).
+- It is given as read, however steep: nothing is cut off. It is in whole percent, a half going
+  up whatever the sign, so 2.5 is 3 and -2.5 is -2.
+- A point without a distance has none. Points that stand still share one.
+- No point has one without an altitude drawn or a distance, or on a road shorter than 100 m.
+  The sport is not asked beyond that: a hike has gradients, and no climbs.
+
+No tool of the coach reads any of the climbs or the gradients (pick 8.6).
 
 ### 13.2 Rules
 
@@ -19301,7 +19392,7 @@ error." A test over the application's own catalogs holds it
 | Plan | `GET /plan` (what Generate would make now, what is missing, and the newest plan), `POST /plan/generate`, `GET /plan/weeks?from=&to=` (the weeks generated). Built in step 11 of stage 2. `GET /plan/sessions/{id}` (one planned session, its steps and its workout text), built in step 12. `GET /plan/brief?week_start=` (what a brief of the week Generate makes may hold, and what the methodology fills), built in the week brief of stage 3 |
 | Sessions | `GET /sessions/{id}`. Not built: one planned session is read at `GET /plan/sessions/{id}` (Plan) |
 | Commands | `POST /commands/preview` (the week before and after a list of commands, and the token; writes nothing), `POST /commands/apply` (stores the change), `GET /commands/options?week_start=` (what an edit of a generated week may hold now; writes nothing), `GET /changes?week_start=` (the history of a generated week; writes nothing). The first two are built in step 11 of stage 3, the options in step 12, the history in step 13. A revert is the eleventh command, `revert_change`, sent through the preview and the apply: the `POST /changes/{id}/revert` once listed here is not built and will not be, since a revert is a command like the others and gets the same preview, token and stored change (a ruling approved with the plan of step 13 of stage 3). Since step 14 of stage 3 "Make again" and "Apply thresholds" are the commands `regenerate_week` and `apply_threshold`, through the same two routes, with no route of their own |
-| Activities | `GET /activities/{id}` (the detail of one activity), `POST /activities/{id}/dedup` (the athlete's word on its copies). Since 2026-12-23, `GET /activities/{id}/recording` (what was recorded of it, thinned for its charts, since 2026-12-28 the planned work found on it, and since 2026-12-29 the climbs of its road; writes nothing). Since 2026-12-29, `GET /activities/{id}/steady` (how far power over heart rate fell in a steady ride on the trainer; writes nothing). Since step G4 of the Garmin connection, `POST /activities/files` (store what a FIT file recorded, 7.7) and `DELETE /activities/{id}` (remove an upload; since step G5 also hide a workout from Garmin, 7.8). Since 2026-12-29, `GET`, `PUT` and `DELETE /activities/{id}/check-in` (how the athlete said the workout went: read it, keep an answer, remove it). A list of activities is what `GET /calendar` gives |
+| Activities | `GET /activities/{id}` (the detail of one activity), `POST /activities/{id}/dedup` (the athlete's word on its copies). Since 2026-12-23, `GET /activities/{id}/recording` (what was recorded of it, thinned for its charts, since 2026-12-28 the planned work found on it, and since 2026-12-29 the climbs of its road and the gradient at each point; writes nothing). Since 2026-12-29, `GET /activities/{id}/steady` (how far power over heart rate fell in a steady ride on the trainer; writes nothing). Since step G4 of the Garmin connection, `POST /activities/files` (store what a FIT file recorded, 7.7) and `DELETE /activities/{id}` (remove an upload; since step G5 also hide a workout from Garmin, 7.8). Since 2026-12-29, `GET`, `PUT` and `DELETE /activities/{id}/check-in` (how the athlete said the workout went: read it, keep an answer, remove it). A list of activities is what `GET /calendar` gives |
 | Calendar | `GET /calendar?from=&to=` (planned, completed, matches, week summaries; since step 12 of stage 2 the planned sessions and the completed activities, and week summaries of both sides; the matches since step 2 of stage 4; readiness on today since step 4 of stage 4) |
 | Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods, and since 2026-12-29 the critical power of the last 90 days), `/stats/pace-curve` (the outdoor runs' best pace per duration over the same periods, hill-corrected and as recorded, and the critical speed of the last 90 days, built on 2026-12-29, 17), `/stats/thresholds` (not built: since step 5 of stage 3 the screen's thresholds over time read `GET /athlete/thresholds`, 4.3), `/stats/volume?weeks=` (the hours and load of each week by sport, beside what was planned) and `/stats/compliance?weeks=` (the planned sessions of each week counted by the class the matching gives them), both built on 2026-12-23 (17), with `weeks` from 1 to 52, 12 when not said, `/stats/distribution?weeks=` (the time done in each zone in each week, counted in two ways, beside the planned time and the aim, built on 2026-12-28, 17, with the same `weeks`), `/stats/wellness?days=` (HRV, resting heart rate and sleep on each day, with the lines readiness judges them by, built on 2026-12-28, 17, with `days` from 1 to 366, 90 when not said), `/stats/data-check` (days and rides, from stored data, with loads worked out with Intervals.icu's FTP when read, and `rides_on_another_ftp`, 8.8; since step 3 of stage 3 also `runs_and_swims`: the tolerance, `runs` and `swims` each as compared and agreeing, `on_another_threshold`, and every run and swim compared, newest first, with its day, name, Intervals.icu id, sport, our load on Intervals.icu's threshold, `intervals_pace_load`, the difference and whether it agrees, and no `met`, 8.8; since step 4 of stage 3 also `heart_rate`: `weighting_set`, the tolerance, `rides_with_power`, `outdoor_rides`, `runs`, `swims` and `others` each as compared and agreeing, `on_other_heart_rates`, and every activity compared, newest first, with its day, name, Intervals.icu id, group, our heart-rate load on Intervals.icu's heart rates, `intervals_hr_load`, the difference and whether it agrees, and no `met`; with no weighting set the counts are none and the list is empty, and the weighting itself is never in it, 8.8; since step A1 of stage 5 also `grade_adjusted_pace`: `pace_tolerance_share`, `load_tolerance_share`, `load_tolerance_points`, `paces`, `loads_on_recorded_distance` and `loads_on_graded_distance` each as compared and agreeing, and every run compared, newest first, with its day, name, Intervals.icu id, `grade_factor`, `grade_adjusted_pace`, `intervals_grade_adjusted_pace`, `pace_difference` and `pace_agrees` (null without a `gap`), `intervals_pace_load`, and each load of ours with whether it agrees (null without a load from pace), and no `met`, 8.8), `/stats/data-check/power-curve` (asks Intervals.icu; since 2026-12-22 the screen asks this route and `/stats/data-check` only once its group of data checks is opened, 4.3; 409, 502 or 503 when it cannot; it also lists the rides set aside for flagged power, 8.8) |
 | Intervals.icu key | `GET /intervals/connection`, `PUT /intervals/key`, `DELETE /intervals/key` (step D2 of stage 5; the session's account's, below) |
@@ -19522,6 +19613,8 @@ that does not say whether it was indoors is looked at.
   - `starts_at` and `ends_at`, whole seconds of the recording's clock, which `seconds` and
     `flags` count on; and `seconds`, the one less the other;
   - `length_m` and `gain_m`, whole metres;
+  - `start_distance_m` and `end_distance_m`, whole metres along the recording's distance, which
+    `distance_m` counts on (since step P3b);
   - `gradient_percent`, in percent to one decimal;
   - `climb_rate_m_per_h`, whole metres gained per hour of the clock;
   - `from_altitude_m` and `to_altitude_m`, whole metres, at its start and at its top;
@@ -19533,9 +19626,21 @@ that does not say whether it was indoors is looked at.
   say them.
 
 Each number is rounded once, from the climb's own and not from another rounded one, a half
-going up, so a gain and the two altitudes beside it can differ by a metre (R623). There is no
+going up, so a gain and the two altitudes beside it can differ by a metre (R623), and so can a
+length and its two distances. There is no
 new route, and the climbs run no statement of their own: they are found on the channels
 already read.
+
+Since step P3b of the page of an activity (2026-12-29; 13.1, "The gradient at a point of a
+recording") the answer has two fields more:
+
+- `gradient_percent`: one a point, in whole percent, below 0 for a descent, null for a point
+  without a distance. It is null as a whole unless `altitude` and `distance_m` are given and the
+  profile is at least 100 m long; so when it is not null, neither of those two is.
+- `gradient_window_m`: the metres a gradient is read over, 100, for the page to say them. It is
+  given exactly when the gradients are.
+
+They run no statement of their own either.
 
 **`GET /activities/{id}/steady`** (since 2026-12-29; 4.1, 8.10) answers how far power over heart
 rate fell in a steady ride on the trainer, or why that is not measured. It reads stored rows,
@@ -20872,6 +20977,9 @@ during the session, worked out when read (10.7) and never null, for a skipped se
   of a brick when every leg's is;
 - `mix_above_g_per_hour`, the grams an hour above which a mix of glucose and fructose is
   needed, null when the range does not reach above it;
+- `practised_up_to_g_per_hour`, the grams an hour that some athletes take with practice, in
+  whole grams, above the range and no part of it: null unless the range is a hard session's
+  of 2 h 30 and over (10.7), so always null when `lower_end_enough` is true;
 - `by_brick`, true when all the legs of its brick chose it together, and always false for
   a swim.
 
@@ -29425,7 +29533,7 @@ since no tool of the coach changed. `CLAUDE.md` is not changed by this step: its
 wait for the athlete's word.
 
 **Parts 3 and 4 of the page** were planned after those two steps, and the athlete approved
-the plan on 2026-12-29. Its picks have the plan's own numbers. Those step P3 is built on:
+the plan on 2026-12-29. Its picks have the plan's own numbers. Those steps P3 and P3b are built on:
 
 - **8.1** A climb is at least 500 m long at an average of 3% or steeper, the rule Garmin
   publishes for its bike computers.
@@ -29433,6 +29541,7 @@ the plan on 2026-12-29. Its picks have the plan's own numbers. Those step P3 is 
   are defaults until the athlete has run the check of 13.1 on their own data and accepted them.
 - **8.3** What a row says (4.1), with no verdict, no category and no power per kilogram.
 - **8.4** The same rule for a run.
+- **8.5** The altitude over the road's distance, step P3b's.
 - **8.6** No tool of the coach gains anything.
 
 **Step P3, the climbs.** Built on 2026-12-29 on `activity-page/climbs`: the rule
@@ -29492,7 +29601,73 @@ All passed. The whole backend suite was not run locally, by the project's rule s
   real training (R616), and no real-call check of the coach, since no tool of the coach changed.
   `CLAUDE.md` is not changed by this step: its changes wait for the athlete's word.
 
-**Planned and not built:** P3b, the profile over distance; and P4, a line of the route. P4
+**Step P3b, the profile over distance** (pick 8.5). Built on 2026-12-29 on
+`activity-page/profile`: the gradient at each point and the two distances of a climb
+(`app/api/recording.py`, 13.1, 16); a `distance` axis for the chart of 5.2; and on the page the
+chart "Altitude profile", the gradient among the moment's numbers and in the table of points,
+and the climbs behind the profile (`src/pages/calendar/Recording.tsx`, 4.1), with their words
+in the three languages. No migration, no dependency, nothing stored, no new statement,
+`MODEL_VERSION` unchanged, no new sentence of the server's, nothing published, and no tool of
+the coach gains a field. Risks R630 to R635.
+
+- **The chart's new axis** is off unless asked, and the others are as before. Points stand by
+  their metres. One without a distance is not drawn, breaks the line, and is stepped over by
+  the pointer and the keys. The boxes are read in metres on it; hatched stretches are read on
+  the clock alone. A road whose first point is within 1% of its length from the start is drawn
+  from 0.
+- **Rulings of the checker**, not in the approved plan: one field, `gradient_percent`, says
+  whether the profile is shown; a gradient is not held to any limit; of several points at one
+  distance a pointer chooses the first, the moment the distance was reached; and the labels of
+  a road stand as densely as a clock's, at least three where they fit, all in kilometres once
+  one reaches 1 km.
+- **A percentage below 0** is now written with a real minus sign (`formatPercent`).
+- **Tests hold** the gradient on made-up roads with answers worked out by hand: a steady road
+  up, down and flat, one that turns up, both ends, a half of each sign, the distance before its
+  rounding, points that stand still, a pause, and a road of 95 m and of 100; and through the
+  route who has gradients and who has null. The chart's hold the new axis, and the page's that
+  the profile is there only with gradients and shares the moment both ways.
+  `tests/chat/tools/test_no_climbs.py` names the new fields too.
+- **The mock** works the gradients out by its own copy of the rule (`frontend/mock/climbs.ts`,
+  R625). The profile is at `/calendar/activity/long-ride`, also with `?recording=flagged` and
+  `?recording=flat`, and at `/calendar/activity/key-run`; `steady-ride`, `key-ride` and
+  `key-swim` have none.
+- **Nothing real was measured or looked at** (R632).
+
+**Checks**, by the checker on 2026-12-29. On `07813fb4`, after which only documents changed, on
+`main` at `462a9424`:
+
+- **The backend:** ruff, the format check and mypy; with a test database, the tests of the files
+  touched and of what reads them (the gradient's and the climbs', the rest of
+  `tests/adaptation`, the grade factor's and the run curve's, the recording's, the repeats',
+  the examples', the route walk of `test_whose_athlete.py`, the two-athletes test, the coach's
+  tools' and the words'); and the new and changed test files once more with no database to
+  reach.
+- **The frontend:** its whole suite, with the type check, lint, the format check and the build.
+
+All passed. The whole backend suite was not run locally: CI on the pull request is the only
+whole-suite run.
+
+- **The checker's look in the mock**, at a wide screen and at phone width, in the three
+  languages: the ride's profile with its climb, the moment shared both ways between the profile
+  and the charts over time, a gradient up and one down with its minus sign, the table of points,
+  a road with no climb, a run's profile beside its repeats, and a ride indoors with no profile.
+  It found one fault, now fixed: on a phone the run's profile had a single label under it.
+- **The words:** a model that saw only the Portuguese and another that saw only the Spanish each
+  read them blind, once. Two notes were reworded in the three languages after it: that the line
+  is steeper where the road is steeper, and that a gradient is read over a stretch with the
+  point in its middle. What stays is R635.
+- **The two lanes whose charts share `LineChart`**, Statistics and the benchmarks with Steady
+  work, were told of the new axis before the push.
+- **Not run and not seen:** nothing on the server, no real recording, and no real-call check of
+  the coach, since no tool of the coach changed. `CLAUDE.md` is not changed by this step.
+
+`main` moved after the pull request was opened, and was merged in at `3bc4d100` (pull requests
+135, 136 and 139: the check-in, the strength log and step 9 of the languages), with one
+conflict, the Activities row of the routes' table in 16, kept on both sides. The same checks
+were run again on the merged head `905b786d`, after which only this paragraph changed. All
+passed.
+
+**Planned and not built:** P4, a line of the route. It
 waits for the athlete's decision on positions, which are not stored, to be recorded as
 decision D26 when its part P4b is built, and for Garmin's verdict (whether it lets the server
 in, 7.5).
@@ -29537,7 +29712,9 @@ the answer of a planned session (16), and the part Fuel of its page (4.1) with i
 in the three languages. No migration, no dependency, nothing stored, nothing published
 changed, and no tool of the coach gains a field. Risks R656 to R665.
 
-**It is not merged before the athlete has accepted the file's numbers** (9.9, R656).
+**Merged by the athlete on 2026-12-29** (pull request 132), who has not said that they accept
+the file's numbers. So the file's header still says that they are proposed, and R656 stays
+open (9.9).
 
 **Checks**, by the checker on 2026-12-29, before the push. On the backend: lint, the format
 check and the strict type check; the tests of the files touched and of what reads them (the
@@ -29549,6 +29726,31 @@ suite. All passed. The whole backend suite was left to CI on the pull request. T
 looked at the part in the mock, at desktop and at phone width, in English, Portuguese and
 Spanish: none, optional, a range with the lower end, a range with the mix, a leg of a brick
 and a swim.
+
+**An intake of up to 120 g an hour, said beside the range.** Changed on 2026-12-29, in a
+pull request of its own on `fuel/intake-with-practice`, cut from `main` after the merge
+above. The step was built and merged with 90 g an hour as the most the application would ever
+advise, and between the two merges the application held that hard limit. The athlete found that too strict for someone who
+trains hard and long, and asked, in the chat of another lane, from which it was relayed, to
+keep 60 to 90 for sessions of 2 h 30 and over and to say in place of the hard limit that
+athletes who have practised it use up to 120, with a mix of glucose and fructose. So the
+table stays as it was, 90 becomes the most a range of it may reach, and a hard session of
+2 h 30 and over says the 120 in two sentences of its own (4.1, 9.9, 10.7, 16). Before it was
+written, the position paper's table of amounts was read again in a copy of the paper, and
+four studies of intakes up to 120 were looked up, two read in full and two as abstracts
+(9.9). None shows that 120 makes anyone faster than 90, and one points the other way, so the
+page says that studies have not shown it. This request is no acceptance of the rest: the
+file's numbers, the 120 among them, stay proposed until the athlete accepts them (R656).
+
+This change was checked by the checker on 2026-12-29, before the push. On the backend: lint,
+the format check and the strict type check; the tests of the files touched and of what reads
+them (the file of numbers and its pinned hash, the rule and its properties, that nothing of
+it is published, the plan's routes, the examples, the coach's tools and the words); the
+changed test files once more with no database reachable; and the words exported again, with
+nothing changed. On the frontend: lint, the format check, the type check and the whole suite.
+All passed. The whole backend suite was left to CI on the pull request. The checker looked at
+the two sentences in the mock, on a key ride of 3 h, at phone width in English and at a wide
+screen in Portuguese and Spanish.
 
 **Not done:**
 
@@ -30185,6 +30387,12 @@ mock is invented. Risks R602 to R615.
 | R627 | On a phone the table of climbs scrolls sideways inside its own frame, as the repeats' does (4.1, step P3 of the page of an activity) | Its later columns, the heart rate and the power or the pace among them, can be out of sight until it is scrolled | Accepted: one order of columns at both widths |
 | R628 | An activity that does not say whether it was indoors is looked at for climbs (16, step P3 of the page of an activity) | A ride on a virtual road, stored with its altitude and not marked as indoors, would show climbs nobody rode outdoors | Left as it is: the altitude's chart follows the same rule |
 | R629 | The climbs are found again at each read of a drawn recording, and the time it takes was not measured on the server (step P3 of the page of an activity) | A long ride may be slower to open on Render's free server, on top of R515 and R534 | **Verify** on the server. The section waits by itself, so the page's numbers do not |
+| R630 | Within 50 m of either end of the road the gradient is read over 100 m held inside it, so not around the point (13.1, step P3b of the page of an activity). The note on the page says "with the point in its middle" | The first and the last 50 m show one gradient, whatever the road does there, and the note is not true of them | Accepted: the grade factor reads a road's ends the same way. The note is kept short |
+| R631 | A point's gradient is read at the distance it reached, not over the road it covered; and its altitude is an average of its seconds, drawn on the profile at that same distance (4.1, 13.1, step P3b of the page of an activity). A point of a five-hour ride is 30 seconds, about 250 m at 30 km/h | A short steep stretch between two points shows in no gradient, and on a long recording the line of the profile lies a little further along the road than the heights it shows | Accepted: the read keeps its 600 points at most. The climbs are found on the whole recording, not on the points |
+| R632 | The gradient's 100 m were settled for the grade factor, on made-up noisy runs, and nobody has reviewed them for showing a gradient; nothing was tried on a real recording (8.3, 13.1, step P3b of the page of an activity) | A noisy altitude, as from a GPS, gives gradients that jump from point to point or are steeper than any road, shown as read. No check looks at the altitude (R622), so nothing on the page says so | Open. The page says the 100 m beside the gradient. A change of `WINDOW_M` changes the grade factor too |
+| R633 | The profile is built twice in one read, once for the gradients and once for the climbs (`app/api/recording.py`, step P3b of the page of an activity). The time it takes was not measured on the server | A long ride may be slower to open on Render's free server, on top of R629 | **Verify** on the server, with R629. Building it once would be a small change |
+| R634 | The `distance` axis went into the one chart of lines, which Statistics draws with too (5.2, step P3b of the page of an activity), and how a pointer and the keys choose a point was written again for it | A fault there would show on charts this step does not mean to touch | Tests: those of the chart's other axes and of the screens that draw them. A new axis of the chart is checked against all of them |
+| R635 | The athlete has not read the Portuguese or the Spanish of the profile and the gradient, and Spanish has no reader (R443; 4.1, step P3b of the page of an activity). Each was read blind once, by a model, and two notes were reworded in the three languages after it | A wrong or odd word reaches the catalogs before anyone who speaks the language has read it | Open. Only English is offered until the languages' last step |
 | R636 | Critical power and critical speed on Statistics are fits of best efforts, not of all-out trials (4.3, 8.2, 8.3, pull request 1 of the curves), as the estimates that read the same fits are (R380, R394) | An effort held below its limit moves the fit, and the reading may be too high or too low | Accepted with the plan: the screen calls each a reading of best efforts and not a threshold, and no plan reads it |
 | R637 | The condition for a critical power to be shown asks how many efforts there are and how long, not what the fit gives; and a fit of the runs is refused for a critical speed of zero or below, not for the distance above it (`stands_alone`, `fit_or_why`, 8.2, 8.3, pull request 1 of the curves) | Best efforts that hang together badly could give a critical power, a work above it or a distance above critical speed of zero or below, and the screen would show it as given | Open. A guard would be a rule of the fit, and none was changed here |
 | R638 | The power curve's lines read the curves of every formula version, and its critical power only those of the current one (8.2, 16, pull request 1 of the curves). The section does not say how many rides wait | After a change of the formulas the lines show while the reading says there are too few efforts, until the syncs have worked through the rides | Open, small: the pace curve reads the current formulas in both and says how many runs wait |
@@ -30202,11 +30410,11 @@ mock is invented. Risks R602 to R615.
 | R650 | In Volume's load, strength stands beside sports whose load may come from power or pace, while its own is a heart-rate load of ours or the one Intervals.icu gives (8.5, pull request S of the curves, strength and conditions) | A hard strength session with a low heart rate shows a small load, so its bar may say less than the work was | Left as it is: it is the load that already counted. The hours are the fairer view of strength |
 | R651 | The gray of "Other" fails the palette validator's floor of color, with strength beside it or not (`--series-reference`, 4.3, pull request S of the curves, strength and conditions) | It may read as an absent part of the bar and not as a sport | Known, and unchanged here: the name stands in the week's text and in the table |
 | R652 | The Portuguese and Spanish names of strength, "Força" and "Fuerza", were not read by the athlete, and Spanish has no reader (R443, pull request S of the curves, strength and conditions). The Calendar names the same session "Musculação" and "Musculación", as it says "Weight training" in English | Two names for one session on two screens, or a word an athlete would not use | Open. Both are in `docs/glossary.md`. Only English is offered until the last step of the languages |
-| R656 | The fuelling numbers are a proposal the athlete has not accepted (9.9, 10.7, step F1) | The page of a planned session would advise amounts nobody has agreed to | Open. Step F1 is not merged before the athlete accepts the file; the file's header says so until then, and the file is pinned |
-| R657 | Some of the table is our reading and no source's: the cut points at 1 h 15 and 2 h 30, an easy session of 45 min to 1 h 15 taking none, 60 g an hour as the low end from 2 h 30, the mix said from above 60, and one table for a ride and a run (R9; 9.9, step F1) | Between 2 h 30 and 3 h the page advises 60 to 90 g an hour where the review takes about 60 as the most; a run may be advised more than the gut takes while running | Open: the athlete's acceptance. Each is marked in the file with what it reads |
-| R658 | One of the two sources is a review by an employee of a sports drink maker's institute, in a supplement that institute supported; the other, the position paper, was not read again for this step, and an erratum to it was not read (9.9, step F1) | The amounts may lean towards what the maker sells, or a number may be misread or have been corrected since | Open. The file and 9.9 say both. The ceiling and the ranges rest on the position paper; read it and its erratum before a number is changed |
+| R656 | The fuelling numbers are a proposal the athlete has not accepted (9.9, 10.7, step F1) | The page of a planned session advises amounts nobody has agreed to | Open. The athlete merged step F1 on 2026-12-29 without saying that they accept the numbers; the file's header says that they are proposed until they do, and the file is pinned. On 2026-12-29 the athlete asked for 60 to 90 g an hour to stay from 2 h 30 and for the line about 120; that is no acceptance of the rest of the table |
+| R657 | Some of the table is our reading and no source's: the cut points at 1 h 15 and 2 h 30, an easy session of 45 min to 1 h 15 taking none, 60 g an hour as the low end from 2 h 30, the mix said from above 60, and one table for a ride and a run (R9; 9.9, step F1). So is saying the 120 g an hour only for a session of category moderate or high of 2 h 30 and over, and as what some athletes take. No study read shows that 120 makes anyone faster than 90, and one, Smith 2013, points the other way. The page says "with practice in training", but the application cannot know whether the athlete has practised | Between 2 h 30 and 3 h the page advises 60 to 90 g an hour where the review takes about 60 as the most; a run may be advised more than the gut takes while running. An athlete who has not practised may try 120 and have gut trouble, for no gain that a study has shown | Open: the athlete's acceptance. Each is marked in the file with what it reads. The 120 is outside the range and its totals, is never said where the lower end is enough, and is followed on the page by the sentence that studies have not shown it to be faster than 90 |
+| R658 | One of the table's two sources is a review by an employee of a sports drink maker's institute, in a supplement that institute supported. The other, the position paper, had its table of amounts read on 2026-12-29, but not its erratum. Of the three studies the 120 g an hour stands on, one was read as an abstract only with an author at a sports nutrition company (Hearris 2022), and one has a funder and an author with ties to the industry (Podlogar 2022); the study that points the other way was an abstract too, its first author at a sports drink maker's institute (Smith 2013). The studies at 120 do not agree on the mix of the two sugars (9.9, step F1) | The amounts may lean towards what the makers sell, or a number may be misread or have been corrected since. An athlete may ask which mix to use and find no answer | Open. The file and 9.9 say each. The ranges and their most of 90 rest on the position paper; read its erratum before a number is changed. The page names no ratio, since the studies give none in common |
 | R659 | The amounts are grams an hour, the same for every body size and every power (9.9, step F1). The review itself says to take less at a lower absolute intensity | Too much for a small or slower athlete, or for one whose gut is not used to it | Left as it is, with the file to be accepted: the page says that at a low intensity the lower end is enough and that the target is a starting point, not advice made for the athlete. Raising or lowering it from a log is a later decision (D24) |
-| R660 | The column is the session's category, one of two (10.7, step F1). A long session with one short harder step is read as `key`; and a key session of category low, as Long distance's outdoor long rides with a late race block (9.6), is read as `easy` | A mostly easy long session is not told that the lower end is enough, and a key long ride, perhaps the hardest of its week, is told that it is | Open. The page words it as low intensity, not as an easy session, so it does not contradict "Key session". Between 45 min and 1 h 15 the column decides whether anything is said to help; from 1 h 15 it decides that sentence alone |
+| R660 | The column is the session's category, one of two (10.7, step F1). A long session with one short harder step is read as `key`; and a key session of category low, as Long distance's outdoor long rides with a late race block (9.6), is read as `easy` | A mostly easy long session is not told that the lower end is enough, and from 2 h 30 is told of 120 g an hour; and a key long ride, perhaps the hardest of its week, is told that the lower end is enough | Open. The page words it as low intensity, not as an easy session, so it does not contradict "Key session". Between 45 min and 1 h 15 the column decides whether anything is said to help; from 1 h 15 it decides that sentence, and from 2 h 30 whether the 120 g an hour is said (9.9) |
 | R661 | The target is worked out when read, by the file as it is then (10.7, step F1) | A number accepted differently later changes what a past session says, and what it said before is kept nowhere | By design, as every number worked out when read. A log beside it would have to say which target it is set against (step F2) |
 | R662 | No tool gives the coach the target, so asked about fuelling it answers from general knowledge (10.7, 15.4, step F1) | It can name an amount other than the page's. The number check marks its numbers as not the application's, but not one that something else it was shown happens to hold, such as 60 | By the plan the athlete approved: a tool's new field is the athlete's decision, with the paid check of the coach. The target is not health data |
 | R663 | The athlete has not read the Portuguese of the part Fuel, and Spanish has no reader (R443; step F1) | Wrong or odd words on the page once the languages are offered | Open. The terms are in `docs/glossary.md`, under Sessions and their steps. Nothing an athlete sees: only English is offered until the last step of the languages |

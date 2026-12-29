@@ -11,6 +11,8 @@ import {
   formatHeartRate,
   formatMetres,
   formatPace,
+  formatPercent,
+  formatRoadLength,
   formatWatts,
   formatWhole,
 } from '../../format'
@@ -25,8 +27,8 @@ import { useWide } from './useWide'
 
 /**
  * What was recorded of an activity (spec 4.1): its power or its pace, its
- * heart rate and its altitude over the recording's clock, one chart above
- * another, with the numbers of one moment as text and all of them as a table.
+ * heart rate and its altitude over the recording's clock, and the altitude
+ * once more over the road's distance, one chart above another, with the numbers of one moment as text and all of them as a table.
  *
  * It is read by itself, after the activity's numbers and never in their way.
  * Every number is the server's, which thinned the recording for these charts;
@@ -35,7 +37,7 @@ import { useWide } from './useWide'
  *
  * Of an activity that carried out a key session, the planned work stands
  * behind the chart it is read on, and its repeats are a table under them all.
- * The climbs of the road stand behind the altitude, with a table after that one.
+ * The climbs of the road stand behind both charts of the altitude, with a table after that one.
  */
 export function Recording({ id, sport }: { id: string; sport: string }) {
   const words = useWords(recordingWords)
@@ -90,8 +92,12 @@ interface Drawing extends Pick<
   'series' | 'fromZero' | 'upsideDown' | 'highEnd' | 'formatTick' | 'tickSteps'
 > {
   caption: string
-  /** What it draws: the planned work stands behind its channel, the climbs behind the altitude. */
-  channel: WorkChannel | 'altitude'
+  /**
+   * What it draws: the planned work stands behind its channel, the climbs
+   * behind the altitude and the profile. The profile is the altitude over the
+   * road's distance; every other chart is over the recording's clock.
+   */
+  channel: WorkChannel | 'altitude' | 'profile'
 }
 
 const writePace = (seconds: number) => `${formatPace(seconds)}/km`
@@ -169,6 +175,15 @@ function partsOf(recording: Recorded, sport: string, words: Words): Part[] {
       most: null,
     })
   }
+  if (recording.gradient_percent !== null) {
+    parts.push({
+      name: words.gradient,
+      column: words.gradient,
+      values: recording.gradient_percent,
+      write: formatPercent,
+      most: null,
+    })
+  }
   if (recording.distance_m !== null) {
     parts.push({
       name: words.distance,
@@ -181,7 +196,7 @@ function partsOf(recording: Recorded, sport: string, words: Words): Part[] {
   return parts
 }
 
-/** The charts there are, from the top: the effort, then the heart rate, then the altitude. */
+/** The charts there are, from the top: the effort, then the heart rate, then the altitude over time and over the road. */
 function drawingsOf(recording: Recorded, words: Words): Drawing[] {
   const { power, pace, heart_rate: heartRate, altitude } = recording
   const drawings: Drawing[] = []
@@ -237,9 +252,7 @@ function drawingsOf(recording: Recorded, words: Words): Drawing[] {
     })
   }
   if (altitude !== null) {
-    drawings.push({
-      caption: `${words.altitude} (m)`,
-      channel: 'altitude',
+    const drawn = {
       series: [
         {
           name: words.altitude,
@@ -249,7 +262,19 @@ function drawingsOf(recording: Recorded, words: Words): Drawing[] {
       ],
       fromZero: false,
       formatTick: wholeTick,
+    }
+    drawings.push({
+      caption: `${words.altitude} (m)`,
+      channel: 'altitude',
+      ...drawn,
     })
+    if (recording.gradient_percent !== null) {
+      drawings.push({
+        caption: `${words.profile} (m)`,
+        channel: 'profile',
+        ...drawn,
+      })
+    }
   }
   return drawings
 }
@@ -261,14 +286,19 @@ const boxesOf = ({ work }: Recorded) =>
       found && from !== null && to !== null ? [{ from, to, low, high }] : [],
   )
 
-/** Each climb, from its start to its top: a box behind the altitude. */
+/** Each climb, from its start to its top: a box behind the altitude, on the clock and on the road. */
 const climbBoxesOf = ({ climbs }: Recorded) =>
-  (climbs?.climbs ?? []).map((row) => ({
-    from: row.starts_at,
-    to: row.ends_at,
-    low: row.from_altitude_m,
-    high: row.to_altitude_m,
-  }))
+  (climbs?.climbs ?? []).map((row) => {
+    const heights = { low: row.from_altitude_m, high: row.to_altitude_m }
+    return {
+      altitude: { from: row.starts_at, to: row.ends_at, ...heights },
+      profile: {
+        from: row.start_distance_m,
+        to: row.end_distance_m,
+        ...heights,
+      },
+    }
+  })
 
 function Drawn({ recording, sport }: { recording: Recorded; sport: string }) {
   const words = useWords(recordingWords)
@@ -279,12 +309,17 @@ function Drawn({ recording, sport }: { recording: Recorded; sport: string }) {
   const tableId = useId()
   const [tableOpen, setTableOpen] = useState(false)
   const { seconds, flags, point_seconds: pointSeconds } = recording
-  const { work, climbs } = recording
+  const { work, climbs, distance_m: metres } = recording
+  const { gradient_window_m: gradientWindow } = recording
   // From the start: a mouse that leaves a chart goes back there.
   const { shown, choose } = useShown(seconds.length, 0)
 
   // Kept from one moment to the next, or every chart would be laid out again.
   const axis = useMemo(() => ({ kind: 'clock' as const, seconds }), [seconds])
+  const road = useMemo(
+    () => ({ kind: 'distance' as const, metres: metres ?? [] }),
+    [metres],
+  )
   const parts = useMemo(
     () => partsOf(recording, sport, words),
     [recording, sport, words],
@@ -299,11 +334,20 @@ function Drawn({ recording, sport }: { recording: Recorded; sport: string }) {
     [flags],
   )
   const boxes = useMemo(() => boxesOf(recording), [recording])
-  const climbBoxes = useMemo(() => climbBoxesOf(recording), [recording])
+  const climbBoxes = useMemo(() => {
+    const rows = climbBoxesOf(recording)
+    return {
+      altitude: rows.map((row) => row.altitude),
+      profile: rows.map((row) => row.profile),
+    }
+  }, [recording])
   const boxed = (channel: Drawing['channel']) =>
     boxes.length > 0 && channel === work?.channel
   const climbed = (channel: Drawing['channel']) =>
-    climbBoxes.length > 0 && channel === 'altitude'
+    (channel === 'altitude' || channel === 'profile') &&
+    climbBoxes[channel].length > 0
+      ? climbBoxes[channel]
+      : undefined
 
   /** The whole moment in words, for a screen reader. */
   const describe = (index: number) =>
@@ -345,14 +389,12 @@ function Drawn({ recording, sport }: { recording: Recorded; sport: string }) {
           <LineChart
             {...drawing}
             label={words.momentShown}
-            axis={axis}
+            axis={channel === 'profile' ? road : axis}
             shown={shown}
             onChoose={choose}
             describe={describe}
-            stretches={stretches}
-            boxes={
-              boxed(channel) ? boxes : climbed(channel) ? climbBoxes : undefined
-            }
+            stretches={channel === 'profile' ? undefined : stretches}
+            boxes={boxed(channel) ? boxes : climbed(channel)}
             height={wide ? HEIGHT.wide : HEIGHT.phone}
             left={LEFT}
             // The first is the slider of them all.
@@ -376,7 +418,13 @@ function Drawn({ recording, sport }: { recording: Recorded; sport: string }) {
         {drawings.some(({ channel }) => boxed(channel)) && (
           <p>{whatTheBoxesAre}</p>
         )}
-        {drawings.some(({ channel }) => climbed(channel)) && (
+        {gradientWindow !== null && (
+          <>
+            <p>{words.profileNote}</p>
+            <p>{words.gradientNote(formatRoadLength(gradientWindow))}</p>
+          </>
+        )}
+        {drawings.some(({ channel }) => climbed(channel) !== undefined) && (
           <p>{whatTheClimbsAre}</p>
         )}
       </div>

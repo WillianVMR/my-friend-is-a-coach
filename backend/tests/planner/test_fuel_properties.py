@@ -28,14 +28,34 @@ def of(legs: list[FuelLeg]) -> FuelTarget:
 
 
 @given(LEGS)
-def test_nothing_is_ever_advised_above_the_ceiling(legs: list[FuelLeg]) -> None:
+def test_no_range_is_ever_above_the_most_a_range_may_reach(legs: list[FuelLeg]) -> None:
     found = of(legs)
 
     for one in (found.low_g_per_hour, found.high_g_per_hour):
-        assert one is None or one <= min(FILE.ceiling_g_per_hour.value, 90)
+        assert one is None or one <= min(FILE.range_most_g_per_hour.value, 90)
     if found.high_g is not None:
         # Over its own time, to the nearest gram.
         assert found.high_g <= 90 * legs[0].seconds / 3_600 + 0.501
+
+
+@given(LEGS)
+def test_what_is_taken_with_practice_stands_above_a_key_range_of_a_mix(
+    legs: list[FuelLeg],
+) -> None:
+    found = of(legs)
+
+    # The shipped file has it for the longest band's key column alone, and gives 120.
+    said = (
+        legs[0].sport != "swim"
+        and sum(leg.seconds for leg in legs) >= 9_000
+        and any(leg.category != "low" for leg in legs)
+    )
+    assert found.practised_up_to_g_per_hour == (120 if said else None)
+    if said:
+        assert (found.kind, found.lower_end_enough) == ("range", False)
+        assert found.mix_above_g_per_hour is not None
+        assert found.high_g_per_hour is not None
+        assert found.mix_above_g_per_hour < found.high_g_per_hour < 120
 
 
 @given(LEGS)
@@ -51,7 +71,13 @@ def test_a_longer_session_never_gets_a_lower_range(
 
     order = ("none", "optional", "range")
     assert order.index(shorter.kind) <= order.index(longer.kind)
-    for name in ("low_g_per_hour", "high_g_per_hour", "low_g", "high_g"):
+    for name in (
+        "low_g_per_hour",
+        "high_g_per_hour",
+        "low_g",
+        "high_g",
+        "practised_up_to_g_per_hour",
+    ):
         assert (getattr(shorter, name) or 0) <= (getattr(longer, name) or 0)
 
 

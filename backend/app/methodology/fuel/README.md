@@ -23,7 +23,7 @@ and its `sources`, in the form a methodology file writes them, the file holds:
 
 | Field | Holds |
 |---|---|
-| `ceiling_g_per_hour` | `value`, the most ever advised |
+| `range_most_g_per_hour` | `value`, the most a range of the table may reach |
 | `mix_above_g_per_hour` | `value`: a range that reaches above it needs a mix of glucose and fructose |
 | `bands` | from the shortest session to the longest, each with `easy` and `key` |
 
@@ -32,6 +32,10 @@ and its `sources`, in the form a methodology file writes them, the file holds:
 - `easy` is what a session of category low takes, `key` one of category moderate or
   high. Each has a `kind`: `none`, `optional` (a small amount or a mouth rinse, with no
   number) or `range`, with `low_g_per_hour` and `high_g_per_hour` in whole grams.
+- A `key` range may have `practised_up_to_g_per_hour` too, a `value` with sources of its
+  own: how much some athletes take with practice, above the range and no part of it. The
+  shipped file has it once, 120 in the longest band. None of its sources shows that 120 g
+  an hour makes anyone faster than 90.
 - Each number, each `at_least` and each `easy` and `key` has `sources`, the ids of the
   file's sources, or `our_reading`, the words that say what no source gives, or both. An
   id is the first author's family name and the year, like `thomas-2016`, worked out from
@@ -41,9 +45,12 @@ and its `sources`, in the form a methodology file writes them, the file holds:
 
 - The first band has no `at_least`, every other has one, and they rise.
 - A range has both ends, its low end at least 1 and not above its high end, and neither
-  is above the ceiling. `none` and `optional` carry no number.
-- The ceiling is not above 90, a limit held in code (`CEILING_MOST_G_PER_HOUR`), so that
-  raising it takes a change of code.
-- `mix_above_g_per_hour` is below the ceiling.
+  is above `range_most_g_per_hour`. `none` and `optional` carry no number.
+- `range_most_g_per_hour` is not above 90, a limit held in code (`RANGE_MOST_G_PER_HOUR`),
+  so that a range above it takes a change of code.
+- `mix_above_g_per_hour` is below `range_most_g_per_hour`.
+- `practised_up_to_g_per_hour` is on no `easy` session, whose lower end is enough. It is
+  above its range's high end, which is itself above `mix_above_g_per_hour`, and not above
+  120, a limit held in code too (`PRACTISED_MOST_G_PER_HOUR`).
 - Every source named is listed, every source listed is named, and nothing stands with
   neither a source nor our reading.

@@ -43,6 +43,8 @@ ROW = {
     "seconds": 200,
     "length_m": 1000,
     "gain_m": 50,
+    "start_distance_m": 1000,
+    "end_distance_m": 2000,
     "gradient_percent": 5.0,
     # 50 m in 200 s.
     "climb_rate_m_per_h": 900,
@@ -174,11 +176,11 @@ def test_another_accounts_activity_is_not_found(two: TwoAccounts) -> None:
 
 def test_each_number_is_rounded_once_a_half_going_up() -> None:
     """800 m and 50 m up: 6.25%, a half of a tenth, to 6.3. 50 m in 144 s are 1,250 an hour.
-    From 99.5 to 149.5: 100 and 150."""
+    From 99.5 to 149.5: 100 and 150. From 999.5 m to 1,799.5: 1,000 and 1,800."""
     row = climb_row(
         Ascent(
-            start_m=1000.0,
-            end_m=1800.0,
+            start_m=999.5,
+            end_m=1799.5,
             start_height=99.5,
             top_height=149.5,
             starts_at=200,
@@ -196,6 +198,8 @@ def test_each_number_is_rounded_once_a_half_going_up() -> None:
         "seconds": 144,
         "length_m": 800,
         "gain_m": 50,
+        "start_distance_m": 1000,
+        "end_distance_m": 1800,
         "gradient_percent": 6.3,
         "climb_rate_m_per_h": 1250,
         "from_altitude_m": 100,
@@ -205,3 +209,23 @@ def test_each_number_is_rounded_once_a_half_going_up() -> None:
         "pace": None,
         "flagged": False,
     }
+
+
+def test_a_length_may_differ_by_a_metre_from_its_two_distances() -> None:
+    """From 1,000.4 m to 1,800.6 are 800.2 m: 1,000, 1,801 and 800."""
+    row = climb_row(
+        Ascent(
+            start_m=1000.4,
+            end_m=1800.6,
+            start_height=100.0,
+            top_height=140.0,
+            starts_at=200,
+            ends_at=360,
+            heart_rate=None,
+            power=None,
+            pace=None,
+        ),
+        [],
+    )
+
+    assert (row.start_distance_m, row.end_distance_m, row.length_m) == (1000, 1801, 800)

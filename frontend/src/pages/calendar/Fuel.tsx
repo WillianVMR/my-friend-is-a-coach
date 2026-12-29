@@ -40,6 +40,13 @@ function sentencesOf(
   if (fuel.mix_above_g_per_hour !== null) {
     said.push(words.mix(formatWhole(fuel.mix_above_g_per_hour)))
   }
+  if (fuel.practised_up_to_g_per_hour !== null) {
+    // Only a range has it, so its high end is there too (`FuelSaid`).
+    said.push(
+      words.practisedUpTo(formatWhole(fuel.practised_up_to_g_per_hour)),
+      words.notShownFaster(formatWhole(fuel.high_g_per_hour!)),
+    )
+  }
   if (fuel.by_brick) said.push(words.byBrick)
   return said
 }
