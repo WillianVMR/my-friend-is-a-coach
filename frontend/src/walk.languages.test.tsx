@@ -22,7 +22,7 @@ import { thresholdsSectionWords } from './pages/settings/thresholdsSectionWords'
 import { sharedWords } from './components/sharedWords'
 import { besideAnActivity } from './test/activityPage'
 import { loggedIn, loggedOut, stubBackend, type Asked } from './test/backend'
-import { given } from './test/checkIn'
+import { checkInRoute, given, givenWithFuel } from './test/checkIn'
 import { itIs } from './test/clock'
 import {
   activityConditionsExample,
@@ -351,6 +351,8 @@ const session = (one: PlannedSessionDetail): Place => ({
   routes: reads({
     ...COACH,
     [`GET /api/v1/plan/sessions/${one.id}`]: json(one),
+    // Read from the activity that carried it out; with nothing taken the page says nothing.
+    ...(one.done && checkInRoute(one.done.activity_id, givenWithFuel)),
   }),
 })
 
