@@ -191,9 +191,9 @@ def test_the_detail_of_norwegian(api: TestClient, header: str | None, language: 
             ),
             "pt": (
                 "Dias de limiar duplo: dois treinos de limiar no mesmo dia, nos dias da semana que"
-                " você indicar, só em semanas de construção, cada um no primeiro nível do modelo"
-                " dele, o segundo começando pelo menos 6 horas depois do fim do primeiro; no"
-                " máximo 2 dias de limiar duplo por semana."
+                " você indicar, só em semanas de construção, cada um no primeiro nível do seu"
+                " modelo de treino, o segundo começando pelo menos 6 horas depois do fim do"
+                " primeiro; no máximo 2 dias de limiar duplo por semana."
             ),
             "es": (
                 "Días de doble umbral: dos sesiones de umbral en un mismo día, los días de la"
@@ -210,11 +210,11 @@ def test_the_detail_of_norwegian(api: TestClient, header: str | None, language: 
         "en": ("At least 44 hours between two key sessions.", "At most one hard day in a row."),
         "pt": (
             "Pelo menos 44 horas entre dois treinos-chave.",
-            "Dias fortes seguidos: no máximo um.",
+            "Nunca dois dias fortes seguidos.",
         ),
         "es": (
             "Al menos 44 horas entre dos sesiones clave.",
-            "Días fuertes seguidos: uno como máximo.",
+            "Nunca dos días fuertes seguidos.",
         ),
     }[language]
 
@@ -256,7 +256,7 @@ def test_the_progressions_and_a_phases_own_templates(
         == {
             "en": "Long ride with a late race block",
             "pt": "Pedal longo, bloco final de prova",
-            "es": "Salida larga, bloque final de competición",
+            "es": "Salida larga en bici, bloque final de competición",
         }[language]
     )
     # A number written as a word in English is one in every language.

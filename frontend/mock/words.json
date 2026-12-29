@@ -1081,7 +1081,7 @@
   },
   {
     "en": "Double threshold days: two threshold sessions on one day, on the weekdays the athlete names, in build weeks only, each at its template's first level, the second starting at least 6 hours after the first ends; at most 2 double days a week.",
-    "pt": "Dias de limiar duplo: dois treinos de limiar no mesmo dia, nos dias da semana que você indicar, só em semanas de construção, cada um no primeiro nível do modelo dele, o segundo começando pelo menos 6 horas depois do fim do primeiro; no máximo 2 dias de limiar duplo por semana.",
+    "pt": "Dias de limiar duplo: dois treinos de limiar no mesmo dia, nos dias da semana que você indicar, só em semanas de construção, cada um no primeiro nível do seu modelo de treino, o segundo começando pelo menos 6 horas depois do fim do primeiro; no máximo 2 dias de limiar duplo por semana.",
     "es": "Días de doble umbral: dos sesiones de umbral en un mismo día, los días de la semana que tú indiques, solo en semanas de construcción, cada una en el primer nivel de su plantilla, y la segunda empieza al menos 6 horas después del final de la primera; 2 días de doble umbral por semana como máximo."
   },
   {
@@ -1101,8 +1101,8 @@
   },
   {
     "en": "At most one hard day in a row.",
-    "pt": "Dias fortes seguidos: no máximo um.",
-    "es": "Días fuertes seguidos: uno como máximo."
+    "pt": "Nunca dois dias fortes seguidos.",
+    "es": "Nunca dos días fuertes seguidos."
   },
   {
     "en": "At least 48 hours between two key sessions.",
@@ -2092,12 +2092,12 @@
   {
     "en": "Long ride with a late race block",
     "pt": "Pedal longo, bloco final de prova",
-    "es": "Salida larga, bloque final de competición"
+    "es": "Salida larga en bici, bloque final de competición"
   },
   {
     "en": "Long ride with a late Ironman block",
     "pt": "Pedal longo, bloco final de Ironman",
-    "es": "Salida larga, bloque final de Ironman"
+    "es": "Salida larga en bici, bloque final de Ironman"
   },
   {
     "en": "Half distance race-pace ride",
@@ -2117,7 +2117,7 @@
   {
     "en": "Half distance race-pace run",
     "pt": "Corrida em ritmo de meia distância",
-    "es": "Carrera a ritmo de media distancia"
+    "es": "Carrera a ritmo de triatlón de media distancia"
   },
   {
     "en": "Half distance race-pace swim",
@@ -2132,7 +2132,7 @@
   {
     "en": "Endurance ride indoors",
     "pt": "Pedal de endurance no rolo",
-    "es": "Resistencia en rodillo"
+    "es": "Resistencia en bici en rodillo"
   },
   {
     "en": "Endurance ride outdoors",
@@ -2152,12 +2152,12 @@
   {
     "en": "Endurance swim in the pool",
     "pt": "Natação de endurance na piscina",
-    "es": "Resistencia en piscina"
+    "es": "Natación de resistencia en piscina"
   },
   {
     "en": "Endurance swim in open water",
     "pt": "Natação de endurance em águas abertas",
-    "es": "Resistencia en aguas abiertas"
+    "es": "Natación de resistencia en aguas abiertas"
   },
   {
     "en": "FTP test, 20 minutes",
@@ -2242,12 +2242,12 @@
   {
     "en": "Repeats of ten to fifteen minutes at half distance race pace with two easy minutes between, after a long warm-up. More or longer repeats at each level.",
     "pt": "Tiros de dez a quinze minutos em ritmo de prova de meia distância, com dois minutos leves entre eles, depois de um aquecimento longo. Mais tiros ou tiros mais longos a cada nível.",
-    "es": "Series de diez a quince minutos a ritmo de competición de media distancia, con dos minutos suaves entre ellas, después de un calentamiento largo. Más series o series más largas en cada nivel."
+    "es": "Series de diez a quince minutos a ritmo de competición de triatlón de media distancia, con dos minutos suaves entre ellas, después de un calentamiento largo. Más series o series más largas en cada nivel."
   },
   {
     "en": "A long easy run that ends with a block at half distance race pace, then five easy minutes. Longer at each level.",
     "pt": "Uma corrida longa e leve que termina com um bloco em ritmo de prova de meia distância e depois cinco minutos leves. Mais longa a cada nível.",
-    "es": "Un rodaje largo y suave que termina con un bloque a ritmo de competición de media distancia y luego cinco minutos suaves. Más largo en cada nivel."
+    "es": "Un rodaje largo y suave que termina con un bloque a ritmo de competición de triatlón de media distancia y luego cinco minutos suaves. Más largo en cada nivel."
   },
   {
     "en": "A long easy run that ends with a block at full distance race pace, then five easy minutes. Longer at each level.",

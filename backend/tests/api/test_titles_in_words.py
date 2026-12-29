@@ -46,7 +46,7 @@ NAMES = {
     "Endurance ride indoors": {
         "en": "Endurance ride indoors",
         "pt": "Pedal de endurance no rolo",
-        "es": "Resistencia en rodillo",
+        "es": "Resistencia en bici en rodillo",
     },
     "Endurance ride outdoors": {
         "en": "Endurance ride outdoors",
