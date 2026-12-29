@@ -20,7 +20,7 @@ from sqlalchemy.pool import QueuePool
 from app.api import jobs
 from app.db.locks import wait_for_lock
 from app.db.models import GarminTry
-from app.ingestion.garmin import Answer, Outcome, ask_for_a_token
+from app.ingestion.garmin import Answer, GarminReads, Outcome, ask_for_a_token
 from app.ingestion.intervals import IntervalsClient
 from app.main import create_app
 from tests.accounts import an_athlete
@@ -410,9 +410,12 @@ def with_garmin(
 type WithGarmin = Callable[..., tuple[TestClient, Garmin]]
 
 
-def test_the_application_asks_garmin_itself(api: TestClient) -> None:
+def test_the_application_asks_garmin_itself(
+    the_ways_to_garmin_as_shipped: None, api: TestClient
+) -> None:
     assert isinstance(api.app, FastAPI)
     assert api.app.state.ask_garmin is ask_for_a_token
+    assert api.app.state.open_garmin is GarminReads
 
 
 @pytest.mark.parametrize("outcome", get_args(Outcome.__value__))

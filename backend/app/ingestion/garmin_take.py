@@ -1,13 +1,16 @@
 """Take a workout from Garmin, only when it is not here (spec 7.8).
 
-`wanted` answers which of the workouts Garmin lists are worth their download, `take_file`
-stores what one file recorded, and `after_taking` brings the numbers up to date once a run's
-files are in. Nothing here asks Garmin for anything (`app.ingestion.garmin`).
+`sort_out` counts what became of the workouts Garmin lists, and `wanted` answers which of
+them are worth their download, by the same rule. `take_file` stores what one file recorded,
+and `after_taking` brings the numbers up to date once a run's files are in. Nothing here asks
+Garmin for anything (`app.ingestion.garmin`).
 """
 
+import logging
 import uuid
 from collections.abc import Callable, Sequence
 from contextlib import suppress
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Literal
 
@@ -27,11 +30,14 @@ from app.ingestion.origin import GARMIN
 from app.ingestion.recordings import store_recording
 from app.ingestion.sync import hold_the_sync_lock
 
+logger = logging.getLogger("app.ingestion")
+
 # What Garmin's name for the change from one sport to the next holds. Its names for these legs
 # are not confirmed (**Verify**): `app.ingestion.garmin_check` counts the legs by type.
 _TRANSITION = "transition"
 
-# Why a workout cannot become an activity: the reader's reasons, and two of the fetch's own.
+# Why a workout cannot become an activity: the reader's reasons, and the fetch's own.
+# `reader_fault` is a fault of ours, not of the file; `not_answered` a file Garmin never gave.
 type Unread = Literal[
     "no_file",
     "not_fit",
@@ -41,20 +47,46 @@ type Unread = Literal[
     "too_large",
     "not_one_file",
     "in_the_future",
+    "reader_fault",
+    "not_answered",
 ]
 # What became of a file. `busy`: a sync is running, and nothing was written or remembered.
 type Taken = Literal["stored", "busy"] | Unread
 
 
+@dataclass(frozen=True)
+class Sorted:
+    """What became of the workouts of a list, each in one place."""
+
+    # The ids to download, newest first.
+    wanted: tuple[int, ...]
+    # Covered by stored training.
+    here_already: int
+    # Taken before, hidden or not.
+    from_garmin: int
+    # Remembered as ones that cannot be read.
+    unread: int
+
+
 def wanted(
     session: Session, athlete_id: uuid.UUID, listed: Sequence[ListedActivity], *, now: datetime
 ) -> list[int]:
-    """The ids of the workouts to download, newest first.
+    """The ids of the workouts to download, newest first: what `sort_out` says is wanted."""
+    return list(sort_out(session, athlete_id, listed, now=now).wanted)
+
+
+def sort_out(
+    session: Session, athlete_id: uuid.UUID, listed: Sequence[ListedActivity], *, now: datetime
+) -> Sorted:
+    """Which workouts to download, and how many of the others are here or cannot be.
 
     Never a leg's: the file of the whole workout holds them all. One taken before is left
     out, hidden or not, and so is one whose file could not be read, and one that a stored
     activity covers: it shares enough of its time, or starts with it and shares some. An
     activity marked deleted covers nothing.
+
+    A leg, a workout typed by hand, one with no length and one that starts too far ahead are
+    in no count.
     """
     workouts = {
         one.garmin_id: one
@@ -64,10 +96,10 @@ def wanted(
         and one.elapsed_seconds
         and one.start <= now + reading.AHEAD
     }
-    known = _known(session, athlete_id, list(workouts))
-    candidates = [one for one in workouts.values() if one.garmin_id not in known]
+    taken, unread = _known(session, athlete_id, list(workouts))
+    candidates = [one for one in workouts.values() if one.garmin_id not in taken | unread]
     if not candidates:
-        return []
+        return Sorted((), 0, len(taken), len(unread))
     legs: dict[int, list[ListedActivity]] = {}
     for one in listed:
         # Our reader drops transitions and Intervals.icu holds none: no use waiting for one.
@@ -81,30 +113,34 @@ def wanted(
     # ride alone would cover most of a workout whose short run is missing.
     parts = {one.garmin_id: legs.get(one.garmin_id) or [one] for one in candidates}
     covered = _covered(session, athlete_id, [part for each in parts.values() for part in each])
-    return [
+    missing = tuple(
         one.garmin_id
         for one in sorted(candidates, key=lambda one: (one.start, one.garmin_id), reverse=True)
         if not all(covered(part) for part in parts[one.garmin_id])
-    ]
+    )
+    return Sorted(missing, len(candidates) - len(missing), len(taken), len(unread))
 
 
-def _known(session: Session, athlete_id: uuid.UUID, garmin_ids: Sequence[int]) -> set[int]:
-    """Those already taken, hidden or not, and those whose file could not be read."""
+def _known(
+    session: Session, athlete_id: uuid.UUID, garmin_ids: Sequence[int]
+) -> tuple[set[int], set[int]]:
+    """Those already taken, hidden or not, and of the others those that cannot be read."""
     # The id before the colon, whole: 12 is not 123.
     named = func.split_part(Activity.origin_id, ":", 1)
-    taken = session.scalars(
+    found = session.scalars(
         select(named).where(
             Activity.athlete_id == athlete_id,
             Activity.origin == GARMIN,
             named.in_([str(one) for one in garmin_ids]),
         )
     )
-    unread = session.scalars(
+    remembered = session.scalars(
         select(GarminUnread.garmin_id).where(
             GarminUnread.athlete_id == athlete_id, GarminUnread.garmin_id.in_(garmin_ids)
         )
     )
-    return {int(one) for one in taken} | set(unread)
+    taken = {int(one) for one in found}
+    return taken, set(remembered) - taken
 
 
 def _covered(
@@ -164,6 +200,11 @@ def take_file(
         _, recordings = reading.read_file(data, timezone)
     except NotAnActivityFile as refused:
         return _remembered(engine, athlete_id, garmin_id, refused.reason, now)
+    except Exception as error:
+        # A file our reader breaks on would stop every fetch at the same workout. The class
+        # alone: a message may hold what the athlete trained.
+        logger.error("The file of a Garmin workout could not be read: %s", type(error).__name__)
+        return _remembered(engine, athlete_id, garmin_id, "reader_fault", now)
     if any(recording.start > now + reading.AHEAD for recording in recordings):
         return _remembered(engine, athlete_id, garmin_id, "in_the_future", now)
     with Session(engine) as session, session.begin():

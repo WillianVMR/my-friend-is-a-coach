@@ -1,7 +1,7 @@
 import os
 from collections.abc import Callable, Iterator
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, NoReturn
 
 import pytest
 from alembic import command
@@ -15,6 +15,7 @@ from pydantic_settings import BaseSettings, PydanticBaseSettingsSource
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.engine import make_url
 
+from app import main
 from app.ingestion import check, fit_check, garmin_check
 from app.ingestion.garmin import Answer, GarminReads
 from app.ingestion.intervals import IntervalsClient
@@ -112,6 +113,33 @@ def _no_real_way_out_for_the_check_of_garmin(monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.setattr(garmin_check, "connect_to_intervals", refuse_intervals)
     monkeypatch.setattr(garmin_check, "open_garmin", refuse_garmin)
     monkeypatch.setattr(garmin_check, "garmin_key", refuse_keychain)
+
+
+# What `create_app` hands the application to reach Garmin with, by its name in `app.main`.
+_WAYS_TO_GARMIN = {name: vars(main)[name] for name in ("ask_for_a_token", "GarminReads")}
+
+
+@pytest.fixture(autouse=True)
+def _no_way_to_garmin_for_an_application(monkeypatch: pytest.MonkeyPatch) -> None:
+    """No application a test makes, wherever it calls `create_app`, may reach Garmin.
+
+    Its `ask_garmin` and `open_garmin` fail the call unless the test puts others there.
+    """
+
+    def refuse(*args: object, **kwargs: object) -> NoReturn:
+        raise AssertionError("a test reached Garmin")
+
+    for name in _WAYS_TO_GARMIN:
+        monkeypatch.setattr(main, name, refuse)
+
+
+@pytest.fixture
+def the_ways_to_garmin_as_shipped(
+    _no_way_to_garmin_for_an_application: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """For a test that looks at which they are, and calls neither."""
+    for name, way in _WAYS_TO_GARMIN.items():
+        monkeypatch.setattr(main, name, way)
 
 
 @pytest.fixture

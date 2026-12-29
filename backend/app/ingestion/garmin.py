@@ -340,10 +340,15 @@ class GarminReads:
                     found.setdefault(listed.garmin_id, listed)
         raise GarminError("other", 200)
 
-    def activity_file(self, garmin_id: int) -> bytes | None:
-        """The ZIP that holds the file of one workout, as sent; None when it has none."""
+    def activity_file(self, garmin_id: int, *, within: float | None = None) -> bytes | None:
+        """The ZIP that holds the file of one workout, as sent; None when it has none.
+
+        `within` is the most seconds the whole answer may take, from the request to its last
+        byte. Whatever comes later is no answer: `unreachable`, with no status. It is looked
+        at as each part arrives, so silence is cut by the client's own limit of 30 seconds.
+        """
         path = f"/download-service/files/activity/{garmin_id}"
-        body = self._get(path, accept=_ZIP, nothing=404)
+        body = self._get(path, accept=_ZIP, nothing=404, within=within)
         if body == b"":
             raise GarminError("other", 200)
         return body
@@ -420,34 +425,44 @@ class GarminReads:
         *,
         accept: str = _JSON,
         nothing: int | None = None,
+        within: float | None = None,
     ) -> bytes | None:
         """The body of a 200, or None for the status that says there is nothing."""
         self._hold_the_gap()
+        until = None if within is None else self._clock() + within
         self.requests += 1
         try:
             with self._http.stream("GET", path, params=params, headers={"Accept": accept}) as reply:
+                self._hold_to(until)
                 if reply.status_code == nothing:
                     return None
                 if reply.status_code != 200:
                     raise GarminError(_kind(reply.status_code), reply.status_code)
-                return self._body(reply)
+                return self._body(reply, until)
         except httpx2.RequestError:
             pass
         # Raised out here so that the library's error, which holds the request and so the
         # token, is not carried along as its context.
         raise GarminError("unreachable", None)
 
-    def _body(self, reply: httpx2.Response) -> bytes:
-        """The whole body, not read past the most it may be."""
+    def _body(self, reply: httpx2.Response, until: float | None) -> bytes:
+        """The whole body, not read past the most it may be, nor past the time it has."""
         said = reply.headers.get("Content-Length", "")
         if said.isdecimal() and int(said) > self.LARGEST_ANSWER_BYTES:
             raise GarminError("too_large", reply.status_code)
         body = bytearray()
         for piece in reply.iter_bytes():
+            self._hold_to(until)
             body += piece
             if len(body) > self.LARGEST_ANSWER_BYTES:
                 raise GarminError("too_large", reply.status_code)
+        # The end may come well after the last piece.
+        self._hold_to(until)
         return bytes(body)
+
+    def _hold_to(self, until: float | None) -> None:
+        if until is not None and self._clock() > until:
+            raise GarminError("unreachable", None)
 
     def _hold_the_gap(self) -> None:
         """Wait for what is left of the second since the request before began."""

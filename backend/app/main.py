@@ -54,7 +54,7 @@ from app.auth.accounts import AccountsInTable
 from app.auth.rate_limit import LoginRateLimiter
 from app.chat.notes import check_notes
 from app.db.session import create_db_engine
-from app.ingestion.garmin import ask_for_a_token
+from app.ingestion.garmin import GarminReads, ask_for_a_token
 from app.ingestion.intervals import IntervalsClient
 from app.methodology.benchmark_rides import (
     BENCHMARKS_FILE,
@@ -159,6 +159,8 @@ def create_app(
     app.state.intervals_client_factory = lambda key: IntervalsClient.with_key(settings, key)
     # What the scheduled sync asks Garmin for a token with (spec 7.5), replaceable too.
     app.state.ask_garmin = ask_for_a_token
+    # And what reads Garmin with a token (spec 7.8).
+    app.state.open_garmin = GarminReads
     app.state.clock = lambda: datetime.now(UTC)
 
     # The coach (spec 15): its provider, built when first asked for, the

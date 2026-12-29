@@ -4,6 +4,7 @@ Every workout, id and file is invented (`fit_files.py`).
 """
 
 import io
+import logging
 import uuid
 import zipfile
 from collections.abc import Iterator
@@ -23,10 +24,12 @@ from app.ingestion import reading
 from app.ingestion.dedup import mark_duplicates
 from app.ingestion.garmin import ListedActivity
 from app.ingestion.garmin_take import (
+    Sorted,
     Taken,
     Unread,
     after_taking,
     remember_unread,
+    sort_out,
     take_file,
     wanted,
 )
@@ -484,6 +487,60 @@ def test_a_leg_is_never_wanted_by_itself(engine: Engine, athlete_id: uuid.UUID) 
     assert ask(engine, athlete_id, *brick()[1:]) == []
 
 
+# --- what was listed, counted ---------------------------------------------------------------------
+
+
+def test_what_was_listed_is_sorted_out(engine: Engine, athlete_id: uuid.UUID) -> None:
+    def ago(days: int) -> datetime:
+        return START - timedelta(days=days)
+
+    add(engine, athlete_id, ago(3))
+    add(engine, athlete_id, ago(4), origin=GARMIN, origin_id="4:1")
+    add(engine, athlete_id, ago(5), origin=GARMIN, origin_id="5:1", deleted_at=NOW)
+    # Two activities of one workout are one workout.
+    add(engine, athlete_id, ago(4) + timedelta(hours=2), origin=GARMIN, origin_id="4:2")
+    remember(engine, athlete_id, 6, "damaged")
+    remember(engine, athlete_id, 7, "not_answered")
+    remember(engine, athlete_id, 8, "reader_fault")
+    workouts = [
+        listed(2, ago(2)),
+        listed(1, ago(1)),
+        *(listed(number, ago(number)) for number in range(3, 9)),
+        # In no count at all.
+        listed(10, ago(10), manual=True),
+        listed(11, ago(11), None),
+        listed(12, NOW + timedelta(hours=24, seconds=1)),
+        listed(13, ago(1), leg_of=1),
+        listed(14, ago(14), leg_of=99),
+    ]
+
+    with Session(engine) as stored:
+        found = sort_out(stored, athlete_id, workouts, now=NOW)
+
+    assert found == Sorted(wanted=(1, 2), here_already=1, from_garmin=2, unread=3)
+    assert ask(engine, athlete_id, *workouts) == [1, 2]
+
+
+def test_with_nothing_wanted_the_rest_is_still_counted(
+    engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    remember(engine, athlete_id, 900001, "no_file")
+
+    with Session(engine) as stored:
+        assert sort_out(stored, athlete_id, [listed()], now=NOW) == Sorted((), 0, 0, 1)
+        assert sort_out(stored, athlete_id, [], now=NOW) == Sorted((), 0, 0, 0)
+
+
+def test_a_workout_taken_and_also_remembered_is_counted_once(
+    engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    add(engine, athlete_id, origin=GARMIN, origin_id="900001:1")
+    remember(engine, athlete_id, 900001, "not_answered")
+
+    with Session(engine) as stored:
+        assert sort_out(stored, athlete_id, [listed()], now=NOW) == Sorted((), 0, 1, 0)
+
+
 # --- a file taken ---------------------------------------------------------------------------------
 
 
@@ -650,6 +707,29 @@ def test_a_file_over_the_limit_is_remembered(
 
     assert take_file(engine, athlete_id, 900001, zipped(trainer_ride()), now=NOW) == "too_large"
     assert ask(engine, athlete_id, listed()) == []
+
+
+def test_a_fault_of_our_reader_is_remembered_and_logged_by_its_class_alone(
+    engine: Engine,
+    athlete_id: uuid.UUID,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    def read(data: bytes, timezone: str) -> Any:
+        raise IndexError("heart rate 141 in 900001_ACTIVITY.fit")
+
+    monkeypatch.setattr(reading, "read_file", read)
+
+    with caplog.at_level(logging.DEBUG, logger="app"):
+        taken = take_file(engine, athlete_id, 900001, zipped(run()), now=NOW)
+
+    assert taken == "reader_fault"
+    assert unread(engine) == [(athlete_id, 900001, "reader_fault", NOW)]
+    assert rows(engine, athlete_id) == []
+    assert ask(engine, athlete_id, listed()) == []
+    (record,) = caplog.records
+    assert record.getMessage() == "The file of a Garmin workout could not be read: IndexError"
+    assert record.exc_info is None
 
 
 def test_while_a_sync_runs_nothing_is_written_and_the_workout_is_still_wanted(
