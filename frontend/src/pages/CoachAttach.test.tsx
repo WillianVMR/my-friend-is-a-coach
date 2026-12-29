@@ -12,7 +12,6 @@ import {
   type RecordedCall,
   type StreamPart,
 } from '../test/backend'
-import { besideAnActivity } from '../test/activityPage'
 import { coachOffRoutes } from '../test/coach'
 import { noReportRoutes } from '../test/report'
 import { nothingToOfferRoutes } from '../test/editOptions'
