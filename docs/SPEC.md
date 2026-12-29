@@ -29186,7 +29186,33 @@ the coach gains a field. Risks R630 to R635.
   `key-swim` have none.
 - **Nothing real was measured or looked at** (R632).
 
-Checks: written by the checker before the push.
+**Checks**, by the checker on 2026-12-29. On `07813fb4`, after which only documents changed, on
+`main` at `462a9424`:
+
+- **The backend:** ruff, the format check and mypy; with a test database, the tests of the files
+  touched and of what reads them (the gradient's and the climbs', the rest of
+  `tests/adaptation`, the grade factor's and the run curve's, the recording's, the repeats',
+  the examples', the route walk of `test_whose_athlete.py`, the two-athletes test, the coach's
+  tools' and the words'); and the new and changed test files once more with no database to
+  reach.
+- **The frontend:** its whole suite, with the type check, lint, the format check and the build.
+
+All passed. The whole backend suite was not run locally: CI on the pull request is the only
+whole-suite run.
+
+- **The checker's look in the mock**, at a wide screen and at phone width, in the three
+  languages: the ride's profile with its climb, the moment shared both ways between the profile
+  and the charts over time, a gradient up and one down with its minus sign, the table of points,
+  a road with no climb, a run's profile beside its repeats, and a ride indoors with no profile.
+  It found one fault, now fixed: on a phone the run's profile had a single label under it.
+- **The words:** a model that saw only the Portuguese and another that saw only the Spanish each
+  read them blind, once. Two notes were reworded in the three languages after it: that the line
+  is steeper where the road is steeper, and that a gradient is read over a stretch with the
+  point in its middle. What stays is R635.
+- **The two lanes whose charts share `LineChart`**, Statistics and the benchmarks with Steady
+  work, were told of the new axis before the push.
+- **Not run and not seen:** nothing on the server, no real recording, and no real-call check of
+  the coach, since no tool of the coach changed. `CLAUDE.md` is not changed by this step.
 
 **Planned and not built:** P4, a line of the route. It
 waits for the athlete's decision on positions, which are not stored, to be recorded as
