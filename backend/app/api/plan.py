@@ -869,6 +869,10 @@ class FuelSaid(BaseModel):
     # The grams an hour above which a mix of glucose and fructose is needed; null when
     # the range does not reach above it.
     mix_above_g_per_hour: int | None
+    # The grams an hour of such a mix that some athletes take with practice, above the
+    # range and no part of it; null unless the file has it for this length, and always
+    # where the lower end is enough.
+    practised_up_to_g_per_hour: int | None
     # Whether all the legs of its brick chose it, together.
     by_brick: bool
 

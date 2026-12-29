@@ -2,7 +2,8 @@
 
 under 45 min nothing; from 45 min nothing for an easy session and a small amount as an
 option for a key one; from 1 h 15 min 30 to 60 g an hour; from 2 h 30 min 60 to 90 g an
-hour. A mix is needed above 60 g an hour. Every session here is made up.
+hour, and beside it for a key session that some athletes take up to 120 with practice.
+A mix is needed above 60 g an hour. Every session here is made up.
 """
 
 from typing import Any
@@ -74,7 +75,8 @@ def test_an_easy_ride_of_an_hour_and_a_quarter() -> None:
 
 
 def test_a_key_ride_of_three_hours() -> None:
-    # 3 h x 60 = 180 g and 3 x 90 = 270 g; 90 is above 60, so a mix.
+    # 3 h x 60 = 180 g and 3 x 90 = 270 g; 90 is above 60, so a mix. The 120 some take
+    # with practice adds nothing to the totals.
     assert of(3 * HOUR, "high") == FuelTarget(
         "range",
         low_g_per_hour=60,
@@ -83,8 +85,22 @@ def test_a_key_ride_of_three_hours() -> None:
         high_g=270,
         lower_end_enough=False,
         mix_above_g_per_hour=60,
+        practised_up_to_g_per_hour=120,
         by_brick=False,
     )
+
+
+@pytest.mark.parametrize("sport", ["bike", "run"])
+def test_what_is_taken_with_practice_is_a_key_sessions_from_two_hours_and_a_half(
+    sport: Sport,
+) -> None:
+    def said(seconds: int, category: Category) -> int | None:
+        return of(seconds, category, sport).practised_up_to_g_per_hour
+
+    assert said(150 * MINUTE - 1, "high") is None
+    assert said(150 * MINUTE, "moderate") == said(150 * MINUTE, "high") == 120
+    assert said(150 * MINUTE, "low") is None
+    assert said(12 * HOUR, "low") is None
 
 
 def test_nothing_and_an_option_carry_no_number() -> None:
@@ -138,6 +154,19 @@ def test_a_key_leg_makes_the_brick_key(category: Category) -> None:
     assert of_leg(longer, 1).lower_end_enough is False
 
 
+def test_a_brick_says_what_is_taken_with_practice_by_its_whole_column() -> None:
+    # 2 h 10 min + 20 min = 2 h 30 min. With a key ride both legs are read in the key
+    # column, the easy run too; with both easy neither says it. A minute less, 2 h 29 min,
+    # is the band before.
+    def said(ride: int, category: Category) -> list[int | None]:
+        legs = [FuelLeg("bike", ride, category), FuelLeg("run", 20 * MINUTE, "low")]
+        return [of_leg(legs, place).practised_up_to_g_per_hour for place in (0, 1)]
+
+    assert said(130 * MINUTE, "high") == [120, 120]
+    assert said(130 * MINUTE, "low") == [None, None]
+    assert said(129 * MINUTE, "high") == [None, None]
+
+
 def test_a_half_gram_goes_up() -> None:
     # A run leg of 11 min in a brick of 1 h 31 min: 30 x 11 / 60 = 5.5, 6 g; 60 x 11 / 60
     # = 11 g. One of 10 min 50 s: 30 x 650 / 3600 = 5.42, 5 g; 10.83, 11 g.
@@ -167,6 +196,7 @@ RANGE: dict[str, Any] = {
     "low_g": 120,
     "high_g": 180,
 }
+WITH_A_MIX = {**RANGE, "mix_above_g_per_hour": 60}
 
 
 @pytest.mark.parametrize(
@@ -183,11 +213,26 @@ RANGE: dict[str, Any] = {
         ({**RANGE, "low_g_per_hour": 0}, "not above its high end"),
         ({**RANGE, "low_g_per_hour": 91}, "not above its high end"),
         ({**RANGE, "low_g": 181}, "not above its high end"),
-        ({**RANGE, "high_g_per_hour": 91}, "never above the ceiling"),
+        ({**RANGE, "high_g_per_hour": 91}, "most a range may reach"),
         ({**RANGE, "mix_above_g_per_hour": 90}, "reaches above it"),
+        ({"kind": "none", "practised_up_to_g_per_hour": 120}, "only a range carries a number"),
+        ({"kind": "optional", "practised_up_to_g_per_hour": 120}, "only a range carries a number"),
+        (
+            {"kind": "not_in_water", "practised_up_to_g_per_hour": 120},
+            "only a range carries a number",
+        ),
+        (
+            {**WITH_A_MIX, "practised_up_to_g_per_hour": 120, "lower_end_enough": True},
+            "where the lower end is enough",
+        ),
+        ({**RANGE, "practised_up_to_g_per_hour": 120}, "taken as a mix"),
+        ({**WITH_A_MIX, "practised_up_to_g_per_hour": 90}, "above the range, within its limit"),
+        ({**WITH_A_MIX, "practised_up_to_g_per_hour": 121}, "above the range, within its limit"),
     ],
 )
 def test_a_target_that_cannot_be_is_refused(given: dict[str, Any], why: str) -> None:
     assert FuelTarget(**RANGE).kind == "range"
+    assert FuelTarget(**WITH_A_MIX, practised_up_to_g_per_hour=91).kind == "range"
+    assert FuelTarget(**WITH_A_MIX, practised_up_to_g_per_hour=120).kind == "range"
     with pytest.raises(ValueError, match=why):
         FuelTarget(**given)

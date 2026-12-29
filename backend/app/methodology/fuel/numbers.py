@@ -14,10 +14,13 @@ at once, each at the field at fault:
 - the first band starts at nothing (it has no `at_least`), every other has one,
   and they rise strictly;
 - a range has both its ends, the low one not above the high one, and neither
-  above the file's ceiling; `none` and `optional` carry no number;
-- the file's ceiling is not above `CEILING_MOST_G_PER_HOUR`, a rule of the code
-  and not of the file, so that raising the ceiling takes a change of code;
-- a mix is needed from below the ceiling;
+  above the file's `range_most_g_per_hour`; `none` and `optional` carry no number;
+- the most a range may reach is not above `RANGE_MOST_G_PER_HOUR`, a rule of the
+  code and not of the file, so that raising it takes a change of code;
+- a mix is needed from below the most a range may reach;
+- what some athletes take with practice (`practised_up_to_g_per_hour`) stands
+  beside a key session's range alone, one that needs a mix, above its high end
+  and not above `PRACTISED_MOST_G_PER_HOUR`, a rule of the code too;
 - each number stands on a source or says that it is our reading; every source
   named is listed, and every source listed is named. A source is named by its
   first author and year, as a methodology's notes cite one
@@ -41,20 +44,33 @@ from app.methodology.schema import Count, Duration, Source, Text, problems_of
 # and the development mount both carry it.
 FUELLING_FILE = Path(__file__).parent / "fuelling.yaml"
 
-# The highest ceiling a file may have, in grams an hour.
-CEILING_MOST_G_PER_HOUR = 90
+# The most a range of a file may reach, in grams an hour, whatever the file says.
+RANGE_MOST_G_PER_HOUR = 90
+# The most a file may say that some athletes take with practice, in grams an hour.
+PRACTISED_MOST_G_PER_HOUR = 120
 
 FIRST_STARTS_AT_NOTHING = "the first band starts at nothing, so it has no at_least"
 NEEDS_AT_LEAST = "a band after the first has an at_least"
 NOT_LONGER_THAN_THE_LAST = "a band starts above where the one before starts"
 RANGE_NEEDS_BOTH_ENDS = "a range has a low_g_per_hour and a high_g_per_hour"
 LOW_ABOVE_HIGH = "the low end is above the high end"
-ABOVE_THE_CEILING = "a range is never above ceiling_g_per_hour"
+ABOVE_THE_RANGES_MOST = "a range is never above range_most_g_per_hour"
 NO_NUMBER_HERE = "only a range carries a number"
-CEILING_TOO_HIGH = (
-    f"the ceiling is at most {CEILING_MOST_G_PER_HOUR} g an hour, a limit of the code"
+RANGE_MOST_TOO_HIGH = (
+    f"a range reaches at most {RANGE_MOST_G_PER_HOUR} g an hour, a limit of the code"
 )
-MIX_NOT_BELOW_THE_CEILING = "mix_above_g_per_hour is below ceiling_g_per_hour"
+MIX_NOT_BELOW_THE_RANGES_MOST = "mix_above_g_per_hour is below range_most_g_per_hour"
+PRACTISED_IS_A_KEY_SESSIONS = (
+    "an easy session has no practised_up_to_g_per_hour: the lower end of its range is enough"
+)
+PRACTISED_NOT_ABOVE_THE_RANGE = "practised_up_to_g_per_hour is above the range's high end"
+PRACTISED_TOO_HIGH = (
+    f"practised_up_to_g_per_hour is at most {PRACTISED_MOST_G_PER_HOUR} g an hour, "
+    "a limit of the code"
+)
+PRACTISED_NEEDS_A_MIX = (
+    "practised_up_to_g_per_hour stands only beside a range that reaches above mix_above_g_per_hour"
+)
 NEEDS_A_SOURCE = "names its sources, or says in our_reading that no source gives it"
 NO_SUCH_SOURCE = "no source listed has this id"
 SOURCE_NOT_USED = "no number names this source"
@@ -80,11 +96,15 @@ class Grams(_Backed):
 
 class Take(_Backed):
     """What a session of one column of a band takes: nothing, a small amount as an option
-    (no number), or a range in whole grams an hour."""
+    (no number), or a range in whole grams an hour.
+
+    A key session's range may say too how much some athletes take with practice, above its
+    high end: no part of the range, and a number with sources of its own."""
 
     kind: Literal["none", "optional", "range"]
     low_g_per_hour: Count | None = None
     high_g_per_hour: Count | None = None
+    practised_up_to_g_per_hour: Grams | None = None
 
 
 class Band(_Backed):
@@ -106,7 +126,7 @@ class FuellingNumbers(_Model):
 
     version: Annotated[int, Field(strict=True, ge=1)]
     sources: Annotated[tuple[Source, ...], Field(min_length=1)]
-    ceiling_g_per_hour: Grams
+    range_most_g_per_hour: Grams
     mix_above_g_per_hour: Grams
     bands: Annotated[tuple[Band, ...], Field(min_length=1)]
 
@@ -134,19 +154,21 @@ _At = tuple[str | int, ...]
 
 
 def _check_limits(file: FuellingNumbers) -> Iterator[Problem]:
-    ceiling = file.ceiling_g_per_hour.value
-    if ceiling > CEILING_MOST_G_PER_HOUR:
-        yield Problem("ceiling_g_per_hour.value", CEILING_TOO_HIGH)
-    if file.mix_above_g_per_hour.value >= ceiling:
-        yield Problem("mix_above_g_per_hour.value", MIX_NOT_BELOW_THE_CEILING)
+    most = file.range_most_g_per_hour.value
+    if most > RANGE_MOST_G_PER_HOUR:
+        yield Problem("range_most_g_per_hour.value", RANGE_MOST_TOO_HIGH)
+    if file.mix_above_g_per_hour.value >= most:
+        yield Problem("mix_above_g_per_hour.value", MIX_NOT_BELOW_THE_RANGES_MOST)
 
 
-def _check_take(take: Take, ceiling: int, at: _At) -> Iterator[Problem]:
+def _check_take(take: Take, file: FuellingNumbers, at: _At) -> Iterator[Problem]:
     ends = {"low_g_per_hour": take.low_g_per_hour, "high_g_per_hour": take.high_g_per_hour}
     if take.kind != "range":
         for name, value in ends.items():
             if value is not None:
                 yield Problem(dotted((*at, name)), NO_NUMBER_HERE)
+        if take.practised_up_to_g_per_hour is not None:
+            yield Problem(dotted((*at, "practised_up_to_g_per_hour")), NO_NUMBER_HERE)
         return
     low, high = take.low_g_per_hour, take.high_g_per_hour
     if low is None or high is None:
@@ -154,8 +176,26 @@ def _check_take(take: Take, ceiling: int, at: _At) -> Iterator[Problem]:
     elif low > high:
         yield Problem(dotted(at), LOW_ABOVE_HIGH)
     for name, value in ends.items():
-        if value is not None and value > ceiling:
-            yield Problem(dotted((*at, name)), ABOVE_THE_CEILING)
+        if value is not None and value > file.range_most_g_per_hour.value:
+            yield Problem(dotted((*at, name)), ABOVE_THE_RANGES_MOST)
+    if take.practised_up_to_g_per_hour is not None:
+        yield from _check_practised(
+            take.practised_up_to_g_per_hour.value,
+            high,
+            file.mix_above_g_per_hour.value,
+            (*at, "practised_up_to_g_per_hour"),
+        )
+
+
+def _check_practised(value: int, high: int | None, mix_above: int, at: _At) -> Iterator[Problem]:
+    """What some athletes take with practice, beside a range that ends at `high`. A range
+    without that end is a problem already said."""
+    if high is not None and value <= high:
+        yield Problem(dotted((*at, "value")), PRACTISED_NOT_ABOVE_THE_RANGE)
+    if value > PRACTISED_MOST_G_PER_HOUR:
+        yield Problem(dotted((*at, "value")), PRACTISED_TOO_HIGH)
+    if high is not None and high <= mix_above:
+        yield Problem(dotted(at), PRACTISED_NEEDS_A_MIX)
 
 
 def _check_bands(file: FuellingNumbers) -> Iterator[Problem]:
@@ -171,18 +211,25 @@ def _check_bands(file: FuellingNumbers) -> Iterator[Problem]:
             and band.at_least <= file.bands[index - 1].starts_at
         ):
             yield Problem(dotted((*at, "at_least")), NOT_LONGER_THAN_THE_LAST)
-        yield from _check_take(band.easy, file.ceiling_g_per_hour.value, (*at, "easy"))
-        yield from _check_take(band.key, file.ceiling_g_per_hour.value, (*at, "key"))
+        yield from _check_take(band.easy, file, (*at, "easy"))
+        if band.easy.kind == "range" and band.easy.practised_up_to_g_per_hour is not None:
+            yield Problem(
+                dotted((*at, "easy", "practised_up_to_g_per_hour")), PRACTISED_IS_A_KEY_SESSIONS
+            )
+        yield from _check_take(band.key, file, (*at, "key"))
 
 
 def _backed(file: FuellingNumbers) -> Iterator[tuple[_At, _Backed]]:
     """Everything that says where it comes from, with its place, in the file's order."""
-    yield ("ceiling_g_per_hour",), file.ceiling_g_per_hour
+    yield ("range_most_g_per_hour",), file.range_most_g_per_hour
     yield ("mix_above_g_per_hour",), file.mix_above_g_per_hour
     for index, band in enumerate(file.bands):
         yield ("bands", index), band
-        yield ("bands", index, "easy"), band.easy
-        yield ("bands", index, "key"), band.key
+        for column, take in (("easy", band.easy), ("key", band.key)):
+            yield ("bands", index, column), take
+            practised = take.practised_up_to_g_per_hour
+            if practised is not None:
+                yield ("bands", index, column, "practised_up_to_g_per_hour"), practised
 
 
 def _check_sources(file: FuellingNumbers) -> Iterator[Problem]:

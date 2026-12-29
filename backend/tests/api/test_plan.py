@@ -1523,6 +1523,7 @@ def fuel_said(kind: str, **others: Any) -> dict[str, Any]:
         "high_g": None,
         "lower_end_enough": False,
         "mix_above_g_per_hour": None,
+        "practised_up_to_g_per_hour": None,
         "by_brick": False,
         **others,
     }
@@ -2681,6 +2682,33 @@ def test_the_page_says_what_a_session_read_alone_takes(
     # A skipped session is still answered.
     edited(engine, long, status="skipped")
     assert a_planned_session(api, str(long))["fuel"] == in_all
+
+
+def test_the_page_of_a_long_key_ride_says_what_some_take_with_practice(
+    api: TestClient, engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    # A key ride of 3 hours: 3 x 60 = 180 g and 3 x 90 = 270 g, and beside the range the 120.
+    ride = Made(
+        date(2027, 1, 23),
+        time(8, 0),
+        "Long intervals",
+        150.0,
+        lthr_step("work", 10_800, (0.95, 1.00), (152, 160)),
+        reason="key",
+        category="moderate",
+        environment="outdoor",
+    )
+    (one,) = store_plan(engine, athlete_id, MONDAY, [ride], made_at=NOW)
+
+    assert a_planned_session(api, str(one))["fuel"] == fuel_said(
+        "range",
+        low_g_per_hour=60,
+        high_g_per_hour=90,
+        low_g=180,
+        high_g=270,
+        mix_above_g_per_hour=60,
+        practised_up_to_g_per_hour=120,
+    )
 
 
 def test_the_page_of_a_swim_says_it_has_no_target_in_the_water(
