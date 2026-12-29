@@ -32,6 +32,9 @@ days the answer reads in one query, and nothing is stored.
 Since step 10 of stage 4 the coach's tool `get_week` copies both from this answer:
 each planned session's class and pair, each activity's session or that nothing
 planned it, and readiness with no value of a signal (the athlete's pick 1a).
+
+Each activity says whether the athlete has said how it went (`app.athlete.check_in`),
+from one query a period, and never what was said. No tool of the coach copies it.
 """
 
 import math
@@ -57,6 +60,7 @@ from app.api.planned import (
     plan_session,
     stored_violations,
 )
+from app.athlete.check_in import Recording, answers_of, check_in_state
 from app.athlete.fitness import ALL_SPORTS
 from app.athlete.goals import EVENT, Discipline, Priority, state_of
 from app.athlete.load import Brought, Source, load_brought
@@ -140,6 +144,10 @@ class CalendarActivity(BaseModel):
     # The kinds of stretch a stream check flagged in its recording (spec 7.4),
     # each once. Which stretches they are is on the activity's own page.
     flags: list[FlagKind]
+    # Whether the athlete has said how it went (`app.athlete.check_in`): asked for a recent
+    # workout with no answer, given, or null (a copy set aside, an older one or another sport
+    # with no answer).
+    check_in: Literal["asked", "given"] | None
 
 
 class WeekLoadSources(BaseModel):
@@ -382,29 +390,47 @@ def read_calendar(
     ):
         flagged[activity_id].add(kind)
     # A few columns, not the rows: an activity's stored payload is large.
-    stored = [
-        _stored(**row._asdict(), flags=[kind for kind in KINDS if kind in flagged[row.id]])
-        for row in session.execute(
-            select(
-                Activity.local_date,
-                Activity.id,
-                Activity.intervals_id,
-                Activity.start_time,
-                Activity.sport,
-                Activity.type,
-                Activity.name,
-                Activity.moving_seconds,
-                Activity.elapsed_seconds,
-                Activity.distance_m,
-                Activity.load,
-                Activity.model_version,
-                Activity.intervals_load,
-                Activity.load_pace_source,
-                Activity.load_hr_source,
-                Activity.counts.label("counts"),
-                Activity.dedup_group_id,
-            ).where(*shown)
+    rows = session.execute(
+        select(
+            Activity.local_date,
+            Activity.id,
+            Activity.intervals_id,
+            Activity.start_time,
+            Activity.sport,
+            Activity.type,
+            Activity.name,
+            Activity.moving_seconds,
+            Activity.elapsed_seconds,
+            Activity.distance_m,
+            Activity.load,
+            Activity.model_version,
+            Activity.intervals_load,
+            Activity.load_pace_source,
+            Activity.load_hr_source,
+            Activity.counts.label("counts"),
+            Activity.dedup_group_id,
+        ).where(*shown)
+    ).all()
+    today = now.astimezone(ZoneInfo(athlete.timezone)).date()
+    recordings = [
+        Recording(
+            id=row.id,
+            # The table takes only the four.
+            sport=cast(Sport, row.sport),
+            day=row.local_date,
+            counts=row.counts,
+            group=row.dedup_group_id,
         )
+        for row in rows
+    ]
+    answers = answers_of(session, athlete.id, recordings)
+    stored = [
+        _stored(
+            **row._asdict(),
+            flags=[kind for kind in KINDS if kind in flagged[row.id]],
+            check_in=_check_in(recording, answered=recording.id in answers, today=today),
+        )
+        for row, recording in zip(rows, recordings, strict=True)
     ]
     series = {
         row.local_date: Standing(fitness=row.fitness, fatigue=row.fatigue, form=row.form)
@@ -426,7 +452,6 @@ def read_calendar(
         for one in store.generated_weeks(session, athlete.id, first_day, weeks[-1].first_day)
     }
 
-    today = now.astimezone(ZoneInfo(athlete.timezone)).date()
     events = events_by_day(session, athlete.id, first_day, last_day, today)
     matched = calendar_matching(
         session,
@@ -559,6 +584,7 @@ def _stored(
     counts: bool,
     dedup_group_id: uuid.UUID | None,
     flags: list[FlagKind],
+    check_in: Literal["asked", "given"] | None,
 ) -> _Stored:
     brought = load_brought(
         sport=sport,
@@ -586,8 +612,16 @@ def _stored(
             counts=counts,
             duplicate_group=dedup_group_id,
             flags=flags,
+            check_in=check_in,
         ),
     )
+
+
+def _check_in(
+    recording: Recording, *, answered: bool, today: date
+) -> Literal["asked", "given"] | None:
+    state = check_in_state(recording, answered=answered, today=today)
+    return state if state == "asked" or state == "given" else None
 
 
 def _when(day: date, today: date) -> When:

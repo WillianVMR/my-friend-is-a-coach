@@ -75,7 +75,8 @@
               "load_source": "intervals",
               "counts": true,
               "duplicate_group": null,
-              "flags": []
+              "flags": [],
+              "check_in": "given"
             }
           ]
         },
@@ -123,7 +124,8 @@
               "load_source": "ours",
               "counts": true,
               "duplicate_group": "019ab2c0-0000-7000-8000-000000000002",
-              "flags": []
+              "flags": [],
+              "check_in": "given"
             },
             {
               "id": "019ab2c0-0000-7000-8000-000000000003",
@@ -138,7 +140,8 @@
               "load_source": "intervals",
               "counts": false,
               "duplicate_group": "019ab2c0-0000-7000-8000-000000000002",
-              "flags": []
+              "flags": [],
+              "check_in": null
             }
           ]
         },
@@ -161,7 +164,8 @@
               "load_source": null,
               "counts": true,
               "duplicate_group": null,
-              "flags": []
+              "flags": [],
+              "check_in": null
             },
             {
               "id": "019ab2c0-0000-7000-8000-000000000005",
@@ -176,7 +180,8 @@
               "load_source": "intervals",
               "counts": true,
               "duplicate_group": null,
-              "flags": []
+              "flags": [],
+              "check_in": "asked"
             }
           ]
         },
