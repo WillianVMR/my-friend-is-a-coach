@@ -28999,8 +28999,12 @@ none reachable; ruff, format and mypy. On `84fcb0d9`, the last commit that chang
 its whole suite, lint, format, type check and build. The checker looked at Volume in the mock at
 desktop width in English and at phone width in Portuguese, in hours over 12 weeks; the load view,
 four weeks, a year, the table and Spanish were looked at by the builder or are held by tests alone.
-Not run: any command against real training, and the real-call check of the coach, since no tool,
-schema or prompt changed.
+The fuel target and the climbs (pull requests 132 and 134) merged after this one was opened, and
+`main` was merged in: the sentence of 1.5 now holds both lanes' words, and D24 stands before D25.
+On that head (`6874ac6e`) the checker ran again the same backend tests, the words' and the
+examples' among them, with a database and with none reachable, ruff, format and mypy, and the
+frontend's whole suite, lint, format, type check and build. Not run: any command against real
+training, and the real-call check of the coach, since no tool, schema or prompt changed.
 
 ### The page of an activity
 
