@@ -42,7 +42,10 @@ export const panelWords = catalog({
 export const turnStatusWords = catalog({
   en: { thinking: 'The coach is thinking', stopping: 'Stopping' },
   pt: { thinking: 'O treinador está pensando', stopping: 'Interrompendo' },
-  es: { thinking: 'El entrenador está pensando', stopping: 'Deteniendo' },
+  es: {
+    thinking: 'El entrenador está pensando',
+    stopping: 'Deteniendo la respuesta',
+  },
 })
 
 /** What stands around the messages of a conversation. */

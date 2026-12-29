@@ -28,7 +28,7 @@ export const draftHeadingWords = catalog({
     sessions: (first, last) =>
       `Os treinos do treinador para a semana de ${formatDay(first)} a ${formatDay(last)}`,
     change: (first, last) =>
-      `A alteração do treinador para a semana de ${formatDay(first)} a ${formatDay(last)}`,
+      `A alteração proposta pelo treinador para a semana de ${formatDay(first)} a ${formatDay(last)}`,
   },
   es: {
     brief: (first, last) =>
@@ -36,7 +36,7 @@ export const draftHeadingWords = catalog({
     sessions: (first, last) =>
       `Las sesiones del entrenador para la semana del ${formatDay(first)} al ${formatDay(last)}`,
     change: (first, last) =>
-      `El cambio del entrenador para la semana del ${formatDay(first)} al ${formatDay(last)}`,
+      `El cambio propuesto por el entrenador para la semana del ${formatDay(first)} al ${formatDay(last)}`,
   },
 })
 
@@ -128,7 +128,7 @@ export const draftWords = catalog({
     theBrief: 'As orientações',
     notSet: 'Sem definir:',
     partsNotSet: (parts) => `${listOf(parts)}.`,
-    takesAway: 'Treinos que remove:',
+    takesAway: 'Treinos que saem da semana:',
     takenAway: (day, title) => `${day}: ${title}`,
     weekItMakes: 'A semana resultante',
     brickLeg: (kind, leg, legs) => `Brick: ${kind}, trecho ${leg} de ${legs}`,
@@ -139,7 +139,7 @@ export const draftWords = catalog({
     theBrief: 'Las indicaciones',
     notSet: 'Sin definir:',
     partsNotSet: (parts) => `${listOf(parts)}.`,
-    takesAway: 'Sesiones que quita:',
+    takesAway: 'Sesiones que salen de la semana:',
     takenAway: (day, title) => `${day}: ${title}`,
     weekItMakes: 'La semana resultante',
     brickLeg: (kind, leg, legs) => `Brick: ${kind}, segmento ${leg} de ${legs}`,

@@ -45,7 +45,7 @@ const SAID = [
     stopped: 'Você interrompeu o treinador.',
     lengthLimit:
       'A resposta atingiu o limite de tamanho. Peça ao treinador para continuar.',
-    declined: 'O modelo se recusou a responder a isto.',
+    declined: 'O modelo se recusou a responder a isso.',
     wait: 'O limite de solicitações do provedor do modelo foi atingido. Tente de novo em 1 minuto.',
     cut: 'A resposta foi interrompida antes de terminar.',
   },

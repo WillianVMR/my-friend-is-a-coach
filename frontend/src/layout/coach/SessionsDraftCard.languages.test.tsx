@@ -30,7 +30,7 @@ const SAID = [
     heading:
       'Os treinos do treinador para a semana de 14 de dez. de 2026 a 20 de dez. de 2026',
     why: `Motivo: ${WHY}`,
-    takesAway: 'Treinos que remove:',
+    takesAway: 'Treinos que saem da semana:',
     removed: ['ter., 15 de dez.: Long intervals'],
     makes: 'A semana resultante',
     inNumbers: 'A semana em números',
@@ -69,7 +69,7 @@ const SAID = [
     heading:
       'Las sesiones del entrenador para la semana del 14 dic 2026 al 20 dic 2026',
     why: `Motivo: ${WHY}`,
-    takesAway: 'Sesiones que quita:',
+    takesAway: 'Sesiones que salen de la semana:',
     removed: ['mar, 15 dic: Long intervals'],
     makes: 'La semana resultante',
     inNumbers: 'La semana en números',

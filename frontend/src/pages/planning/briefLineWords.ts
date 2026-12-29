@@ -60,7 +60,7 @@ export const briefPartInLineWords = catalog({
     bricks: 'bricks',
     days: 'deportes por día',
     keys: 'sesiones clave',
-    bike: 'salida larga',
+    bike: 'salida larga en bici',
     run: 'rodaje largo',
   },
 })

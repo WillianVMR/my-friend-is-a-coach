@@ -105,7 +105,7 @@ const SAID = [
       'Las indicaciones del entrenador para la semana del 14 dic 2026 al 20 dic 2026',
     brief: 'Las indicaciones',
     lines: ['Sesiones clave: Long intervals, nivel 2'],
-    notSet: 'Sin definir: carga, deportes por día y salida larga.',
+    notSet: 'Sin definir: carga, deportes por día y salida larga en bici.',
     why: `Motivo: ${WHY}`,
     makes: 'La semana resultante',
     inNumbers: 'La semana en números',
@@ -126,7 +126,7 @@ const SAID = [
       'Sesiones clave: Long intervals',
     ],
     manyNotSet:
-      'Sin definir: reparto por deporte, bricks, salida larga y rodaje largo.',
+      'Sin definir: reparto por deporte, bricks, salida larga en bici y rodaje largo.',
     setByBrief: 'Indicaciones de esta semana',
     brick:
       'sáb, 19 dicRun off the bikeCarreraBrick: bici y luego carrera, segmento 2 de 207:001 h 15 minCarga 53,6',

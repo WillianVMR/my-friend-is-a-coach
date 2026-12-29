@@ -128,7 +128,7 @@ describe("a week's brief in lines", () => {
         'bricks',
         'deportes por día',
         'sesiones clave',
-        'salida larga',
+        'salida larga en bici',
         'rodaje largo',
       ],
     ],

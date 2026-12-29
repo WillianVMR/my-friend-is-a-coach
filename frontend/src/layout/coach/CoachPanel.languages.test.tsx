@@ -88,7 +88,7 @@ const SAID = [
     stop: 'Detener',
     thinking: 'El entrenador está pensando',
     reading: 'Leyendo tu semana',
-    stopping: 'Deteniendo',
+    stopping: 'Deteniendo la respuesta',
     ceiling: 'Se alcanzó el límite de mensajes al entrenador para hoy.',
     cut: 'La respuesta se interrumpió antes de terminar.',
   },

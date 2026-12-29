@@ -28,7 +28,7 @@ const SAID = [
   {
     language: 'pt',
     heading:
-      'A alteração do treinador para a semana de 18 de jan. de 2027 a 24 de jan. de 2027',
+      'A alteração proposta pelo treinador para a semana de 18 de jan. de 2027 a 24 de jan. de 2027',
     why: `Motivo: ${WHY}`,
     changes: 'O que esta alteração muda',
     sessions: 'Treinos',
@@ -59,7 +59,7 @@ const SAID = [
   {
     language: 'es',
     heading:
-      'El cambio del entrenador para la semana del 18 ene 2027 al 24 ene 2027',
+      'El cambio propuesto por el entrenador para la semana del 18 ene 2027 al 24 ene 2027',
     why: `Motivo: ${WHY}`,
     changes: 'Lo que modifica este cambio',
     sessions: 'Sesiones',

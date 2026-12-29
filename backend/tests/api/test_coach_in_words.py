@@ -106,12 +106,12 @@ A_CONVERSATION = {
     },
     "pt": {
         "ended": "O treinador parou aqui. Peça a ele para continuar.",
-        "tools": ["Lendo seu plano", "Lendo em que ponto você está"],
+        "tools": ["Lendo seu plano", "Lendo sua situação atual"],
         "about": ["Sem título", "Intervalos longos", "Made-up easy ride"],
     },
     "es": {
         "ended": "El entrenador se detuvo aquí. Pídele que continúe.",
-        "tools": ["Leyendo tu plan", "Leyendo en qué punto estás"],
+        "tools": ["Leyendo tu plan", "Leyendo tu situación actual"],
         "about": ["Sin título", "Intervalos largos", "Made-up easy ride"],
     },
 }
@@ -259,14 +259,14 @@ REFUSED = {
         "conversation": "Essa conversa não existe",
         "running": "O treinador ainda está respondendo nesta conversa",
         "model": "Esta conversa foi iniciada com outro modelo. Inicie uma nova.",
-        "workout": "Um treino anexado a esta mensagem não está mais lá",
+        "workout": "Um treino anexado a esta mensagem não está mais disponível",
         "draft": "Esse rascunho não existe",
     },
     "es": {
         "conversation": "Esa conversación no existe",
         "running": "El entrenador todavía está respondiendo en esta conversación",
         "model": "Esta conversación se inició con otro modelo. Inicia una nueva.",
-        "workout": "Un entrenamiento adjunto a este mensaje ya no está allí",
+        "workout": "Un entrenamiento adjunto a este mensaje ya no está disponible",
         "draft": "Ese borrador no existe",
     },
 }
