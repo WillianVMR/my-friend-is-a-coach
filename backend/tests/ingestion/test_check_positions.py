@@ -93,10 +93,45 @@ def test_the_probe_says_in_which_shape_the_positions_come(
         "  as many positions as time samples: 2 of 3",
         # 5, 4 and 2 points; 2, 3 and 0 of them empty.
         "  points: 11, of which 5 empty",
+        "  positions that are exactly 0 and 0: 0",
+        # The other service's answer came in no known shape, so it is not named.
+        "    by source: GARMIN_CONNECT 0",
         "  every position that is not empty two numbers within plus or minus 180: 3 of 3",
         "Another shape, its types: data list of dict 1",
         "  its keys: data 1, lat 1, lng 1, name 1, not a plain name 1, type 1",
     ]
+
+
+def test_the_probe_counts_the_positions_of_exactly_0_and_0(
+    client: IntervalsClient, server: FakeIntervals
+) -> None:
+    server.reply([outing(1, source="STRAVA"), outing(2, source="OAUTH_CLIENT"), outing(3)])
+    server.reply(payloads.POSITIONS_ZEROS_TWO_LISTS)
+    server.reply(payloads.POSITIONS_ZEROS_PAIRS)
+    server.reply(payloads.POSITIONS_PAIRS)
+
+    assert run(client)[8:] == [
+        "Of the 3 answers in two lists or in pairs:",
+        "  as many positions as time samples: 3 of 3",
+        # 7, 4 and 4 points; 1, 1 and 3 of them empty. One of 0 and 0 is not an empty one.
+        "  points: 15, of which 5 empty",
+        "  positions that are exactly 0 and 0: 5",
+        "    by source: GARMIN_CONNECT 3, OAUTH_CLIENT 2, STRAVA 0",
+        "  every position that is not empty two numbers within plus or minus 180: 3 of 3",
+    ]
+
+
+def test_the_positions_of_one_source_are_counted_together(
+    client: IntervalsClient, server: FakeIntervals
+) -> None:
+    server.reply([outing(1), outing(2)])
+    server.reply(payloads.POSITIONS_ZEROS_TWO_LISTS)
+    server.reply(payloads.POSITIONS_ZEROS_PAIRS)
+
+    lines = run(client)
+
+    assert "  positions that are exactly 0 and 0: 5" in lines
+    assert "    by source: GARMIN_CONNECT 5" in lines
 
 
 def test_the_probe_sends_one_read_an_activity_the_newest_first(
@@ -155,6 +190,8 @@ def test_with_no_activity_to_ask_nothing_more_is_asked(
         "Of the 0 answers in two lists or in pairs:",
         "  as many positions as time samples: 0 of 0",
         "  points: 0, of which 0 empty",
+        "  positions that are exactly 0 and 0: 0",
+        "    by source: none",
         "  every position that is not empty two numbers within plus or minus 180: 0 of 0",
     ]
     assert len(server.requests) == 1
@@ -237,6 +274,29 @@ def test_a_position_beyond_180_is_told() -> None:
     assert check.within_degrees(answer) is False
 
 
+@pytest.mark.parametrize(
+    ("data", "count"),
+    [
+        ([[0.0, 0.0]], 1),
+        ([[0, 0]], 1),
+        ([[-0.0, 0], [0.0, -0.0]], 2),
+        ([[0.0, 0.0001], [0.0001, 0.0]], 0),
+        ([[0.0, None], None, [0.0001, 0.0002]], 0),
+        # Near is not exact.
+        ([[1e-9, 0.0]], 0),
+    ],
+)
+def test_only_a_position_with_both_halves_0_is_0_and_0(data: list[Any], count: int) -> None:
+    pairs = ActivityPositions.from_reply(latlng(data=data))
+    halves = [pair or [None, None] for pair in data]
+    two_lists = ActivityPositions.from_reply(
+        latlng(data=[one for one, _ in halves], data2=[other for _, other in halves])
+    )
+
+    assert (pairs.shape, two_lists.shape) == ("pairs", "two lists")
+    assert (check.zero_and_zero(pairs), check.zero_and_zero(two_lists)) == (count, count)
+
+
 # --- nothing private ----------------------------------------------------------------------------
 
 
@@ -246,7 +306,12 @@ def test_the_command_prints_no_coordinate_id_name_or_date(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    replies(server)
+    server.reply(LISTED)
+    server.reply(payloads.POSITIONS_TWO_LISTS)
+    server.reply(payloads.POSITIONS_PAIRS)
+    server.reply(payloads.POSITIONS_FEWER)
+    server.reply(payloads.POSITIONS_OTHER_SHAPE)
+    server.reply(payloads.POSITIONS_ZEROS_TWO_LISTS)
     monkeypatch.setattr(check, "get_settings", _settings)
     monkeypatch.setattr(IntervalsClient, "from_settings", lambda _: client)
 
@@ -254,7 +319,8 @@ def test_the_command_prints_no_coordinate_id_name_or_date(
 
     captured = capsys.readouterr()
     assert captured.err == ""
-    assert "Answers with a latlng stream: 4 of 5" in captured.out
+    assert "Answers with a latlng stream: 5 of 5" in captured.out
+    assert "exactly 0 and 0: 3\n    by source: GARMIN_CONNECT 0, OAUTH_CLIENT 3" in captured.out
     everything = captured.out + captured.err
     for private in (COORDINATE, "i80000", "Invented", "2026", "08:30"):
         # Each is in what the server sent, so its absence means something.

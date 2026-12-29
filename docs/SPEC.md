@@ -5733,10 +5733,11 @@ listed, without data, outdoors with a distance, and asked, with their sources; h
 were answered and refused; in how many answers a `latlng` stream came, and by source; in
 which shape (two lists, pairs, other, none), and in how many in one of the first two, by
 source; and, of those, on how many there are as many positions as time samples, how many
-points there are and how many are empty, and on how many every position that is not empty
-is two numbers within plus or minus 180. A sample is empty when either half is missing or
-is not a finite number. Of another shape it prints the names of the types and of the plain
-keys. Never a coordinate or anything worked out from one, which is why it does not check
+points there are and how many are empty, how many positions are exactly 0 and 0, in all and
+by source (R801), and on how many every position that is not empty is two numbers within
+plus or minus 180. A sample is empty when either half is missing or is not a finite number;
+one of 0 and 0 is not empty. Of another shape it prints the names of the types and of the
+plain keys. Never a coordinate or anything worked out from one, which is why it does not check
 which half is the latitude (R797), nor an id, a name, a date or a time (R799).
 
 **What it said on 2026-12-29**, one run by the athlete, counts only:
@@ -5761,6 +5762,9 @@ So, of what was open:
 - Some points are empty, 38 of the 2,866, so a route has holes and must be drawn through them.
 - **Verify**, still open: positions still come after 2026-12-31, when the terms change (R796).
   A second run by the athlete after that day is owed, and P4b is not built before it.
+
+That run was made before the probe counted the positions that are exactly 0 and 0, so it says
+nothing of such pairs; the second run, after 2026-12-31, will (R801).
 
 The check and both probes take `--env-file PATH`, so that they can be run where there is no
 `.env`. With it the key is read as the command of 14.2 reads its own: `INTERVALS_API_KEY`
@@ -31131,6 +31135,12 @@ second run of the probe, after 2026-12-31.
 
 **Not built and not planned in detail:** the table for a session that is not key; and a link to
 the repeats from the page of the planned session.
+
+**Added on 2026-12-29, after the first run:** the probe also counts the positions that are
+exactly 0 and 0, in all and by source, on `activity-page/positions-zero`. Risk R801. The
+backend's lint, format check and type check were clean; the probe's tests passed with a
+database and once more with none reachable; the whole suites are CI's; the probe was not run
+against the real service since, which is the athlete's to do.
 
 **Steady work, the decoupling of a steady ride.** Built on 2026-12-29 on
 `benchmarks/decoupling`, the first pull request of the lane of the benchmark sessions, whose
