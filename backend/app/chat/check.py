@@ -201,6 +201,7 @@ from pydantic import ValidationError
 from app.adaptation.weekly import BASIS_SENTENCES, LEVEL_SENTENCES
 from app.api.planned import made_session
 from app.athlete.availability import Limits, Window, clock_text
+from app.athlete.check_in import EFFORT_MAX, EFFORT_MIN
 from app.athlete.recovery import LABEL as READINESS_LABEL
 from app.athlete.recovery import SIGNALS, STATE_SENTENCES
 from app.athlete.week import week_of
@@ -948,7 +949,13 @@ MADE_UP_ACTIVITY = ActivityResult(
     flags=[],
     planned=None,
     unplanned=True,
-    check_in=CheckInSaid(effort=ACTIVITY_EFFORT, feel="weak", reasons=["tired", "slept_badly"]),
+    check_in=CheckInSaid(
+        effort=ACTIVITY_EFFORT,
+        effort_min=EFFORT_MIN,
+        effort_max=EFFORT_MAX,
+        feel="weak",
+        reasons=["tired", "slept_badly"],
+    ),
 )
 ACTIVITY_RESULT = MADE_UP_ACTIVITY.model_dump_json()
 ACTIVITY_NOT_ASKED = "The activity question was not asked, since the first did not hold."

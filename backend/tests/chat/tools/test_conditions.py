@@ -136,6 +136,12 @@ def test_a_ride_marked_hot_by_its_check_in_is_given_as_it_was_before(
     assert (shown.conditions.hot.marked, shown.conditions.hot.by) == (True, "check_in")
 
     (activity, week), (activity_before, week_before) = told(), before
-    assert activity.pop("check_in") == {"effort": None, "feel": "poor", "reasons": ["heat"]}
+    assert activity.pop("check_in") == {
+        "effort": None,
+        "effort_min": 1,
+        "effort_max": 10,
+        "feel": "poor",
+        "reasons": ["heat"],
+    }
     assert activity_before.pop("check_in") is None
     assert (activity, week) == (activity_before, week_before)

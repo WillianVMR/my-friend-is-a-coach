@@ -14,7 +14,7 @@ from app.api.coach import NEWER_DRAFT, NO_SUCH_DRAFT
 from app.api.commands import EditedSession, SessionCommandSent
 from app.api.plan import NOT_A_BRIEF, WHY_TOO_LONG
 from app.api.planned import EditViolation
-from app.athlete.check_in import EFFORT_MAX, EFFORT_MIN, FEELS
+from app.athlete.check_in import FEELS
 from app.chat import prompts
 from app.chat.numbers import holds_a_number, support_of
 from app.chat.prompts import COACH, NOTES_HEADING, instructions
@@ -443,6 +443,8 @@ def test_the_prompt_says_how_to_read_double_threshold_days() -> None:
         # What the athlete said of a workout (pull request 4 of the check-in).
         ("check_in", [ActivityResult]),
         ("effort", [CheckInSaid]),
+        ("effort_min", [CheckInSaid]),
+        ("effort_max", [CheckInSaid]),
         ("feel", [CheckInSaid]),
         ("reasons", [CheckInSaid]),
     ],
@@ -591,7 +593,12 @@ def test_the_prompt_says_how_to_read_what_the_athlete_said_of_a_workout() -> Non
     assert "get_activity gives it as check_in, null when they said nothing" in paragraph
     feels = [re.search(rf"\b{one}\b", paragraph) for one in FEELS]
     assert all(feels), feels
-    assert f"from {EFFORT_MIN} to {EFFORT_MAX}, {EFFORT_MAX} the hardest" in paragraph
+    assert (
+        "effort, how hard it was, a whole number from effort_min, the easiest, to effort_max,"
+        " the hardest;"
+    ) in paragraph
+    # The scale's ends come from the result: a digit here would support itself in any reply.
+    assert not re.search(r"\d", paragraph)
     assert "not a measurement" in paragraph
     assert "Never read an illness or an injury out of it." in paragraph
 
@@ -908,14 +915,10 @@ def test_the_numbers_of_the_prompt_are_the_few_it_means_to_hold() -> None:
     # Every number in the prompt supports the same number in a reply (app.chat.numbers),
     # so one added here is one the coach may state unchecked: 100 for the load of an
     # hour at threshold and for a pace per 100 m, 42 and 7 for the days of fitness,
-    # fatigue and ramp. Since pull request 4 of the check-in 1 and 10 too, the ends of the
-    # scale of a check-in's effort.
+    # fatigue and ramp.
     support = support_of(instructions=COACH, shown=())
 
-    assert support.numbers == {
-        *(Decimal(100), Decimal(42), Decimal(7)),
-        *(Decimal(1), Decimal(10)),
-    }
+    assert support.numbers == {Decimal(100), Decimal(42), Decimal(7)}
     assert support.times == set()
 
 

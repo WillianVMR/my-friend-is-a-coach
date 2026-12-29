@@ -86,7 +86,7 @@ def run(
 def test_the_made_up_ride_is_the_tools_own_model_and_holds_what_was_said_of_it() -> None:
     assert ActivityResult.model_validate_json(ACTIVITY_RESULT, strict=True) == MADE_UP_ACTIVITY
     assert MADE_UP_ACTIVITY.check_in == CheckInSaid(
-        effort=9, feel="weak", reasons=["tired", "slept_badly"]
+        effort=9, effort_min=1, effort_max=10, feel="weak", reasons=["tired", "slept_badly"]
     )
 
 

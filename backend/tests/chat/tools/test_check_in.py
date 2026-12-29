@@ -1,7 +1,7 @@
 """What the coach is given of what the athlete said of a workout (spec 4.1 and 15.3): from
-`get_activity` alone the effort, the feel and the reasons, and nothing else of the check-in.
-A weekly report's outcome `rated_hard` is `test_check_in_rule.py`'s, and what was taken is
-`test_fuel_log.py`'s too. Every activity and answer here is made up."""
+`get_activity` alone the effort with its scale, the feel and the reasons, and nothing else of
+the check-in. A weekly report's outcome `rated_hard` is `test_check_in_rule.py`'s, and what was
+taken is `test_fuel_log.py`'s too. Every activity and answer here is made up."""
 
 import typing
 import uuid
@@ -16,6 +16,10 @@ from sqlalchemy.orm import Session
 from app.api.activities import NOT_FOUND
 from app.api.check_in import CheckIn, FuelAnswer, FuelGroup, RatingAnswer, RatingGroup
 from app.api.plan import FuelSaid
+from app.chat.check import ACTIVITY_RESULT, MADE_UP_ACTIVITY
+from app.chat.contract import Message, ToolResult
+from app.chat.numbers import unsupported_numbers
+from app.chat.prompts import instructions
 from app.chat.tools import TOOLS
 from app.chat.tools.activity import GET_ACTIVITY, ActivityResult, CheckInSaid
 from app.chat.tools.adaptation_report import GET_ADAPTATION_REPORT
@@ -41,7 +45,9 @@ from tests.chat.tools.world import (
     refusal,
 )
 
-SAID = {"check_in", "effort", "feel", "reasons"}
+SAID = {"check_in", "effort", "effort_min", "effort_max", "feel", "reasons"}
+# The scale of the effort, given beside any answer.
+SCALE = {"effort_min": 1, "effort_max": 10}
 AT = datetime(2027, 1, 12, 12, 0, tzinfo=UTC)
 
 
@@ -52,13 +58,18 @@ def test_only_get_activity_has_a_field_of_what_the_athlete_said() -> None:
     assert [path for path in every_field() if path.rsplit(".", 1)[-1] in SAID] == [
         "get_activity.check_in",
         "get_activity.check_in.effort",
+        "get_activity.check_in.effort_min",
+        "get_activity.check_in.effort_max",
         "get_activity.check_in.feel",
         "get_activity.check_in.reasons",
     ]
 
 
-def test_what_get_activity_gives_of_a_check_in_is_three_fields() -> None:
-    assert list(CheckInSaid.model_fields) == ["effort", "feel", "reasons"]
+def test_what_get_activity_gives_of_a_check_in_is_the_answer_and_its_scale() -> None:
+    assert list(CheckInSaid.model_fields) == [
+        *("effort", "effort_min", "effort_max"),
+        *("feel", "reasons"),
+    ]
     assert ActivityResult.model_fields["check_in"].annotation == CheckInSaid | None
 
 
@@ -77,6 +88,20 @@ def test_no_tool_has_a_field_of_the_rest_of_the_check_in() -> None:
     # Other tools have a state and changes of other things; an activity has neither.
     assert not {"get_activity.state", "get_activity.changes"} & set(paths)
     assert not [path for path in paths if path.startswith("get_activity.check_in.state")]
+
+
+def test_an_effort_of_its_scale_is_a_number_the_reply_may_say_once_it_was_read() -> None:
+    """The instructions hold neither end of the scale, so only a result supports them."""
+    reply = "You rated it 9 out of 10."
+    stable = instructions(notes=None)
+    shown = Message(
+        role="tool",
+        parts=(ToolResult(call_id="c1", content=ACTIVITY_RESULT, is_error=False),),
+    )
+    assert MADE_UP_ACTIVITY.check_in is not None
+
+    assert unsupported_numbers(reply, instructions=stable, shown=(shown,)) == ()
+    assert unsupported_numbers(reply, instructions=stable, shown=()) == ("9", "10")
 
 
 # --- on stored rows ---------------------------------------------------------------------------
@@ -137,8 +162,11 @@ def test_an_answered_workout_gives_what_its_page_reads(
     after = told(engine, installed, rows, rows.ride_id)
 
     assert every_row(engine) == stored
-    page = read(api, f"/api/v1/activities/{rows.ride_id}/check-in")["rating"]["answer"]
-    assert (before["check_in"], after["check_in"]) == (None, page)
+    rating = read(api, f"/api/v1/activities/{rows.ride_id}/check-in")["rating"]
+    page = rating["answer"]
+    scale = {name: rating[name] for name in ("effort_min", "effort_max")}
+    assert scale == SCALE
+    assert (before["check_in"], after["check_in"]) == (None, page | scale)
     assert set(page) == {"effort", "feel", "reasons"}
     assert {name: page[name] for name in ("effort", "feel")} == {
         "effort": answer.get("effort"),
@@ -167,6 +195,7 @@ def test_an_answer_of_a_copy_is_given_on_the_recording_that_counts(
 
     assert told(engine, installed, rows, rows.ride_id)["check_in"] == {
         "effort": 8,
+        **SCALE,
         "feel": "poor",
         "reasons": ["heat"],
     }
@@ -193,7 +222,7 @@ def test_another_athletes_answered_activity_is_not_found(
 
     assert refusal(engine, installed, rows.athlete_id, GET_ACTIVITY, asked) == NOT_FOUND
     given = call(engine, installed, second, GET_ACTIVITY, asked)
-    assert given["check_in"] == {"effort": 9, "feel": "weak", "reasons": ["ill"]}
+    assert given["check_in"] == {"effort": 9, **SCALE, "feel": "weak", "reasons": ["ill"]}
 
 
 @pytest.mark.db

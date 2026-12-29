@@ -22,7 +22,16 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.api.activities import NOT_FOUND, ActivityDetail, read_activity
 from app.api.matched import ActivityPlanned
-from app.athlete.check_in import Feel, NoSuchActivity, Rating, Reason, answers_of, recording_of
+from app.athlete.check_in import (
+    EFFORT_MAX,
+    EFFORT_MIN,
+    Feel,
+    NoSuchActivity,
+    Rating,
+    Reason,
+    answers_of,
+    recording_of,
+)
 from app.chat.tool import Tool, ToolContext, ToolRefusal
 from app.chat.tools.common import the_athlete
 
@@ -78,6 +87,9 @@ class CheckInSaid(BaseModel):
 
     # How hard it was, a whole number from 1 to 10; null when not said.
     effort: int | None
+    # The ends of the effort's scale, the application's own: the easiest and the hardest.
+    effort_min: int
+    effort_max: int
     # How it felt: strong, good, normal, poor or weak; null when not said.
     feel: Feel | None
     # Why it went badly, as ticked: too_hard, tired, slept_badly, ill, short_of_food, heat,
@@ -216,7 +228,13 @@ def _result(detail: ActivityDetail, said: Rating | None) -> ActivityResult:
 
 
 def _check_in(said: Rating) -> CheckInSaid:
-    return CheckInSaid(effort=said.effort, feel=said.feel, reasons=list(said.reasons))
+    return CheckInSaid(
+        effort=said.effort,
+        effort_min=EFFORT_MIN,
+        effort_max=EFFORT_MAX,
+        feel=said.feel,
+        reasons=list(said.reasons),
+    )
 
 
 def _planned(planned: ActivityPlanned) -> Planned:
