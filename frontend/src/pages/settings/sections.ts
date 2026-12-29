@@ -25,6 +25,12 @@ export const SECTIONS = [
   'destinations',
 ] as const
 
+/**
+ * The benchmark ride's series, a part of Thresholds: an address may name it, as
+ * Statistics does, and "On this page" does not.
+ */
+export const BENCHMARK_SERIES = 'benchmark-series'
+
 export type SectionId = (typeof SECTIONS)[number]
 
 /** The sections there are to show: Language only where there is one to choose. */

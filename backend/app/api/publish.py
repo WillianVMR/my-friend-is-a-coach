@@ -14,6 +14,11 @@
 Only this module imports the publish run, the check and the answers (step 21
 of stage 3 added the last two, decided by the athlete on 2026-12-09).
 
+A session is sent under its title in the language stored for the account
+(`names_in`, step 13 of the languages). The status, the publish and the check are
+all handed it, in a route and in the job alike, or a hash would seem changed. The
+request's language words the answers alone.
+
 The routes were decided by the athlete on 2026-12-04 (step 13 of stage 2); a
 point marked "a ruling" is step 13's, not the athlete's.
 """
@@ -35,19 +40,22 @@ from app.api.plan import NO_SUCH_SESSION
 from app.api.planned import DriftField, SessionOutside
 from app.api.sync import AlreadyRunning
 from app.athlete.availability import clock_text
-from app.auth.accounts import session_athlete
+from app.auth.accounts import session_account_row, session_athlete
 from app.auth.session import require_session
-from app.db.models import Athlete
+from app.db.models import Account, Athlete
 from app.db.session import get_session
 from app.ingestion.intervals import IntervalsClient
 from app.methodology.schema import Sport
 from app.publishing import answers
 from app.publishing.check import check, checked_at, marked
+from app.publishing.decide import Naming
 from app.publishing.decide_race import Action as LegActionName
 from app.publishing.drift import Answer, Kind
 from app.publishing.publish import PublishAlreadyRunning, last_published_at, publish, what_now
 from app.settings import Settings
 from app.words.door import Sentence
+from app.words.languages import DEFAULT, Language
+from app.words.wording import in_language
 
 # A check that breaks after a publish is logged by its class's name alone, never
 # its message: what it holds may be the athlete's event.
@@ -208,11 +216,20 @@ class OutsideAnswered(BaseModel):
     answer: Answer
 
 
+def names_in(language: str | None) -> Naming:
+    """The naming of what is published for an account whose stored language is `language`:
+    a title as the screens word it in that language, and as stored for None or English."""
+    # The table's check holds the column to the three.
+    spoken = DEFAULT if language is None else cast(Language, language)
+    return lambda title: in_language(title, spoken)
+
+
 @router.get("/status")
 def get_status(
     request: Request,
     session: Session = Depends(get_session),  # noqa: B008
     athlete: Athlete | None = Depends(session_athlete),  # noqa: B008
+    account: Account = Depends(session_account_row),  # noqa: B008
 ) -> PublishStatus:
     """What a publish would do now. Asks nothing of Intervals.icu and writes nothing."""
     settings: Settings = request.app.state.settings
@@ -237,7 +254,7 @@ def get_status(
             warning=0,
             race_legs=[],
         )
-    now = what_now(session, athlete, request.app.state.clock())
+    now = what_now(session, athlete, request.app.state.clock(), names_in(account.language))
     work = now.publish
     outside = [
         OutsideSession(
@@ -326,16 +343,17 @@ def publish_once(request: Request, whose: Callable[[Request], Work]) -> PublishR
     refuse_with_writes_off(request)
     engine, now = request.app.state.engine, request.app.state.clock()
     work = whose(request)
+    naming = names_in(work.language)
 
     def connect() -> AbstractContextManager[IntervalsClient]:
         return intervals_client(request, work.key)
 
     try:
-        done = publish(engine, connect, work.athlete_id, now=now)
+        done = publish(engine, connect, work.athlete_id, now=now, naming=naming)
     except PublishAlreadyRunning:
         raise AlreadyRunning(ALREADY_RUNNING) from None
     try:
-        looked = check(engine, connect, work.athlete_id, now=now).looked
+        looked = check(engine, connect, work.athlete_id, now=now, naming=naming).looked
     except PublishAlreadyRunning, HTTPException:
         return PublishRun(**asdict(done), looked=False, look_failed=True)
     except Exception as error:
@@ -373,6 +391,7 @@ def run_check(request: Request) -> PublishChecked:
             lambda: intervals_client(request, work.key),
             work.athlete_id,
             now=request.app.state.clock(),
+            naming=names_in(work.language),
         )
     except PublishAlreadyRunning:
         raise AlreadyRunning(ALREADY_RUNNING) from None

@@ -1,6 +1,7 @@
 import { frameWords } from '../layout/frameWords'
 import { useWords } from '../words/useLanguage'
 import titles from './Screen.module.css'
+import { BenchmarksSection } from './statistics/BenchmarksSection'
 import { ComplianceSection } from './statistics/ComplianceSection'
 import { DataChecks } from './statistics/DataChecks'
 import { FitnessSection } from './statistics/FitnessSection'
@@ -23,6 +24,7 @@ export function StatisticsPage() {
       <VolumeSection />
       <IntensitySection />
       <ComplianceSection />
+      <BenchmarksSection />
       <PowerCurveSection />
       <PaceCurveSection />
       <RecoverySection />

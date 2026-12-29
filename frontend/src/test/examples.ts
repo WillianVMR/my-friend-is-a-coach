@@ -8,6 +8,7 @@ import type {
   Availability,
   AvailabilityOverrides,
   Backfill,
+  BenchmarkPoints,
   BenchmarkSeriesState,
   Calendar,
   CheckIn,
@@ -122,6 +123,7 @@ import publishRun from './examples/publish-run.json'
 import publishStatus from './examples/publish-status.json'
 import raceDay10k from './examples/race-day-10k.json'
 import raceDayHalf from './examples/race-day-half.json'
+import benchmarkPoints from './examples/stats-benchmarks.json'
 import compliance from './examples/stats-compliance.json'
 import conditionsLog from './examples/stats-conditions.json'
 import curveCheck from './examples/stats-data-check-power-curve.json'
@@ -212,6 +214,7 @@ const checkedPlanSessionWritten: AsJson<PlannedSessionDetail> =
 const checkedPlanSessionRun: AsJson<PlannedSessionDetail> = planSessionRun
 const checkedPlanSessionBenchmark: AsJson<PlannedSessionDetail> =
   planSessionBenchmark
+const checkedBenchmarkPoints: AsJson<BenchmarkPoints> = benchmarkPoints
 const checkedBenchmarkSeries: AsJson<BenchmarkSeriesState> = benchmarkSeries
 const checkedPlanBrief: AsJson<WeekBriefOptions> = planBrief
 const checkedPublishStatus: AsJson<PublishStatus> = publishStatus
@@ -388,3 +391,8 @@ export const planSessionBenchmarkExample =
 /** A series that is open, the FTP having moved since, and one that ended before it. */
 export const benchmarkSeriesExample =
   checkedBenchmarkSeries as BenchmarkSeriesState
+/**
+ * Two series, the open one with a ride left off its line for its watts, and a
+ * ride that belongs to no series.
+ */
+export const benchmarkPointsExample = checkedBenchmarkPoints as BenchmarkPoints

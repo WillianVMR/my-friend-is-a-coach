@@ -861,6 +861,11 @@ Rules for every translator.
 | Share | "Share" `P/statistics/complianceWords.ts:30` | Percentual | Porcentaje | **?** The sessions done as planned out of those judged, as a percent. |
 | Class (of a session) | "Sessions by week and class" `P/statistics/complianceWords.ts:31` | Classe | Clase | **?** Done as planned, Partial, Exceeded or Missed. ES: "clase" is also a lesson. |
 | Unplanned activities | "Unplanned activities" `P/statistics/complianceWords.ts:21` | Atividades fora do plano | Actividades fuera del plan | Follows Unplanned. |
+| Benchmarks (a section) | "Benchmarks" `P/statistics/benchmarksSectionWords.tsx:13` | Pedais de referência | Sesiones de referencia en bici | **?** The heading: the benchmark rides done. Follows Benchmark ride. |
+| Steady hour | "the steady hour of one benchmark ride" `P/statistics/benchmarksSectionWords.tsx:31` | A hora constante | La hora constante | **?** The hour of a benchmark ridden at one power. Follows Steady work. |
+| On the line | "is on the line only when" `P/statistics/benchmarksSectionWords.tsx:42` | Fica na linha / está na linha | Está en la línea | **?** Of a ride drawn on the chart of its series. The server's sentences say the same. |
+| Left off the line | "Left off the line" `P/statistics/benchmarksSectionWords.tsx:52` | Fora da linha | Fuera de la línea | **?** The head of a column of reasons. In a sentence, "ficou de fora" / "quedó fuera", as Left out. |
+| Power held | "Power held" `P/statistics/benchmarksSectionWords.tsx:51` | Potência mantida | Potencia mantenida | **?** The mean power of the steady hour. |
 | Intensity | "Intensity" `P/statistics/distributionWords.ts:20` | Intensidade | Intensidad | The heading: the time of each week in the three zones. |
 | Counted by | "Counted by" `P/statistics/distributionWords.ts:22` | Contado por | Contado por | Before the choice between the two ways of counting. |
 | Power and pace | "Power and pace" `P/statistics/distributionWords.ts:23` | Potência e ritmo | Potencia y ritmo | One of the two ways. The other is Heart rate, in full. |

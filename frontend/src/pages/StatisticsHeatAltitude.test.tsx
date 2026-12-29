@@ -237,6 +237,7 @@ describe('the log', () => {
 
     await waitFor(() =>
       expect(calls.map((call) => call.path).toSorted()).toEqual([
+        '/api/v1/stats/benchmarks',
         '/api/v1/stats/compliance?weeks=12',
         '/api/v1/stats/conditions?weeks=12',
         '/api/v1/stats/distribution?weeks=12',

@@ -10,6 +10,7 @@ import {
 import { explain } from '../../api/explain'
 import { ApiError } from '../../api/http'
 import { askPlanAgain } from '../../api/plan'
+import { askBenchmarksAgain } from '../../api/stats'
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
 import { formatWatts } from '../../format'
@@ -18,6 +19,7 @@ import { useWords } from '../../words/useLanguage'
 import { editorWords } from '../planning/editorWords'
 import { benchmarkSeriesWords } from './benchmarkSeriesWords'
 import { useReturnFocus } from './returnFocus'
+import { BENCHMARK_SERIES } from './sections'
 import styles from './settings.module.css'
 
 /**
@@ -35,7 +37,12 @@ export function BenchmarkSeries() {
   const asked = useBenchmarkSeries()
 
   return (
-    <div role="group" aria-labelledby={headingId} className={styles.block}>
+    <div
+      role="group"
+      id={BENCHMARK_SERIES}
+      aria-labelledby={headingId}
+      className={`${styles.block} ${styles.reached}`}
+    >
       <h3
         ref={heading}
         id={headingId}
@@ -99,6 +106,7 @@ function Series({
       setDone(write)
       // Whether a week may hold a benchmark ride follows from the series.
       askPlanAgain(client)
+      askBenchmarksAgain(client)
     } catch (error) {
       setFailure(error)
       // Refused: what is shown may no longer be what stands. The buttons wait

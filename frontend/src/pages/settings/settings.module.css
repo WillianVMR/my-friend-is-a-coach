@@ -609,7 +609,8 @@
 }
 
 /* A link on the page leads here; the heading takes focus, and is not hidden by it. */
-.section {
+.section,
+.reached {
   scroll-margin-top: 1rem;
 }
 

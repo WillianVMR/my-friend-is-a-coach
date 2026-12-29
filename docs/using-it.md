@@ -243,7 +243,8 @@ fell by 3.2% from the first half to the second." This is called decoupling. Unde
 stretch of the recording it was measured on, and the average power and heart rate of each half.
 
 The first 10 minutes recorded are left out as a warm-up. The rest is measured to the end, so a
-cool-down counts too.
+cool-down counts too. Of a planned benchmark ride only its steady hour is measured, when the
+recording holds all of it.
 
 The number is given and not judged. Heat, a fan, how much you drank or a coffee can move it as
 much as fitness does, so compare only rides done in the same way. It may also differ from the
@@ -368,6 +369,11 @@ The application speaks English, Brazilian Portuguese and Spanish. Choose one in 
 save is lost. The language belongs to your account and follows it to every device you log in on.
 Before you log in, and for as long as your account has never chosen, it is your browser's language,
 or the one that browser used here last, and English when it is none of the three.
+
+Published sessions take their names in Intervals.icu, and so on the watch, in the language saved
+here. An account that has never saved one keeps English names there, whatever the screen speaks. After
+you save another language, the coming sessions whose names change are sent again at the next publish,
+the daily one included, over anything you edited by hand on them in Intervals.icu.
 
 ## Thresholds
 
@@ -824,6 +830,16 @@ Done and planned can differ a little in a week you did as planned: what you did 
 second by second, a pool swim lap by lap, while a plan counts a whole step by its target. The
 week under way shows what you have done so far beside the plan of the whole week. Nothing
 there judges you.
+
+## Benchmark rides on Statistics
+
+**Benchmarks**, right after Sessions done as planned, compares the benchmark rides you planned and
+did, the same easy hour at the same watts every few weeks, one series at a time. One chart shows your
+heart rate at those watts and another how far power to heart rate fell in the hour. The table lists
+every ride of the series, with the temperature and the effort you gave it, and says why when one is
+left off the line, as when you did not hold the series' watts. Fewer heartbeats at the same watts are
+good news only when the ride did not feel harder. Nothing there judges a ride. You start a series in
+**Settings**, under **Thresholds**, and add its ride to a week on **Planning**.
 
 ## The pace curve and critical power on Statistics
 

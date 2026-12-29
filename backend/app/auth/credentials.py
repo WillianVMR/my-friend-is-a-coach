@@ -49,13 +49,17 @@ class KeyInUse:
 
 @dataclass(frozen=True)
 class AccountWithKey:
-    """An account that has a key to use, and its athlete: None before its first sync."""
+    """An account that has a key to use, and its athlete: None before its first sync.
+
+    `language` is the one stored for the account, None when it never chose one.
+    """
 
     account_id: uuid.UUID
     name: str
     owner: bool
     athlete_id: uuid.UUID | None
     key: SecretStr
+    language: str | None
 
 
 def can_store_keys(settings: Settings) -> bool:
@@ -114,6 +118,13 @@ def accounts_with_a_key(session: Session, settings: Settings) -> list[AccountWit
             continue
         athlete_id = athlete_id_of_account(session, account)
         found.append(
-            AccountWithKey(account.id, account.name, account.owner, athlete_id, in_use.key)
+            AccountWithKey(
+                account_id=account.id,
+                name=account.name,
+                owner=account.owner,
+                athlete_id=athlete_id,
+                key=in_use.key,
+                language=account.language,
+            )
         )
     return found
