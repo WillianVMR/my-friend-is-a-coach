@@ -30495,7 +30495,21 @@ measured for it, and none was needed. No pass, no change of the formula version,
 and no request to Intervals.icu. The coach is given none of it, which a test holds, and no tool,
 schema or prompt changed. Risks R756 to R758 and R771 to R780, in `docs/risks/statistics.md`.
 
-CHECKS_TO_FILL
+Checked on 2026-12-29, by the checker's own runs, with no whole backend suite before the push
+(`docs/development.md`, "Before a push"): that is CI's, on the pull request. With `development`
+merged in after the delivery of that day, and the fuel log with it, on the last commit that
+changed code: the backend tests of the files touched and of what reads them, the profile's, the
+conditions', the four reads of Statistics, the examples', the words', every migration test and
+the coach's tools' among them, with a database and with none reachable; ruff, format and mypy;
+the frontend's whole suite once, the walk of every screen in each language among it, lint,
+format, type check and build. All passed. Before that merge the checker looked in the mock at
+the new section at desktop width in English and at phone width in Portuguese, at the line of the
+marks in Volume, Intensity and Sessions done as planned and the sentence beside the view by heart
+rate, at a night of the recovery signals after a day marked at altitude, at Settings' two fields
+in Spanish with a number refused, and at the page of an activity marked by both numbers in
+Portuguese. The empty log, the four-week lines and the three sections at phone width were not
+looked at and are held by tests alone. Not run: any command against real training, and the
+real-call check of the coach, since no tool, schema or prompt changed.
 
 **Pull request S** was built on 2026-12-29 on `statistics/strength-log` (1.5, D25, 4.3, 8.6, 16):
 
