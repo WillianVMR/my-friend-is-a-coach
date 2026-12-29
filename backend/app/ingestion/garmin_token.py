@@ -18,7 +18,8 @@ from app.auth.seal import seal, unseal
 from app.db.models import GarminConnection
 from app.ingestion.garmin import Token
 
-# A token with less left could end in the middle of a fetch.
+# A token with less left could end in the middle of a fetch. The hour is a default no source
+# backs.
 LEFT_AT_LEAST = timedelta(hours=1)
 
 
