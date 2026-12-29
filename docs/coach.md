@@ -71,6 +71,12 @@ number or cause of its own, and that readiness is decision support, not a medica
 judgment, and changes nothing by itself. The coach writes no report and generates
 no week.
 
+Since 2026-12-29, reading an activity also gives it what you said of the workout under
+**How it went** on its page (spec 4.1, 15.3): the effort, how it felt and the reasons
+you ticked. Its instructions say to take it as your own word on that one workout and
+not a measurement, to ask rather than guess what lies behind a reason, and never to
+read an illness or an injury out of it. What you logged as taken is not given to it.
+
 **Turning it on.** The coach is off until two settings are set:
 
 - `COACH_PROVIDER=anthropic`, the only provider so far.
@@ -152,8 +158,9 @@ When the coach reads it, one sentence per tool:
   phase and on that week, whether it is the goal's test week with the test planned or
   left out, and whether the week Generate makes now is planned and changed by hand.
 - When it reads an activity: its name, device, lengths, distance, average heart rate
-  and power, its loads and the thresholds behind them, its copies, and the planned
-  session it carried out with its title, length, load and class, or that nothing
+  and power, its loads and the thresholds behind them, its copies, what you said of the
+  workout in its check-in (the effort, how it felt and the reasons you ticked), and the
+  planned session it carried out with its title, length, load and class, or that nothing
   planned it.
 - When it reads a weekly adaptation report: the week judged, its load against its
   target, each planned session with its title, length, load and class and the activity
@@ -200,6 +207,8 @@ And:
   password or your Intervals.icu API key.
 - Never sent: the values of your sleep, HRV and resting heart rate; only the readiness
   verdict worked out from them, and which of them are flagged, is sent.
+- Never sent: what you logged as taken during a workout and how your gut felt, and when
+  you answered its check-in.
 - Not read at all yet: your heart-rate weighting.
 
 **Checking the connection.** Three made-up questions through the configured provider
@@ -232,14 +241,15 @@ it has, and whether a tool was called twice in one answer. It prints no key, no
 header, no text of the model and no value of a draft. It exits 0 when all three
 questions held, 2 when the coach is not connected, and 1 otherwise.
 
-Three options ask another question in place of the second and the third, after the
+Four options ask another question in place of the second and the third, after the
 first held, each with made-up data, and print counts and yes or no as above:
 `--sessions` asks for the sessions of a made-up week, then a change of a session of
 a made-up week under way (step C4 of the coach); `--changes` asks "Move Thursday's
 intervals to Saturday." of a made-up week and holds when the coach's draft moves
 that session, among the rest (step 9 of stage 4); `--report` asks "How did last week go?" with a
-made-up weekly report and holds when the coach read it, among the rest (step 10 of stage 4). The
-exit status is the same.
+made-up weekly report and holds when the coach read it, among the rest (step 10 of stage 4);
+`--activity` asks "How did this one go, and how did I feel?" of a made-up ride attached to
+the message and holds when the coach read it, among the rest. The exit status is the same.
 
 **Looking at the panel without a provider.** The mock (`pnpm dev:mock`, in [Development](development.md#looking-at-the-screens-without-real-data)) plays
 the coach with invented conversations and a scripted stream, connected by default;
