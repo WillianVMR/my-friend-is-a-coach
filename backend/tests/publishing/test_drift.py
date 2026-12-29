@@ -9,6 +9,7 @@ trainer at 18:00 of one step of an hour at 56-75%, whose text is
 
 import hashlib
 import uuid
+from dataclasses import replace
 from datetime import date
 from typing import Any, get_args
 
@@ -362,3 +363,21 @@ def test_the_routes_name_the_fields_that_differ_as_the_comparison_does() -> None
     # Step 21 of stage 3: the routes' type of a field that differs is written out
     # (`app.api.planned.DriftField`); it holds the codes of `FIELDS`, in its order.
     assert get_args(DriftField) == FIELDS
+
+
+# --- the name it is sent under (step 13 of the languages) -----------------------------------------
+
+
+def test_an_event_is_held_against_the_name_it_was_sent_under_not_the_title() -> None:
+    name = "Pedal inventado 1"
+    renamed = replace(stored(1, TODAY), name=name)
+    event = renamed.event
+    assert event is not None
+    one = replace(renamed, remote_event_id=EVENT_ID + 1, published_hash=sent_hash(event))
+
+    assert looked_at(TODAY, [one]) == (one,)
+    assert what_differs(TODAY, [one], [remote(1, name=name)]) == {}
+    # The English title there is an edit; a text changed is named alone.
+    assert what_differs(TODAY, [one], [remote(1)])[one.id].fields == ("title",)
+    changed = remote(1, name=name, description="- 50m 56-75%")
+    assert what_differs(TODAY, [one], [changed])[one.id].fields == ("text",)

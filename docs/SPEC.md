@@ -164,7 +164,7 @@ planning and checking, writers on Opus in parallel worktrees, one stream each (1
   of the languages had them found by the template's id, but one answer alone carries it
   and a stored title has no other mark in most (16, 17, R686). What each source of a
   methodology backs is worded since step 9b, and a source's title and author stay as published.
-  The name of a published session follows in a late step.
+  A published session is named by its title in the account's language since step 13 (14.2).
 - **What stays in English.** The coach's prompt, the descriptions of its tools, the coach
   notes and what the coach is shown, byte for byte. So do the workout text's syntax and
   its headings, until a probe says that the headings are free words.
@@ -191,10 +191,9 @@ availability, preferences, the coach's section and destinations, step 9, the met
 which is what the installed files say, a session's title with them, and the methodology section
 of Settings, step 10, the older part of the Statistics screen and the numbers on a chart's axis,
 step 11, the coach's panel and the list of what talking to the coach sends, step 12, the language the
-coach writes a session's title and purpose and a draft's reason in, and step 14, the choice
+coach writes a session's title and purpose and a draft's reason in, step 13, the name a session takes on
+the watch, and step 14, the choice
 of a language in Settings and the switch that offers the three, are built (17).
-Step 13 is not: the name a session takes on the watch is its stored title in every language, English but
-for one the coach wrote in another (R746).
 A pace is shown and typed with the language's decimal mark since step 7, and an event's
 distance, a triathlon's legs and the weekly hours are typed with it since step 8 (4.4). The load
 of a week's brief is a number field still, whose mark is the browser's (R592, R593). The rules
@@ -17282,11 +17281,10 @@ answers and the sessions' `takes_answer` all ask (a ruling of step 21 of stage 3
   session set on other thresholds keeps its id and is updated under its
   `external_id` when its hash differs (R127). The publisher did not change.
 - **What an event says.** `category` `WORKOUT`; `type` `Ride`; `indoor` true on the
-  trainer and false outdoors; `name` the session's title, as stored, so in
-  English in every language until step 13 of the languages (R691), but for a title
-  the coach wrote in another language (15.4); `description`
+  trainer and false outdoors; `name` the session's title in the language stored for
+  the account (below); `description`
   its workout text (14.3); `start_date_local` its day and start on the athlete's
-  clock, with no zone; `external_id` the session's id. No `uid` is sent. The title
+  clock, with no zone; `external_id` the session's id. No `uid` is sent. The name
   is passed to `event_for` beside the planner's session, which does not carry it
   (a ruling of step 13). Since step 6 of stage 3 (a ruling of step 6 of stage 3,
   approved by the athlete with the step's plan on 2026-12-06): `type` is `Ride`
@@ -17300,6 +17298,15 @@ answers and the sessions' `takes_answer` all ask (a ruling of step 21 of stage 3
   whether Intervals.icu and the watch take these types and this `indoor` as
   meant, until the athlete walks the run and swim rows of the test matrix after
   step 10 of stage 3 is deployed (14.5); not walked yet.
+- **The name's language** (step 13 of the languages, 2026-12-29; D23, 17). The name is
+  the stored title worded by its text, as the screens word it (16, R686), in the
+  language stored for the account, and never in the one a request asks for: the daily
+  job's request has none. An account that never chose one is published in English
+  (R828). A title that is no entry of the catalogs goes as written, one the coach
+  wrote in another language among them (15.4, R832). The status, the
+  publish and the check for outside edits (14.4) all take the same name. A race leg's
+  name and the whole workout text stay English (R831). What Intervals.icu and a watch
+  do with a longer name or one with accents is not known: **Verify** (R829).
 - **A brick** (the brick step of stage 3, a ruling approved by the athlete with the
   step's plan on 2026-12-07) is published as its legs, each an event of its own
   like any session, with its own `external_id`, type, workout text and start, the
@@ -17318,7 +17325,11 @@ answers and the sessions' `takes_answer` all ask (a ruling of step 21 of stage 3
   JSON with its keys sorted, no spare whitespace, characters outside ASCII as they
   are, in UTF-8 (a ruling of step 13). Any field that changes changes it. So a
   change to what an event says changes the hash of every published session in the
-  window, and the next publish sends them all again.
+  window, and the next publish sends them all again. A change of the account's
+  language changes the hash of each session whose name it changes: the next publish,
+  the daily job's included, sends those of the window again as updates of the same
+  events, over what was edited there by hand, an acknowledged edit included (14.4,
+  R827).
 - **The order of a run**, one publish at a time for an athlete:
   1. Where writes are off, the run is refused before anything else, with "Publishing
      is turned off on this service": nothing is read and no client is built (a
@@ -17700,7 +17711,8 @@ a publish.
   `start_date_local`, `type`, `name`, `description`, `indoor` and `external_id`,
   and nothing else of an event: a note, a colour or Intervals.icu's own load is no
   edit. An event is written back as the payload we would send, from those seven
-  fields (`as_sent`), and hashed with `sent_hash` (14.2). Equal to the hash stored
+  fields (`as_sent`), and hashed with `sent_hash` (14.2). Since step 13 of the
+  languages our `name` is the title in the account's language, as a publish sends it. Equal to the hash stored
   when it was sent, it is as sent. Otherwise it differs, and the fields that are
   not those of our event now are named, in this order: `start`, `sport`, `title`,
   `text` (the workout text), `indoor` and `category`. An event that cannot be
@@ -17761,7 +17773,8 @@ a publish.
   - **Acknowledge** keeps the mark and stops the warning. It holds while the event
     is found as it was when acknowledged, the same kind and the same hash; found
     otherwise, changed again or missing, the answer is dropped and the session
-    warns again (pick 4; `answer_kept`).
+    warns again (pick 4; `answer_kept`). A change of ours is sent over it all the same
+    (R153), and so is a new name after the account's language changed (R827).
   - A session a publish no longer sends, on a day gone by, not standing or of an
     earlier plan of its week, takes neither answer: its mark stays as found
     (a ruling approved with the plan). The checker of the step found that piece
@@ -19920,7 +19933,8 @@ reads the header on requests under `/api`: of the languages it speaks, the one w
 highest weight, the first written among equals. A range counts by its primary subtag, so
 `pt-BR` is `pt`, and a weight of 0 refuses it. With no header, no language spoken here or
 a malformed part, it is English. What an account stored (`GET /language`) words no answer:
-only the header does. The sentences this document quotes are the English ones. The
+only the header does. Since step 13 of the languages it words the names of the sessions published
+to Intervals.icu, which the header does not (14.2). The sentences this document quotes are the English ones. The
 translated ones are in the catalogs, the first since step 2 of the languages (17); one that
 no catalog holds leaves in English whatever the header asks.
 
@@ -20029,8 +20043,9 @@ is asked, leaves as the file has it (`app/words/catalog.py`, R689).
 when the session was made. It is worded when it is, to the letter, the English of an entry, one
 the coach wrote among them; any other stays as it is stored. The template's id takes no part in it
 (R686). `BriefSetKey.name`, which holds the id when the plan's file is not installed, then leaves
-as it is. Nothing hashes, compares or stores a worded text: the editor's token, what Publish sends
-and the check for outside edits take the stored English.
+as it is. Nothing stores a worded text, and nothing hashes or compares one taken from an answer: the
+editor's token takes the stored English. What Publish sends and the check for outside edits take the
+title worded in the account's language, not the request's, since step 13 (14.2).
 
 **What the code says of a methodology is a fixed entry of the values its file holds today**, such
 as "Three weeks of building, each 6% above the build week before it, then one lighter week at 65%
@@ -30259,7 +30274,7 @@ What it leaves:
 **Step 14, switch on.** Built on 2026-12-29 on `languages/switch-on`, cut from `main` at `7af1cf38`.
 Its first part, the choice in Settings, was built beside steps 10 and 11; the rest on `development` at
 `0df7193b`, which holds them (pull request 151). Steps 12 (the titles the coach writes; below) and 13 (the
-name a session takes on the watch) follow it and were not built then: it was brought forward by the athlete's
+name a session takes on the watch; below) follow it and were not built then: it was brought forward by the athlete's
 word of 2026-12-29 that the languages be finished. Its pull request goes to `development`. No migration,
 no dependency and no setting. Risks R741 to R746, in [`docs/risks/languages.md`](risks/languages.md).
 English reads as before.
@@ -30435,6 +30450,77 @@ What it leaves:
 - The athlete's first turns in Portuguese, which show whether the coach does as it is told (R821).
 - A sentence of the prompt that is no longer true, on where a reason is stored (R826).
 - The name a session takes on the watch (step 13).
+
+**Step 13, the name on the watch.** Built on 2026-12-29 on `languages/watch`, cut from `development` at
+`5f006e1e`; its code and tests are one commit, `d21e70e5`. No migration, no dependency, no setting, no
+entry of a catalog and nothing of the frontend. Risks R827 to R832, in
+[`docs/risks/languages.md`](risks/languages.md).
+
+A planned session is published under its title in the language stored for the account, so the watch and
+the screens say the same (14.2).
+
+- The title is worded by its text, by the same function and catalogs as on a screen (16, R686). One that
+  is no entry, a coach's own among them, goes as it is written.
+- An account that never chose a language is published in English, though its screen may speak its
+  browser's language (R828). For it, and for an account that stores English, the name is the stored title
+  byte for byte, so every hash stays and nothing is sent again.
+- It is never the request's language. The daily job's request has none, and a name that followed the
+  request would send the sessions back and forth between two languages. The request's language words the
+  routes' answers alone, as before.
+
+**How the language travels.**
+
+- `Work.language` (`app/api/intervals.py`) and `AccountWithKey.language` (`app/auth/credentials.py`)
+  carry it from the account's row, which was already read, so the publish and the job make no new query.
+  `GET /publish/status` reads that row in one small query more.
+- `names_in` in `app/api/publish.py` makes of the language a naming, a function from a title to a name,
+  and hands it to `app/publishing`, which still imports nothing of the words. The status, the publish,
+  by the button and by the job, and the check for outside edits are all handed the same one.
+- `runs.stored_sessions` is the one place where a session is given its name, `StoredSession.name`, beside
+  its stored `title`. `StoredSession.event` is the one event that is sent, hashed and compared. What a
+  route answers as a session's title is still the stored one, worded for the request as it leaves.
+
+**What is not worded:** the name of a race leg and its plain lines, for which the server has no entries;
+and an event's description, which is the workout text with its headings, `Warm-up` and `Cool-down`, and
+stays English until a probe says that the headings are free words (D23, R831).
+
+**What it costs.** This follows from the hash (14.2), and tests hold it.
+
+- After an account's language changes, the next publish sends again each published session of the window
+  whose name changed, by the button or by the daily job with nobody pressing anything. Each is an update
+  of the same event, in the one bulk call. A language changed and changed back with no publish between
+  sends nothing.
+- That update goes over what the athlete edited by hand in Intervals.icu on those sessions, an
+  acknowledged edit included. The athlete was asked about it and accepted it on 2026-12-29, "The watch
+  name: keep as planned" (R827).
+- For an account that already stores Portuguese or Spanish, the first publish after this reaches
+  production, by the button or by the daily job, sends those sessions again, over the edits made by
+  hand in Intervals.icu too.
+
+**Tests.** No test that existed was changed. `tests/api/test_publish_names.py` is new. It holds the names
+in the three languages, by the button and by the job, whatever language the request asks for; an account
+that stores none; that nothing is left to send after a publish, and that the check finds only a real
+edit; two accounts in two languages in one run of the job; a language saved after a publish, and one
+changed and changed back; an acknowledged edit sent over; and a race leg's name as it was. Cases were
+added to `tests/publishing/test_decide.py`, `tests/publishing/test_drift.py` and
+`tests/auth/test_credentials.py`. Each place that works the hash out was put back to English in turn, and
+the new file failed each time.
+
+**How it was checked**
+
+By the checker, each run unpiped and its exit status read, on `d21e70e5`, all passed: `ruff check`, `ruff
+format --check`, `mypy`; `tests/publishing`, `tests/words`, `tests/auth`, the publishing routes' tests of
+`tests/api` with the new `test_publish_names.py`, `test_titles_in_words.py`, `test_language.py`, the
+jobs' and the sync's tests, `test_examples.py` and `tests/test_two_athletes.py`; the four new or changed
+test files once more with no database reachable (`-m "not db"`). The whole backend suite was not run
+locally, by the repository's rule: CI on the pull request is that run. Nothing was sent to
+Intervals.icu, no probe was run, and no model was called.
+
+What it leaves:
+
+- The athlete's first publish in Portuguese, which shows what Intervals.icu, Garmin and the watch do with
+  the new names (R829, **Verify**).
+- The headings of the workout text and a race leg's name and lines, in English (R831).
 
 ### Garmin as a second source
 
@@ -32194,7 +32280,7 @@ here.
 | R688 | What a source of a methodology backs stayed English after a worded label until step 9b of the languages (4.4, step 9 of the languages) | A Portuguese or Spanish reader of Settings met English in every source | Closed on 2026-12-29 by step 9b, which words it (16, 17). A source's title and author stay as published for good, and so do a field's path and a quotation inside what it backs (R710) |
 | R689 | The catalog finds a text without the line breaks at its end, and the mock's wording has the same rule in code of its own (`app/words/catalog.py`, `frontend/mock/words.ts`, 16, step 9 of the languages) | A change to one without the other makes the mock and the server differ | Each side's tests hold its own. Change both together |
 | R690 | A session's title is English in the coach's cards and worded on the pages, but in a draft of changes read back in a conversation, whose titles are worded already (4.6, 16, step 9 of the languages) | One session has two names, on the page and in the panel beside it | Closed on 2026-12-29 by step 11, which words the titles and the names in all the cards by their text, as the pages do. A title the coach wrote that is no entry stays as written in both (R686, R729) |
-| R691 | The name published to Intervals.icu stays the stored English, while the screen's title is worded (14.2, step 9 of the languages) | "Edited outside" shows our title in the athlete's language beside an event named in English on Intervals.icu | Accepted until step 13 of the languages |
+| R691 | The name published to Intervals.icu stays the stored English, while the screen's title is worded (14.2, step 9 of the languages) | "Edited outside" shows our title in the athlete's language beside an event named in English on Intervals.icu | Closed on 2026-12-29 by step 13 of the languages: the name is the title in the language stored for the account (14.2). An account that never chose one is still published in English (R828) |
 | R692 | The athlete had not read the Portuguese of step 9 of the languages when it was written, nor that of steps 5 to 8 (R601), and Spanish has no reader (R443); six of its names now differ from the glossary the athlete saw (17) | A wrong or odd wording reaches the catalogs before anybody has read it | Open. What the athlete changes goes into a later step |
 | R693 | A description writes its numbers as words, as the English does, and the rule on digits sees only digits (step 9 of the languages) | A translation that turns "ten" into "10" is refused at the start; one that turns "ten" into "twelve" is not | Open. The reading back compared every number this time, and nothing holds it for a later edit |
 | R694 | The list of methodologies is in the order of the English names in every language (16, step 9 of the languages) | The list is not in alphabetical order in Portuguese or Spanish | Accepted: it is short, and nothing sorts on the screen |

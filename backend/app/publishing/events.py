@@ -2,7 +2,8 @@
 
 Pure functions: no database, no client. What an event says was decided by the
 athlete on 2026-12-04 (step 13 of stage 2): `category` WORKOUT, `type` Ride,
-`indoor` true on the trainer and false outdoors, `name` the session's title,
+`indoor` true on the trainer and false outdoors, `name` the session's title (in the
+language of the athlete's account, step 13 of the languages),
 `description` its workout text (spec 14.3), `start_date_local` its day and
 start on the athlete's clock, and `external_id` the session's id. No `uid` is
 sent.
@@ -50,11 +51,11 @@ TYPES: dict[tuple[Sport, Environment], str] = {
 INDOORS: frozenset[Environment] = frozenset({"trainer", "treadmill"})
 
 
-def event_for(session_id: uuid.UUID, title: str, session: PlannedSession) -> EventToSend | None:
+def event_for(session_id: uuid.UUID, name: str, session: PlannedSession) -> EventToSend | None:
     """The event that publishes the planned session `session_id`, or None when it has no text.
 
-    `title` is the session's title as stored (the template's name), which the
-    planner's value does not carry.
+    `name` is what the event is called: the session's title, which the planner's
+    value does not carry, as `app.publishing.decide.StoredSession` names it.
     """
     try:
         text = workout_text(session)
@@ -64,7 +65,7 @@ def event_for(session_id: uuid.UUID, title: str, session: PlannedSession) -> Eve
         category="WORKOUT",
         start_date_local=datetime.combine(session.day, session.start),
         type=TYPES[(session.sport, session.environment)],
-        name=title,
+        name=name,
         description=text,
         indoor=session.environment in INDOORS,
         external_id=str(session_id),

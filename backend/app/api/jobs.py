@@ -64,13 +64,14 @@ def _with_a_key(request: Request) -> list[Work]:
     with Session(request.app.state.engine) as session:
         _bring_in(request, session)
         found = [
-            Work(one.account_id, one.athlete_id, one.key)
+            Work(one.account_id, one.athlete_id, one.key, one.language)
             for one in accounts_with_a_key(session, settings)
             if one.name in declared
         ]
         if not found:
             owner = session.scalars(select(Account).where(Account.owner)).one()
-            found = [Work(owner.id, athlete_id_of_account(session, owner), None)]
+            athlete_id = athlete_id_of_account(session, owner)
+            found = [Work(owner.id, athlete_id, None, owner.language)]
         return _longest_ago_first(session, found)
 
 
@@ -82,7 +83,10 @@ def _with_an_athlete(request: Request) -> list[Work]:
         rows = session.scalars(
             select(Account).where(Account.name.in_(declared)).order_by(Account.id)
         )
-        works = [Work(row.id, athlete_id_of_account(session, row), None) for row in rows.all()]
+        works = [
+            Work(row.id, athlete_id_of_account(session, row), None, row.language)
+            for row in rows.all()
+        ]
         return _longest_ago_first(session, [one for one in works if one.athlete_id is not None])
 
 
