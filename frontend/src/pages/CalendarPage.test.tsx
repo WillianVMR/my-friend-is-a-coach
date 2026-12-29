@@ -219,6 +219,22 @@ describe('the month, on a wide screen', () => {
     expect(cards[2]).toHaveTextContent('Copy, not counted')
   })
 
+  it('leads from a workout the server asks about to its check-in, and from no other', async () => {
+    backend({ [NOVEMBER]: json(calendarExample) })
+
+    renderApp('/calendar?day=2026-11-24')
+
+    const asked = card(await day('Wednesday 25 November 2026'), 'Easy run')
+    expect(
+      within(asked).getByRole('link', { name: 'Rate it' }),
+    ).toHaveAttribute(
+      'href',
+      '/calendar/activity/019ab2c0-0000-7000-8000-000000000005#how-it-went',
+    )
+    // The others are answered, or not asked about.
+    expect(screen.getAllByRole('link', { name: 'Rate it' })).toHaveLength(1)
+  })
+
   it('shows what a week adds up to, as the server worked it out', async () => {
     backend({ [NOVEMBER]: json({ ...calendarExample, weeks: [UNPLANNED] }) })
 
@@ -1783,4 +1799,25 @@ describe('what is planned', () => {
       ).toBeInTheDocument()
     })
   })
+})
+
+it('leads to a check-in in more words on a phone', async () => {
+  onAPhone()
+  itIs('2026-11-24')
+  backend({
+    'GET /api/v1/calendar?from=2026-11-24&to=2026-11-24': json(ONE_WEEK),
+  })
+
+  renderApp('/calendar?day=2026-11-24')
+
+  const wednesday = await listed('Wed 25 Nov')
+  expect(
+    within(wednesday).getByRole('link', { name: 'How did it go?' }),
+  ).toHaveAttribute(
+    'href',
+    '/calendar/activity/019ab2c0-0000-7000-8000-000000000005#how-it-went',
+  )
+  expect(screen.getAllByRole('link', { name: 'How did it go?' })).toHaveLength(
+    1,
+  )
 })
