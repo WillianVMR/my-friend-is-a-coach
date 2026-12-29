@@ -45,6 +45,8 @@ The rows whose path is `P/calendar/fuelWords.ts` were added on 2026-12-29 with t
 planned session's page (spec 4.1), and nobody has read them yet.
 The rows of the check-in, a workout's "How it went" (spec 4.1), were added on 2026-12-29 and were
 true then; the athlete has not read their Portuguese.
+The rows of the two numbers that mark a workout and of the section Heat and altitude were added on
+2026-12-29, and nobody has read them yet.
 
 ## 1. How the app speaks
 
@@ -158,6 +160,9 @@ Rules for every translator.
 | Mean altitude | "Mean altitude" `P/calendar/conditionsWords.ts:22` | Altitude média | Altitud media | Of a whole workout, in m. |
 | Temperature | "Temperature" `P/calendar/conditionsWords.ts:16` | Temperatura | Temperatura | In °C. Whose it is follows a comma: by the device, "segundo o dispositivo" / "según el dispositivo"; as you typed, "como você digitou" / "como la escribiste". |
 | Weather record | "by the weather record" `P/calendar/conditionsWords.ts:18` | Registro meteorológico | Registro meteorológico | PT: "registro do tempo" weighed: it reads as a record of time. Not Recording, which is also "registro". |
+| Count a session as hot from (the athlete's number) | "Count a session as hot from, °C" `P/settings/profileWords.ts:21` | Contar um treino como no calor a partir de | Contar un entrenamiento como con calor desde | **?** Set in the profile. Follows Hot, said of the workout; the server's sentence is "conta como no calor" / "cuenta como con calor". |
+| Count a session as at altitude from (the athlete's number) | "Count a session as at altitude from, m" `P/settings/profileWords.ts:22` | Contar um treino como em altitude a partir de | Contar un entrenamiento como en altitud desde | As the row above. |
+| The number you set (that marks a workout) | "the number you set in Settings" `P/calendar/conditionsWords.ts:29` | O valor que você definiu | El valor que definiste | **?** "Número" weighed: "valor" is what a threshold has too. |
 | Power curve | "Left out of the power curve" `P/calendar/activityPageWords.ts:193` | Curva de potência | Curva de potencia | **?** The sentence ends "conta como ausência de potência" / "cuenta como ausencia de potencia": "zero de potência" / "potencia cero" says a number the English does not. |
 | Steady work | "Steady work" `P/calendar/steadyWords.ts:9` | Trabalho constante | Trabajo constante | **?** The heading of the part, of a ride at an even power. "Constant" is the power, not the athlete's habit. The part measured: "a parte constante" / "la parte constante"; "not steady enough": "não foi constante o bastante" / "no fue lo bastante constante". |
 | Steady (a pace, a ride) | "at a steady pace" `B/words/catalogs/templates.yaml:154` | Constante | Constante | As Steady work. |
@@ -454,6 +459,7 @@ Rules for every translator.
 | Conditions (of a workout) | "Conditions" `P/calendar/conditionsWords.ts:14` | Condições | Condiciones | The heading of the part: its temperature, its altitude and the two marks. |
 | Hot (a workout's mark) | "Mark as hot" `P/calendar/conditionsWords.ts:30` | Treino no calor; a marca de calor | Entrenamiento con calor; la marca de calor | **?** Named by the workout, not by an adjective. "Quente" / "caluroso" weighed: said of a session they sound odd. The noun is Heat's, among the reasons. |
 | At altitude (a workout's mark) | "Mark as at altitude" `P/calendar/conditionsWords.ts:32` | Treino em altitude; a marca de altitude | Entrenamiento en altitud; la marca de altitud | As Hot. |
+| Marked hot, marked at altitude (counted) | "marked hot, … at altitude" `P/statistics/weeksWords.ts:34` | Marcados como no calor, … como em altitude | Marcados como con calor, … como en altitud | **?** Of a week's sessions. "Marcados como treino no calor" weighed: it says the workout twice. |
 | Kept with this workout | "Kept with this workout. It changes nothing in your plan." `B/words/catalogs/check_in.yaml:16` | Guardado com este treino. | Guardado con este entrenamiento. | What an answer changes, said under it. |
 | Does not count towards the next level | "Rated 9 or 10 for effort, so this session does not count towards the next level." `B/words/catalogs/check_in.yaml:21` | Esforço avaliado em 9 ou 10, por isso este treino não conta para o próximo nível. | Esfuerzo valorado en 9 o 10, por eso esta sesión no cuenta para el próximo nivel. | Said in the place of Kept with this workout, when the effort holds a level. |
 | Set aside (a recording) | "This recording is set aside." `B/words/catalogs/check_in.yaml:5` | Foi deixado de lado | Se dejó de lado | As a state, of "registro". See Set aside, under Goals and events. |
@@ -890,6 +896,10 @@ Rules for every translator.
 | By night | "by night" `P/statistics/recoveryWords.ts:34` | por noite | por noche | The table's caption, after the signal's name. |
 | Sleep below your usual (any night) | "Sleep more than 90 minutes below your usual." `B/words/catalogs/statistics.yaml:16` | Sono mais de 90 minutos abaixo do seu habitual. | Sueño más de 90 minutos por debajo de lo habitual en ti. | Readiness says "Last night's sleep" of last night alone. |
 | Not enough nights for an average | "Not enough nights for an average: it needs 4 of the 7 that end with this one." `B/words/catalogs/statistics.yaml:19` | Não há noites suficientes para uma média: são necessárias 4 das 7 que terminam com esta. | No hay noches suficientes para una media: se necesitan 4 de las 7 que terminan con esta. | **?** The ending: this one is the night shown. |
+| Heat and altitude (a section) | "Heat and altitude" `P/statistics/heatAltitudeWords.tsx:15` | Calor e altitude | Calor y altitud | The log of the sessions marked. A record: never "aclimatação" / "aclimatación". |
+| Mark (the head of a column) | "Mark" `P/statistics/heatAltitudeWords.tsx:56` | Marca | Marca | What a session is marked and by what. |
+| By your number (whose a mark is) | "Hot, by your number" `P/statistics/heatAltitudeWords.tsx:62` | No calor, pelo seu valor | Con calor, por tu valor | **?** Short, in a table. |
+| Marked by you | "Hot, marked by you" `P/statistics/heatAltitudeWords.tsx:60` | No calor, marcado por você | Con calor, marcado por ti |  |
 | The series (the daily loads, in a data check) | "days of the series" `P/statistics/dailyCheckWords.ts:21` | O histórico | El historial | As Series up to. |
 | Start from nothing; need time to meet | "both sides start from nothing and need time to meet" `P/statistics/dailyCheckWords.ts:21` | Partem do zero; precisam de tempo para se aproximar | Parten de cero; necesitan tiempo para acercarse | Of our fitness and Intervals.icu's. "Coincidir" was the first choice in both, changed after the reading back. |
 | The shaded band (a tolerance on a chart) | "The shaded band is the tolerance." `P/statistics/dailyCheckWords.ts:31` | A área sombreada | El área sombreada | As The shaded area. "Faixa" / "franja" weighed. |

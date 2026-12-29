@@ -657,6 +657,7 @@ describe('the group of the data checks', () => {
   const CHARTS = [
     '/api/v1/athlete/thresholds',
     '/api/v1/stats/compliance?weeks=12',
+    '/api/v1/stats/conditions?weeks=12',
     '/api/v1/stats/distribution?weeks=12',
     '/api/v1/stats/load?sport=all',
     '/api/v1/stats/pace-curve',
@@ -717,6 +718,7 @@ describe('the group of the data checks', () => {
       'Power curve',
       'Pace curve',
       'Recovery signals',
+      'Heat and altitude',
       'Data checks',
     ])
     expect(screen.queryByText(/^Data check:/)).toBeNull()

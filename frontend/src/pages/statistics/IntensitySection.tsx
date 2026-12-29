@@ -32,6 +32,7 @@ import {
   distributionWords,
   leftOutWords,
 } from './distributionWords'
+import { markedLine } from './marked'
 import styles from './statistics.module.css'
 import { volumeWords } from './volumeWords'
 import { weeksWords } from './weeksWords'
@@ -455,6 +456,13 @@ function notesOf(week: DistributionWeek, chosen: Chosen): string[] {
     notes.push(
       words.otherSports(week.other.activities, formatHours(week.other.seconds)),
     )
+  }
+  const held = heldBy(week, chosen.bars)
+  const marked = markedLine(held.marked)
+  if (marked !== null) notes.push(marked)
+  // Of heat and altitude, which raise the heart rate alone: the server's words.
+  if (chosen.view === 'heart_rate' && held.heart_rate_note !== null) {
+    notes.push(held.heart_rate_note)
   }
   return notes
 }

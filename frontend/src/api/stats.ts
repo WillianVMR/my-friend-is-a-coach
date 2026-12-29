@@ -1,9 +1,14 @@
-import { useQuery, type keepPreviousData } from '@tanstack/react-query'
+import {
+  useQuery,
+  type keepPreviousData,
+  type QueryClient,
+} from '@tanstack/react-query'
 import { getJson } from './http'
 import { whenAwake } from './wake'
 
 import type {
   Compliance,
+  ConditionsLog,
   DataCheck,
   Distribution,
   LoadSeries,
@@ -27,6 +32,7 @@ export type {
   BandedSignalDay,
   Compliance,
   ComplianceWeek,
+  ConditionsLog,
   Count,
   CriticalPowerReading,
   CriticalSpeedReading,
@@ -48,6 +54,9 @@ export type {
   HeartRateGroup,
   LoadDay,
   LoadSeries,
+  LoggedMark,
+  MarkedSession,
+  MarkedSessions,
   PacedActivityCheck,
   PaceCurve,
   PacePoint,
@@ -149,6 +158,38 @@ export function useWellness(
       ),
     ...options,
   })
+}
+
+/** The workouts of the last `weeks` weeks marked hot or at altitude, with the athlete's two numbers. */
+export function useConditionsLog(
+  weeks: number,
+  options: { placeholderData?: typeof keepPreviousData } = {},
+) {
+  return useQuery({
+    queryKey: ['stats', 'conditions', weeks],
+    queryFn: ({ signal }) =>
+      whenAwake(
+        () => getJson<ConditionsLog>(`/api/v1/stats/conditions?weeks=${weeks}`),
+        signal,
+      ),
+    ...options,
+  })
+}
+
+/** What of Statistics says something of the marks: the log, the bars of a week and the nights. */
+const SAY_MARKS = [
+  'conditions',
+  'volume',
+  'distribution',
+  'compliance',
+  'wellness',
+] as const
+
+/** Have Statistics ask again for what a workout's conditions change there, after they were saved. */
+export function askMarksAgain(client: QueryClient): void {
+  for (const read of SAY_MARKS) {
+    void client.invalidateQueries({ queryKey: ['stats', read] })
+  }
 }
 
 export function useDataCheck() {

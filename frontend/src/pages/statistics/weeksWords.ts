@@ -21,6 +21,19 @@ export const weeksWords = catalog({
     weekShown: 'Week shown',
     weekShownInChart: 'Week shown in the chart',
     backToThisWeek: 'Back to this week',
+    /**
+     * How many sessions of what is shown are marked, one whole entry for each
+     * case: hot alone, at altitude alone, and both, where a session with the two
+     * marks is in both counts.
+     */
+    markedHot: (hot: number) =>
+      `${hot} ${plural(hot, { one: 'session', other: 'sessions' })} marked hot.`,
+    markedAtAltitude: (high: number) =>
+      `${high} ${plural(high, { one: 'session', other: 'sessions' })} marked at altitude.`,
+    markedBoth: (hot: number, high: number) =>
+      `${hot} ${plural(hot, { one: 'session', other: 'sessions' })} marked hot, ${high} at altitude.`,
+    /** The same of four weeks, beside figures that are an average per week. */
+    markedInFourWeeks: (marked: string) => `In the four weeks: ${marked}`,
     showTable: 'Show as table',
     hideTable: 'Hide the table',
   },
@@ -40,6 +53,13 @@ export const weeksWords = catalog({
     weekShown: 'Semana mostrada',
     weekShownInChart: 'Semana mostrada no gráfico',
     backToThisWeek: 'Voltar a esta semana',
+    markedHot: (hot) =>
+      `${hot} ${plural(hot, { one: 'treino marcado', other: 'treinos marcados' })} como no calor.`,
+    markedAtAltitude: (high) =>
+      `${high} ${plural(high, { one: 'treino marcado', other: 'treinos marcados' })} como em altitude.`,
+    markedBoth: (hot, high) =>
+      `${hot} ${plural(hot, { one: 'treino marcado', other: 'treinos marcados' })} como no calor, ${high} como em altitude.`,
+    markedInFourWeeks: (marked) => `Nas quatro semanas: ${marked}`,
     showTable: 'Mostrar como tabela',
     hideTable: 'Ocultar a tabela',
   },
@@ -59,6 +79,13 @@ export const weeksWords = catalog({
     weekShown: 'Semana mostrada',
     weekShownInChart: 'Semana mostrada en el gráfico',
     backToThisWeek: 'Volver a esta semana',
+    markedHot: (hot) =>
+      `${hot} ${plural(hot, { one: 'entrenamiento marcado', other: 'entrenamientos marcados' })} como con calor.`,
+    markedAtAltitude: (high) =>
+      `${high} ${plural(high, { one: 'entrenamiento marcado', other: 'entrenamientos marcados' })} como en altitud.`,
+    markedBoth: (hot, high) =>
+      `${hot} ${plural(hot, { one: 'entrenamiento marcado', other: 'entrenamientos marcados' })} como con calor, ${high} como en altitud.`,
+    markedInFourWeeks: (marked) => `En las cuatro semanas: ${marked}`,
     showTable: 'Mostrar como tabla',
     hideTable: 'Ocultar la tabla',
   },
