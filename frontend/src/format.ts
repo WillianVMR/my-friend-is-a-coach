@@ -530,11 +530,17 @@ const upToTwoDecimals = inEachLanguage(
   (locale) => new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }),
 )
 
-/** A distance along the bottom of a chart, with no digit it does not need: 500 m, 1.5 km, 20 km. */
-export function formatDistanceTick(metres: number): string {
-  return metres < 1000
-    ? formatMetres(metres)
-    : `${upToTwoDecimals().format(metres / 1000)} km`
+/**
+ * A distance along the bottom of a chart, with no digit it does not need:
+ * 500 m, 1.5 km, 20 km. Beside distances in kilometres, all in kilometres: 0 km.
+ */
+export function formatDistanceTick(
+  metres: number,
+  inKilometres = metres >= 1000,
+): string {
+  return inKilometres
+    ? `${upToTwoDecimals().format(metres / 1000)} km`
+    : formatMetres(metres)
 }
 
 /** Whole metres climbed in an hour: 934 m/h, 1,050 m/h. */

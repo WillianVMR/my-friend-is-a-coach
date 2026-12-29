@@ -1,7 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ComponentProps } from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { formatClock } from '../format'
 import { comesBefore } from '../test/read'
 import { LineChart } from './LineChart'
@@ -296,9 +296,9 @@ describe('a chart over the metres of a road', () => {
 
   it.each([
     [600, ['0 m', '100 m', '200 m', '300 m', '400 m', '500 m', '600 m']],
-    [2600, ['0 m', '500 m', '1 km', '1.5 km', '2 km', '2.5 km']],
-    [84_000, ['0 m', '20 km', '40 km', '60 km', '80 km']],
-    [900_000, ['0 m', '200 km', '400 km', '600 km', '800 km']],
+    [2600, ['0 km', '0.5 km', '1 km', '1.5 km', '2 km', '2.5 km']],
+    [84_000, ['0 km', '20 km', '40 km', '60 km', '80 km']],
+    [900_000, ['0 km', '200 km', '400 km', '600 km', '800 km']],
   ])('labels %i metres at round distances', (length, names) => {
     const { bottom } = road([0, length], [1, 2])
 
@@ -309,12 +309,62 @@ describe('a chart over the metres of a road', () => {
     const { bottom } = road([140, 1030], [1, 2])
 
     expect(bottom().map((tick) => tick.name)).toEqual([
-      '200 m',
-      '400 m',
-      '600 m',
-      '800 m',
+      '0.2 km',
+      '0.4 km',
+      '0.6 km',
+      '0.8 km',
       '1 km',
     ])
+  })
+
+  describe('at the width of a phone', () => {
+    const PHONE = 327
+    beforeEach(() => {
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue(
+        new DOMRect(0, 0, PHONE, 150),
+      )
+    })
+    afterEach(() => vi.restoreAllMocks())
+
+    it.each([
+      [8100, ['0 km', '2 km', '4 km', '6 km', '8 km']],
+      [7900, ['0 km', '2 km', '4 km', '6 km']],
+      [900, ['0 m', '200 m', '400 m', '600 m', '800 m']],
+      [84_000, ['0 km', '20 km', '40 km', '60 km', '80 km']],
+      [120_000, ['0 km', '50 km', '100 km']],
+    ])('labels %i metres', (length, names) => {
+      const { bottom } = road([0, length], [1, 2], { left: 48 })
+
+      expect(bottom().map((tick) => tick.name)).toEqual(names)
+    })
+
+    it('keeps every label clear of the next and of the edges', () => {
+      for (let length = 50; length < 400_000; length = length * 1.03 + 1) {
+        const { bottom } = road([0, length], [1, 2], { left: 48 })
+        const labels = bottom().map(({ x, name }) => {
+          const half = (name.length * 7) / 2
+          return { from: x - half, to: x + half }
+        })
+        cleanup()
+
+        expect(labels.length).toBeGreaterThanOrEqual(3)
+        expect(labels[0]!.from).toBeGreaterThanOrEqual(0)
+        expect(labels.at(-1)!.to).toBeLessThanOrEqual(PHONE)
+        labels.slice(1).forEach((label, index) => {
+          expect(label.from).toBeGreaterThan(labels[index]!.to)
+        })
+      }
+    })
+  })
+
+  it('draws a road from 0 when its first point is a few metres down it', () => {
+    const near = road([60, 40_000, 80_000], [1, 2, 3])
+    expect(near.bottom()[0]).toMatchObject({ name: '0 km', x: PLOT.left })
+    expect(near.corners()[1]!.x).toBeCloseTo(at(0.5), 1)
+    cleanup()
+
+    const far = road([2000, 40_000, 80_000], [1, 2, 3])
+    expect(far.bottom()[0]!.name).toBe('20 km')
   })
 
   it('draws no point without a distance, and breaks the lines there', () => {

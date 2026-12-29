@@ -177,6 +177,12 @@ const DISTANCE_STEPS = [
 ]
 /** The room a day's, a moment's or a distance's label is given. */
 const LABEL_ROOM = 90
+/** A road with fewer labels than this takes a smaller step, where its labels fit. */
+const LEAST_DISTANCES = 3
+/** The least room between two labels of a road, in pixels. */
+const DISTANCE_GAP = 16
+/** A road whose first point is this near its start, as a share of its length, is drawn from 0. */
+const NEAR_THE_START = 0.01
 
 const dayAndMonth = inEachLanguage(
   (locale) =>
@@ -232,19 +238,21 @@ function layOut(
     }
   }
   if (axis.kind === 'clock' || axis.kind === 'distance') {
-    const [steps, write, points] =
-      axis.kind === 'clock'
-        ? ([CLOCK_STEPS, formatClock, axis.seconds] as const)
-        : ([DISTANCE_STEPS, formatDistanceTick, axis.metres] as const)
+    const points = axis.kind === 'clock' ? axis.seconds : axis.metres
     const [start, end] = reachOf(axis)
     const x = scaleLinear()
       .domain([start, end])
       .range([left, right])
       .clamp(true)
-    const step = labelStep(steps, end - start, right - left)
+    const labels =
+      axis.kind === 'clock'
+        ? multiplesOf(labelStep(CLOCK_STEPS, end - start, right - left), [
+            start,
+            end,
+          ]).map((at) => ({ at, name: formatClock(at) }))
+        : distanceLabels(start, end, right - left)
     const ticks: Tick[] = []
-    for (let at = Math.ceil(start / step) * step; at <= end; at += step) {
-      const name = write(at)
+    for (const { at, name } of labels) {
       // A label at the very end is moved in, so the picture does not cut it.
       const half = (name.length * TICK_CHARACTER) / 2
       ticks.push({ at: Math.min(x(at), right + MARGIN.right - half), name })
@@ -295,7 +303,41 @@ function reachOf(axis: ChartAxis): [number, number] {
   }
   if (axis.kind !== 'distance') return [0, 0]
   const metres = axis.metres.filter((one) => one !== null)
-  return [min(metres) ?? 0, max(metres) ?? 0]
+  const first = min(metres) ?? 0
+  const last = max(metres) ?? 0
+  // The first point drawn is often a few metres down the road.
+  return [first > 0 && first <= last * NEAR_THE_START ? 0 : first, last]
+}
+
+/**
+ * The distances to label from one metre to another, as many as a clock would
+ * have in the same room and `LEAST_DISTANCES` where they fit, all in one unit.
+ */
+function distanceLabels(
+  start: number,
+  end: number,
+  room: number,
+): { at: number; name: string }[] {
+  const labelled = (step: number) => {
+    const distances = multiplesOf(step, [start, end])
+    const inKilometres = (distances.at(-1) ?? 0) >= 1000
+    return distances.map((at) => ({
+      at,
+      name: formatDistanceTick(at, inKilometres),
+    }))
+  }
+  const first = labelStep(DISTANCE_STEPS, end - start, room)
+  let labels = labelled(first)
+  for (const step of DISTANCE_STEPS.toReversed()) {
+    if (labels.length >= LEAST_DISTANCES) break
+    if (step >= first) continue
+    const closer = labelled(step)
+    const widest = Math.max(0, ...closer.map(({ name }) => name.length))
+    const apart = (step * room) / (end - start)
+    if (apart < widest * TICK_CHARACTER + DISTANCE_GAP) break
+    labels = closer
+  }
+  return labels
 }
 
 /** The smallest of the steps whose labels fit, for a span in the steps' units. */

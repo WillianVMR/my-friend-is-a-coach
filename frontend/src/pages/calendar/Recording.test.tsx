@@ -1125,7 +1125,13 @@ describe('the altitude over the road', () => {
         (one) => one.textContent,
       )
     expect(bottom(clock!)).toEqual(['0:00:00', '0:00:10'])
-    expect(bottom(road!)).toEqual(['200 m', '400 m', '600 m', '800 m', '1 km'])
+    expect(bottom(road!)).toEqual([
+      '0.2 km',
+      '0.4 km',
+      '0.6 km',
+      '0.8 km',
+      '1 km',
+    ])
     // The same line in the same color, and nothing hatched on it.
     const lineOf = (chart: Element) => chart.querySelector('path[data-series]')!
     expect(lineOf(road!).getAttribute('stroke')).toBe(

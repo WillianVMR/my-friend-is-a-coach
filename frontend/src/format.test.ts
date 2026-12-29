@@ -233,6 +233,10 @@ describe('the numbers of a climb', () => {
     expect(
       [0, 500, 1000, 1050, 1500, 20_000].map((one) => formatDistanceTick(one)),
     ).toEqual(['0 m', '500 m', '1 km', '1.05 km', '1.5 km', '20 km'])
+    expect([0, 500].map((one) => formatDistanceTick(one, true))).toEqual([
+      '0 km',
+      '0.5 km',
+    ])
   })
 
   it('writes the metres climbed in an hour', () => {
