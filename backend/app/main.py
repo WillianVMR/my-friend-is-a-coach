@@ -23,6 +23,7 @@ from app.api import (
     availability,
     calendar,
     changes,
+    check_in,
     coach,
     commands,
     goals,
@@ -170,6 +171,7 @@ def create_app(
     app.include_router(activity_files.router)
     app.include_router(activities.router)
     app.include_router(recording.router)
+    app.include_router(check_in.router)
     app.include_router(athlete.router)
     app.include_router(goals.router)
     app.include_router(race_day.router)

@@ -50,6 +50,7 @@ from app.api import (
     availability,
     calendar,
     changes,
+    check_in,
     coach,
     commands,
     goals,
@@ -152,6 +153,8 @@ MODELS: dict[str, type[BaseModel]] = {
     "activity-file.json": activities.ActivityDetail,
     # The recording of a ride outdoors, as its page draws it (step 1 of the activity page).
     "activity-recording.json": recording.Recording,
+    # What the athlete said of a workout, as its page reads it and each write answers it.
+    "activity-check-in.json": check_in.CheckIn,
     # A ride fetched from Garmin, which Intervals.icu has not.
     "activity-garmin.json": activities.ActivityDetail,
     "athlete.json": athlete.Profile,
@@ -373,6 +376,7 @@ def test_the_wellness_example_says_the_rules_and_shows_every_state() -> None:
         activities,
         activity_files,
         recording,
+        check_in,
         athlete,
         goals,
         availability,
