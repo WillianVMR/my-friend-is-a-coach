@@ -237,22 +237,24 @@ def test_a_goal_whose_test_week_ends_today_has_not_passed() -> None:
 
 @pytest.mark.db
 @pytest.mark.parametrize(
-    ("language", "after"),
+    ("language", "title", "after"),
     [
         (
             "pt",
+            "Teste de FTP, 20 min",
             "Depois do teste, sincronize e veja O que os pedais mostram, em Configurações:"
             " só você confirma um limiar.",
         ),
         (
             "es",
+            "Test de FTP, 20 min",
             "Después del test, sincroniza y mira Lo que muestran las sesiones en bici, en"
             " Configuración: solo tú confirmas un umbral.",
         ),
     ],
 )
 def test_the_page_of_a_test_says_it_in_the_language_asked_for(
-    api: TestClient, engine: Engine, language: str, after: str
+    api: TestClient, engine: Engine, language: str, title: str, after: str
 ) -> None:
     week = a_test_week(engine)
     api.headers["Accept-Language"] = language
@@ -260,4 +262,4 @@ def test_the_page_of_a_test_says_it_in_the_language_asked_for(
     test = the_session(api, week.short_intervals)
 
     assert test["test"] == {"marker": "ftp", "after": after}
-    assert test["title"] == "FTP test, 20 minutes"
+    assert test["title"] == title

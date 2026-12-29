@@ -92,7 +92,7 @@ class WeekFound(BaseModel):
     # no session (`red_no_key`).
     session: uuid.UUID | None
     day: date | None
-    title: str | None
+    title: Sentence | None
 
 
 class WeekProposal(BaseModel):

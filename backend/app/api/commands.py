@@ -327,7 +327,7 @@ class EditTemplate(BaseModel):
     """A template a replace or an add may name."""
 
     id: str
-    name: str
+    name: Sentence
     sport: Sport
     key: bool
     # How many levels it has; null for a key template without levels and for an
