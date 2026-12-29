@@ -9,6 +9,46 @@
       {
         "allowConstantExport": true
       }
+    ],
+    "react/jsx-no-literals": [
+      "error",
+      {
+        "noStrings": true,
+        "ignoreProps": true,
+        "restrictedAttributes": [
+          "aria-label",
+          "aria-valuetext",
+          "title",
+          "placeholder",
+          "alt",
+          "label"
+        ],
+        "allowedStrings": [
+          "My Friend Is a Coach",
+          "Intervals.icu",
+          "W",
+          "s/km",
+          " ",
+          ".",
+          ",",
+          ":",
+          "!",
+          "*",
+          "·",
+          "×",
+          "—",
+          "‹",
+          "›"
+        ]
+      }
     ]
-  }
+  },
+  "overrides": [
+    {
+      "files": ["**/*Words.tsx", "**/*.test.tsx", "src/test/**"],
+      "rules": {
+        "react/jsx-no-literals": "off"
+      }
+    }
+  ]
 }

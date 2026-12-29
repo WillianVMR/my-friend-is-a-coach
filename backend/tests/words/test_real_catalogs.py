@@ -25,6 +25,7 @@ from app.words.catalog import Catalogs, Entry
 from app.words.languages import LANGUAGES, Language
 from app.words.wording import in_language, is_known, own_catalogs
 from tests.words import (
+    activity,
     benchmarks,
     calendar,
     check_in,
@@ -46,6 +47,7 @@ from tests.words import (
 LISTED: tuple[str, ...] = (
     *frame.SENTENCES,
     *calendar.SENTENCES,
+    *activity.SENTENCES,
     *coach.SENTENCES,
     *conditions.SENTENCES,
     *planning_week.SENTENCES,
