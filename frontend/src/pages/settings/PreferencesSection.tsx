@@ -17,49 +17,43 @@ import type { PracticedSport, Weekday } from '../../api/types'
 import { Figures } from '../../components/Figures'
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
-import { BRICK_NAMES, SPORT_NAMES } from '../planning/words'
+import { formatPercent } from '../../format'
+import { useWords } from '../../words/useLanguage'
+import { environmentWords } from '../calendar/plannedSessionWords'
+import { briefWords, sportInPercentWords } from '../planning/briefWords'
+import { longWords, planSportWords } from '../planning/planWords'
+import { brickWords } from '../planning/sessionWords'
+import { standingAlone, weekdayNow } from '../planning/words'
+import {
+  ledeFor,
+  preferencesLedeWords,
+  preferencesWords,
+} from './preferencesWords'
 import { useReturnFocus } from './returnFocus'
 import { sectionName, type SectionId } from './sections'
 import styles from './settings.module.css'
-import { WEEKDAY_NAMES, WEEKDAYS } from './weekdays'
+import { settingsWords } from './settingsWords'
+import { WEEKDAYS } from './weekdays'
 
-/** Where easy rides are done, in words. */
-const EASY_RIDES: Record<EasyRides, string> = {
-  trainer: 'On the trainer',
-  outdoor: 'Outdoors',
-}
+/** Where easy rides are done, in the order it is offered. */
+const EASY_RIDES: readonly EasyRides[] = ['trainer', 'outdoor']
 
-const dayInWords = (day: Weekday | null) =>
-  day === null ? 'No preference' : WEEKDAY_NAMES[day]
-
-/** What the screen says of the long run's day: the weeks with runs read it. */
-const LONG_RUN_DAY = 'Weeks with runs keep this day for the long run.'
+/** A weekday where it stands alone: a label, an option or a figure. */
+const weekdayAlone = (day: Weekday) => standingAlone(weekdayNow(day))
 
 /**
- * The kinds of brick in words, in the order they are offered, with the sports
- * of their legs: a kind is offered when the athlete practices all of them.
+ * The kinds of brick in the order they are offered, with the sports of their
+ * legs: a kind is offered when the athlete practices all of them.
  */
-const BRICK_KINDS: Record<
-  BrickKind,
-  { name: string; legs: readonly PracticedSport[] }
-> = {
-  bike_run: { name: BRICK_NAMES.bike_run, legs: ['bike', 'run'] },
-  swim_bike: { name: BRICK_NAMES.swim_bike, legs: ['swim', 'bike'] },
-  swim_run: { name: BRICK_NAMES.swim_run, legs: ['swim', 'run'] },
-  swim_bike_run: {
-    name: BRICK_NAMES.swim_bike_run,
-    legs: ['swim', 'bike', 'run'],
-  },
-}
-
-/** What the screen says of the bricks. */
-const BRICK_IS =
-  'A brick is two or three sessions back to back in one window, in race order.'
-const BRICK_ALONE = 'A brick’s day holds the brick alone.'
-const BRICK_DAY =
-  'A brick day is a day a brick may go on. With no brief, a week holds its bricks every second week; a week’s brief on Planning decides otherwise.'
-const BRICK_PLANNED =
-  'A brick is planned when one window of its day allows all its sports and has room for them. Otherwise it is left out, and the week says so.'
+const BRICK_KINDS: readonly {
+  kind: BrickKind
+  legs: readonly PracticedSport[]
+}[] = [
+  { kind: 'bike_run', legs: ['bike', 'run'] },
+  { kind: 'swim_bike', legs: ['swim', 'bike'] },
+  { kind: 'swim_run', legs: ['swim', 'run'] },
+  { kind: 'swim_bike_run', legs: ['swim', 'bike', 'run'] },
+]
 
 /** The brick days in weekday order, Monday first, as they are sent. */
 const inWeekdayOrder = (bricks: Bricks): Bricks =>
@@ -86,25 +80,6 @@ const splitSent = (split: Preferences['split']): PreferencesSent['split'] =>
  */
 const showsBricks = (sports: readonly PracticedSport[]) => sports.length >= 2
 
-/** What the screen says of the athlete's own split. */
-const SPLIT_IS =
-  'Each sport’s share of a week’s planned time. A week’s brief on Planning can set another for its week.'
-const NO_SPLIT =
-  'You have no split of your own: the plan splits each week by its default shares.'
-const SPLIT_OFF = 'With none, the plan splits each week by its default shares.'
-const SPLIT_KEPT =
-  'Your split names other sports than your profile does, so the plan does not read it. It is kept as it is unless you change this part.'
-const SPLIT_NOT_READ =
-  'Your split names other sports than your profile does, so the plan does not read it.'
-
-/**
- * What the screen says of the double threshold days, shown only when the
- * server says the methodology chosen plans them (`doubles_offered`).
- */
-const DOUBLES_ARE =
-  'A double threshold day holds two threshold sessions, each in its own window of the day, and the plan holds one where the week has room.'
-const NO_DOUBLES = 'No day is a double threshold day.'
-
 /** The days ticked, in weekday order, Monday first, as they are sent. */
 const doublesTicked = (
   doubles: readonly Weekday[],
@@ -112,10 +87,6 @@ const doublesTicked = (
   ticked: boolean,
 ): Weekday[] =>
   WEEKDAYS.filter((one) => (one === day ? ticked : doubles.includes(one)))
-
-/** "Each share in steps of 5%, at least 10%, all adding up to 100%.", from the server's rules. */
-const splitHint = ({ step, least }: Preferences['split_rules']) =>
-  `Each share in steps of ${step}%, at least ${least}%, all adding up to 100%.`
 
 /**
  * A share as typed, as it is sent: the number typed. A number field holds
@@ -125,28 +96,6 @@ const splitHint = ({ step, least }: Preferences['split_rules']) =>
 function shareSent(text: string): number {
   const read = Number(text.trim())
   return Number.isFinite(read) ? read : 0
-}
-
-/**
- * What the section opens with: the things it holds, the long run's day only
- * when that line is shown, the bricks only when they are and the double
- * threshold days only when the server offers them.
- */
-function lede(
-  runs: boolean,
-  bricksShown: boolean,
-  doublesShown: boolean,
-): string {
-  const things = [
-    'the day of the long ride',
-    'a rest day',
-    'where the easy rides are done',
-    ...(runs ? ['the day of the long run'] : []),
-    ...(bricksShown ? ['the days of the bricks', 'your own split'] : []),
-    ...(doublesShown ? ['your double threshold days'] : []),
-  ]
-  const last = things.pop()
-  return `How you like your week to go: ${things.join(', ')}, and ${last}.`
 }
 
 /**
@@ -160,6 +109,8 @@ function lede(
  * shows the server's sentence when it cannot.
  */
 export function PreferencesSection() {
+  const words = useWords(preferencesWords)
+  const ledes = useWords(preferencesLedeWords)
   const headingId = useId()
   const heading = useRef<HTMLHeadingElement>(null)
   const asked = usePreferences()
@@ -168,6 +119,8 @@ export function PreferencesSection() {
   // is not shown; the form sends what is stored all the same.
   const sports = useProfile().data?.sports ?? []
   const runs = sports.includes('run')
+  const doublesShown = asked.data?.doubles_offered === true
+  const lede = ledes[ledeFor(runs, showsBricks(sports), doublesShown)]
 
   return (
     <section
@@ -178,12 +131,8 @@ export function PreferencesSection() {
       <h2 ref={heading} id={headingId} className={styles.heading} tabIndex={-1}>
         {sectionName('preferences')}
       </h2>
-      <p className={styles.lede}>
-        {lede(runs, showsBricks(sports), asked.data?.doubles_offered === true)}
-      </p>
-      <p className={styles.ledeNote}>
-        The plan generated on Planning reads the preferences.
-      </p>
+      <p className={styles.lede}>{lede}</p>
+      <p className={styles.ledeNote}>{words.whatReadsThem}</p>
       {asked.isPending ? (
         <Pending />
       ) : asked.isError ? (
@@ -193,10 +142,7 @@ export function PreferencesSection() {
           onRetry={() => void asked.refetch()}
         />
       ) : !asked.data.athlete ? (
-        <p className={styles.note}>
-          Import the history first, under Intervals.icu above: the preferences
-          belong to an athlete, and there is none before anything has come in.
-        </p>
+        <p className={styles.note}>{words.importFirst}</p>
       ) : (
         <Standing
           preferences={asked.data}
@@ -238,6 +184,12 @@ function Standing({
   /** The section's heading: where the focus goes when nothing nearer is there. */
   heading: RefObject<HTMLHeadingElement | null>
 }) {
+  const words = useWords(preferencesWords)
+  const { saved } = useWords(settingsWords)
+  const long = useWords(longWords)
+  const places = useWords(environmentWords)
+  const bricks = useWords(brickWords)
+  const sportNames = useWords(planSportWords)
   const client = useQueryClient()
   const changeButton = useRef<HTMLButtonElement>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
@@ -256,6 +208,8 @@ function Standing({
   // The split's part goes with the bricks: shown to an athlete of two sports
   // or more, and otherwise the stored split is sent back as it is.
   const splitShown = bricksShown
+  const dayInWords = (day: Weekday | null) =>
+    day === null ? words.noPreference : weekdayAlone(day)
   /** The form closes: the focus goes back to the button that opens it. */
   const closed = () =>
     returnFocus(
@@ -346,83 +300,78 @@ function Standing({
       {draft === null ? (
         <>
           <Figures
-            label="Your preferences"
+            label={words.yours}
             figures={[
               {
-                name: 'Long ride',
+                name: long.bike,
                 value: dayInWords(preferences.long_ride_day),
               },
-              { name: 'Rest day', value: dayInWords(preferences.rest_day) },
+              { name: words.restDay, value: dayInWords(preferences.rest_day) },
               ...(runs
                 ? [
                     {
-                      name: 'Long run',
+                      name: long.run,
                       value: dayInWords(preferences.long_run_day),
                     },
                   ]
                 : []),
               {
-                name: 'Easy rides',
-                value: EASY_RIDES[preferences.easy_rides],
+                name: words.easyRides,
+                value: places[preferences.easy_rides],
               },
             ]}
           />
-          <p className={styles.wish}>
-            The rest day is a wish: the plan keeps it when the week allows. It
-            is not a rule.
-          </p>
-          {runs && <p className={styles.wish}>{LONG_RUN_DAY}</p>}
+          <p className={styles.wish}>{words.restDayIsAWish}</p>
+          {runs && <p className={styles.wish}>{words.longRunDay}</p>}
           {bricksShown &&
             (stored.length === 0 ? (
-              <p className={styles.wish}>No day has a brick.</p>
+              <p className={styles.wish}>{words.noBrickAnyDay}</p>
             ) : (
               <Figures
-                label="Your bricks"
+                label={words.yourBricks}
                 figures={stored.map(({ day, kind }) => ({
-                  name: WEEKDAY_NAMES[day],
-                  value: BRICK_KINDS[kind].name,
+                  name: weekdayAlone(day),
+                  value: bricks[kind],
                 }))}
               />
             ))}
-          {bricksShown && <p className={styles.wish}>{BRICK_IS}</p>}
-          {bricksShown && <p className={styles.wish}>{BRICK_DAY}</p>}
+          {bricksShown && <p className={styles.wish}>{words.whatABrickIs}</p>}
+          {bricksShown && <p className={styles.wish}>{words.brickDay}</p>}
           {splitShown && (
             <>
               <h3 className={`${styles.subheading} ${styles.splitHeading}`}>
-                Your own split
+                {words.ownSplit}
               </h3>
-              <p className={styles.wish}>{SPLIT_IS}</p>
+              <p className={styles.wish}>{words.whatTheSplitIs}</p>
               {preferences.split === null ? (
-                <p className={styles.wish}>{NO_SPLIT}</p>
+                <p className={styles.wish}>{words.noSplit}</p>
               ) : (
                 // Apart from the button under it, as the lines of the other parts are.
                 <div className={styles.splitShares}>
                   <Figures
-                    label="Your own split"
+                    label={words.ownSplit}
                     figures={preferences.split.map(({ sport, percent }) => ({
-                      name: SPORT_NAMES[sport],
-                      value: `${percent}%`,
+                      name: sportNames[sport],
+                      value: formatPercent(percent),
                     }))}
                   />
                 </div>
               )}
               {preferences.split !== null && !preferences.split_read && (
-                <p className={styles.wish}>{SPLIT_NOT_READ}</p>
+                <p className={styles.wish}>{words.splitNotRead}</p>
               )}
             </>
           )}
           {preferences.doubles_offered && (
             <>
               <h3 className={`${styles.subheading} ${styles.splitHeading}`}>
-                Double threshold days
+                {words.doubleDays}
               </h3>
-              <p className={styles.wish}>{DOUBLES_ARE}</p>
+              <p className={styles.wish}>{words.whatADoubleDayIs}</p>
               <p className={styles.wish}>
                 {preferences.doubles.length === 0
-                  ? NO_DOUBLES
-                  : `Your double threshold days: ${preferences.doubles
-                      .map((day) => WEEKDAY_NAMES[day])
-                      .join(', ')}.`}
+                  ? words.noDoubleDay
+                  : words.yourDoubleDays(preferences.doubles.map(weekdayNow))}
               </p>
             </>
           )}
@@ -432,7 +381,7 @@ function Standing({
             className="button"
             onClick={open}
           >
-            Change the preferences
+            {words.change}
           </button>
         </>
       ) : (
@@ -453,7 +402,7 @@ function Standing({
         />
       )}
       <p role="status" className={styles.confirmed}>
-        {done ? 'Saved.' : null}
+        {done ? saved : null}
       </p>
     </>
   )
@@ -495,6 +444,13 @@ function PreferencesForm({
   onSave: (event: FormEvent) => void
   onCancel: () => void
 }) {
+  const words = useWords(preferencesWords)
+  const shared = useWords(settingsWords)
+  const long = useWords(longWords)
+  const places = useWords(environmentWords)
+  const kinds = useWords(brickWords)
+  const brief = useWords(briefWords)
+  const shareFields = useWords(sportInPercentWords)
   const longRideId = useId()
   const restDayId = useId()
   const restHintId = useId()
@@ -516,10 +472,10 @@ function PreferencesForm({
 
   const days = (
     <>
-      <option value="">No preference</option>
+      <option value="">{words.noPreference}</option>
       {WEEKDAYS.map((day) => (
         <option key={day} value={day}>
-          {WEEKDAY_NAMES[day]}
+          {weekdayAlone(day)}
         </option>
       ))}
     </>
@@ -529,13 +485,13 @@ function PreferencesForm({
   return (
     <form
       key={draft.opened}
-      aria-label="Change the preferences"
+      aria-label={words.change}
       className={styles.confirming}
       noValidate
       onSubmit={onSave}
     >
       <div className={styles.field}>
-        <label htmlFor={longRideId}>Long ride</label>
+        <label htmlFor={longRideId}>{long.bike}</label>
         <select
           id={longRideId}
           className={`${styles.input} ${styles.select}`}
@@ -549,7 +505,7 @@ function PreferencesForm({
         </select>
       </div>
       <div className={styles.field}>
-        <label htmlFor={restDayId}>Rest day</label>
+        <label htmlFor={restDayId}>{words.restDay}</label>
         <select
           id={restDayId}
           className={`${styles.input} ${styles.select}`}
@@ -560,12 +516,12 @@ function PreferencesForm({
           {days}
         </select>
         <p id={restHintId} className={styles.hint}>
-          A wish: the plan keeps it when the week allows. It is not a rule.
+          {words.aWish}
         </p>
       </div>
       {runs && (
         <div className={styles.field}>
-          <label htmlFor={longRunId}>Long run</label>
+          <label htmlFor={longRunId}>{long.run}</label>
           <select
             id={longRunId}
             className={`${styles.input} ${styles.select}`}
@@ -578,7 +534,7 @@ function PreferencesForm({
             {days}
           </select>
           <p id={longRunHintId} className={styles.hint}>
-            {LONG_RUN_DAY}
+            {words.longRunDay}
           </p>
         </div>
       )}
@@ -587,27 +543,26 @@ function PreferencesForm({
           className={`${styles.priorities} ${styles.whole}`}
           aria-describedby={bricksHintId}
         >
-          <legend>Bricks</legend>
+          <legend>{words.bricks}</legend>
           <div id={bricksHintId}>
-            <p className={styles.hint}>{BRICK_IS}</p>
-            <p className={styles.hint}>{BRICK_DAY}</p>
-            <p className={styles.hint}>{BRICK_ALONE}</p>
-            <p className={styles.hint}>{BRICK_PLANNED}</p>
+            <p className={styles.hint}>{words.whatABrickIs}</p>
+            <p className={styles.hint}>{words.brickDay}</p>
+            <p className={styles.hint}>{words.brickAlone}</p>
+            <p className={styles.hint}>{words.brickPlanned}</p>
           </div>
           <div className={styles.bricks}>
             {WEEKDAYS.map((day) => {
               const stored = draft.bricks[day]
               // The kinds of the sports practiced, and the one stored even
               // when it is not among them, so that nothing stored is lost.
-              const offered = (Object.keys(BRICK_KINDS) as BrickKind[]).filter(
-                (kind) =>
-                  kind === stored ||
-                  BRICK_KINDS[kind].legs.every((leg) => sports.includes(leg)),
+              const offered = BRICK_KINDS.filter(
+                ({ kind, legs }) =>
+                  kind === stored || legs.every((leg) => sports.includes(leg)),
               )
               const id = `${bricksId}-${day}`
               return (
                 <div key={day} className={styles.brick}>
-                  <label htmlFor={id}>{WEEKDAY_NAMES[day]}</label>
+                  <label htmlFor={id}>{weekdayAlone(day)}</label>
                   <select
                     id={id}
                     className={`${styles.input} ${styles.select}`}
@@ -623,10 +578,10 @@ function PreferencesForm({
                       })
                     }}
                   >
-                    <option value="">None</option>
-                    {offered.map((kind) => (
+                    <option value="">{words.none}</option>
+                    {offered.map(({ kind }) => (
                       <option key={kind} value={kind}>
-                        {BRICK_KINDS[kind].name}
+                        {kinds[kind]}
                       </option>
                     ))}
                   </select>
@@ -641,9 +596,9 @@ function PreferencesForm({
           className={`${styles.priorities} ${styles.whole}`}
           aria-describedby={splitIsId}
         >
-          <legend>Your own split</legend>
+          <legend>{words.ownSplit}</legend>
           <p id={splitIsId} className={styles.hint}>
-            {SPLIT_IS}
+            {words.whatTheSplitIs}
           </p>
           <label className={styles.splitSwitch}>
             <input
@@ -653,19 +608,23 @@ function PreferencesForm({
                 onType({ splitOn: event.target.checked, splitTouched: true })
               }
             />
-            Set your own split
+            {words.setOwnSplit}
           </label>
           {draft.splitOn ? (
             <>
               <p id={splitHintId} className={styles.hint}>
-                {splitHint(splitRules)}
+                {brief.splitRule(
+                  formatPercent(splitRules.step),
+                  formatPercent(splitRules.least),
+                  formatPercent(100),
+                )}
               </p>
               <div className={styles.bricks}>
                 {sports.map((sport) => {
                   const id = `${sharesId}-${sport}`
                   return (
                     <div key={sport} className={styles.brick}>
-                      <label htmlFor={id}>{SPORT_NAMES[sport]}, in %</label>
+                      <label htmlFor={id}>{shareFields[sport]}</label>
                       <input
                         id={id}
                         className={styles.input}
@@ -690,7 +649,9 @@ function PreferencesForm({
               </div>
             </>
           ) : (
-            <p className={styles.hint}>{notRead ? SPLIT_KEPT : SPLIT_OFF}</p>
+            <p className={styles.hint}>
+              {notRead ? words.splitKept : words.splitOff}
+            </p>
           )}
         </fieldset>
       )}
@@ -699,9 +660,9 @@ function PreferencesForm({
           className={`${styles.priorities} ${styles.whole}`}
           aria-describedby={doublesHintId}
         >
-          <legend>Double threshold days</legend>
+          <legend>{words.doubleDays}</legend>
           <p id={doublesHintId} className={styles.hint}>
-            {DOUBLES_ARE}
+            {words.whatADoubleDayIs}
           </p>
           <div className={styles.choices}>
             {WEEKDAYS.map((day) => (
@@ -719,16 +680,16 @@ function PreferencesForm({
                     })
                   }
                 />
-                {WEEKDAY_NAMES[day]}
+                {weekdayAlone(day)}
               </label>
             ))}
           </div>
         </fieldset>
       )}
       <fieldset className={`${styles.priorities} ${styles.whole}`}>
-        <legend>Easy rides</legend>
+        <legend>{words.easyRides}</legend>
         <div className={styles.choices}>
-          {(Object.keys(EASY_RIDES) as EasyRides[]).map((where) => (
+          {EASY_RIDES.map((where) => (
             <label key={where} className={styles.choice}>
               <input
                 type="radio"
@@ -737,7 +698,7 @@ function PreferencesForm({
                 checked={draft.easy_rides === where}
                 onChange={() => onType({ easy_rides: where })}
               />
-              {EASY_RIDES[where]}
+              {places[where]}
             </label>
           ))}
         </div>
@@ -748,7 +709,7 @@ function PreferencesForm({
           className="button"
           disabled={sending || splitHeld}
         >
-          Save
+          {shared.save}
         </button>
         <button
           type="button"
@@ -756,7 +717,7 @@ function PreferencesForm({
           disabled={sending}
           onClick={onCancel}
         >
-          Cancel
+          {shared.cancel}
         </button>
       </div>
       {failure !== null && (
