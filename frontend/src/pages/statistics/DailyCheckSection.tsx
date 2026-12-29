@@ -10,6 +10,13 @@ import { useShown } from '../../charts/useShown'
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
 import { formatChange, formatDay, formatNumber } from '../../format'
+import { wordsNow } from '../../words/catalog'
+import { useWords } from '../../words/useLanguage'
+import { summaryWords } from '../calendar/summaryWords'
+import { checksWords } from './checksWords'
+import { dailyCheckWords } from './dailyCheckWords'
+import { fitnessWords } from './fitnessWords'
+import { recoveryWords } from './recoveryWords'
 import styles from './statistics.module.css'
 
 /**
@@ -19,13 +26,14 @@ import styles from './statistics.module.css'
  * decided by the backend. Nothing here compares two numbers.
  */
 export function DailyCheckSection() {
+  const words = useWords(dailyCheckWords)
   const headingId = useId()
   const check = useDataCheck()
 
   return (
     <section aria-labelledby={headingId} className={styles.check}>
       <h3 id={headingId} className={styles.checkHeading}>
-        Data check: fitness and fatigue
+        {words.heading}
       </h3>
       {check.isPending ? (
         <Pending />
@@ -43,6 +51,8 @@ export function DailyCheckSection() {
 }
 
 function DailyCheck({ check }: { check: DataCheck }) {
+  const words = useWords(dailyCheckWords)
+  const names = useWords(summaryWords)
   const { daily, load_sources: sources } = check
   const tolerance = formatNumber(daily.tolerance)
   // The first days of both series say little. They are not counted, and not drawn.
@@ -53,45 +63,30 @@ function DailyCheck({ check }: { check: DataCheck }) {
 
   return (
     <>
-      <p className={styles.lede}>
-        Our numbers next to the ones Intervals.icu works out from the same
-        training. A day agrees when the two are within {tolerance} of each
-        other, and every day has to.
-      </p>
+      <p className={styles.lede}>{words.lede(tolerance)}</p>
 
-      <div
-        role="group"
-        aria-label={`Days within ${tolerance} of Intervals.icu\u0027s`}
-      >
+      <div role="group" aria-label={words.verdicts(tolerance)}>
         <dl className={styles.verdicts}>
-          <Verdict name="Fitness" agreement={daily.fitness} />
-          <Verdict name="Fatigue" agreement={daily.fatigue} />
+          <Verdict name={names.fitness} agreement={daily.fitness} />
+          <Verdict name={names.fatigue} agreement={daily.fatigue} />
         </dl>
       </div>
 
       {days.length === 0 ? (
-        <p className={styles.empty}>No day to compare yet.</p>
+        <p className={styles.empty}>{words.noneYet}</p>
       ) : (
         <Differences days={days} tolerance={daily.tolerance} />
       )}
 
+      <p className={styles.note}>{words.warmUp(daily.warm_up_days)}</p>
       <p className={styles.note}>
-        The first {daily.warm_up_days} days of the series are not counted: both
-        sides start from nothing and need time to meet.
+        {words.sources(sources.ours, sources.total)}
       </p>
-      <p className={styles.note}>
-        {sources.ours} of {sources.total} activities bring a load of our own.
-        The others bring Intervals.icu&apos;s, until their sport has a model.
-      </p>
-      <p className={styles.note}>
-        Fitness and fatigue here are built from loads worked out with the FTP
-        Intervals.icu used. The chart of fitness follows your own FTP where one
-        holds, so the two can differ.
-      </p>
+      <p className={styles.note}>{words.whoseFtp}</p>
 
       {days.length > 0 &&
         (outside.length === 0 ? (
-          <p className={styles.note}>No day is outside the tolerance.</p>
+          <p className={styles.note}>{words.noneOutside}</p>
         ) : (
           <div className={styles.tableFrame}>
             <OutsideTable days={outside} />
@@ -102,13 +97,15 @@ function DailyCheck({ check }: { check: DataCheck }) {
 }
 
 function Verdict({ name, agreement }: { name: string; agreement: Agreement }) {
+  const { met, notMet } = useWords(checksWords)
+  const { daysAgreeing } = useWords(dailyCheckWords)
   return (
     <div className={styles.verdict}>
       <dt>{name}</dt>
       <dd>
-        {agreement.agreeing} of {agreement.compared} days{' '}
+        {daysAgreeing(agreement.agreeing, agreement.compared)}{' '}
         <span className={agreement.met ? styles.met : styles.notMet}>
-          {agreement.met ? 'Met' : 'Not met'}
+          {agreement.met ? met : notMet}
         </span>
       </dd>
     </div>
@@ -123,6 +120,10 @@ function Differences({
   days: DayCheck[]
   tolerance: number
 }) {
+  const words = useWords(dailyCheckWords)
+  const names = useWords(summaryWords)
+  const { ours, difference } = useWords(checksWords)
+  const { backToLastDay } = useWords(fitnessWords)
   const { shown, canGoBack, choose, goHome } = useShown(days.length)
   const day = days[shown]!
 
@@ -130,20 +131,20 @@ function Differences({
     <>
       <div className={styles.readout}>
         <table className={styles.sides}>
-          <caption>Day shown: {formatDay(day.day)}</caption>
+          <caption>{words.dayShown(formatDay(day.day))}</caption>
           <thead>
             <tr>
               <th scope="col" />
-              <th scope="col">Ours</th>
+              <th scope="col">{ours}</th>
               <th scope="col">Intervals.icu</th>
-              <th scope="col">Difference</th>
+              <th scope="col">{difference}</th>
             </tr>
           </thead>
           <tbody>
             <tr>
               <th scope="row">
                 <Key color="var(--series-1)" />
-                Fitness
+                {names.fitness}
               </th>
               <td>{formatNumber(day.fitness)}</td>
               <td>{formatNumber(day.intervals_fitness)}</td>
@@ -152,7 +153,7 @@ function Differences({
             <tr>
               <th scope="row">
                 <Key color="var(--series-2)" />
-                Fatigue
+                {names.fatigue}
               </th>
               <td>{formatNumber(day.fatigue)}</td>
               <td>{formatNumber(day.intervals_fatigue)}</td>
@@ -162,22 +163,22 @@ function Differences({
         </table>
         {canGoBack && (
           <button type="button" className={styles.quiet} onClick={goHome}>
-            Back to the last day
+            {backToLastDay}
           </button>
         )}
       </div>
 
       <LineChart
-        label="Day shown in the chart of differences"
+        label={words.dayShownInChart}
         axis={{ kind: 'days', days: days.map((one) => one.day) }}
         series={[
           {
-            name: 'Fitness',
+            name: names.fitness,
             color: 'var(--series-1)',
             values: days.map((one) => one.fitness_difference),
           },
           {
-            name: 'Fatigue',
+            name: names.fatigue,
             color: 'var(--series-2)',
             values: days.map((one) => one.fatigue_difference),
           },
@@ -187,18 +188,16 @@ function Differences({
         describe={(index) => inWords(days[index]!)}
         band={{ low: -tolerance, high: tolerance }}
       />
-      <p className={styles.caption}>
-        Ours minus Intervals.icu&apos;s, day by day. The shaded band is the
-        tolerance.
-      </p>
+      <p className={styles.caption}>{words.drawnAs}</p>
     </>
   )
 }
 
 function inWords(day: DayCheck): string {
-  return (
-    `${formatDay(day.day)}: fitness ${formatChange(day.fitness_difference)}, ` +
-    `fatigue ${formatChange(day.fatigue_difference)} from Intervals.icu`
+  return wordsNow(dailyCheckWords).spoken(
+    formatDay(day.day),
+    formatChange(day.fitness_difference),
+    formatChange(day.fatigue_difference),
   )
 }
 
@@ -220,17 +219,20 @@ function Key({ color }: { color: string }) {
  * and what scrolls out of sight should be the detail, not the finding.
  */
 function OutsideTable({ days }: { days: DayCheck[] }) {
+  const words = useWords(dailyCheckWords)
+  const names = useWords(summaryWords)
+  const { day: dayLabel } = useWords(recoveryWords)
   return (
     <table className={styles.table}>
-      <caption>Days outside the tolerance</caption>
+      <caption>{words.outside}</caption>
       <thead>
         <tr>
-          <th scope="col">Day</th>
-          <th scope="col">Fitness difference</th>
-          <th scope="col">Fatigue difference</th>
-          <th scope="col">Fitness</th>
+          <th scope="col">{dayLabel}</th>
+          <th scope="col">{words.fitnessDifference}</th>
+          <th scope="col">{words.fatigueDifference}</th>
+          <th scope="col">{names.fitness}</th>
           <th scope="col">Intervals.icu</th>
-          <th scope="col">Fatigue</th>
+          <th scope="col">{names.fatigue}</th>
           <th scope="col">Intervals.icu</th>
         </tr>
       </thead>

@@ -137,15 +137,9 @@ export function BriefPart({
 }
 
 /**
- * What the coach's message box is given by "Ask the coach to draft it". It is
- * a message to the coach and not a word of the screen: English in every
- * language, until the coach's panel is worded.
- */
-const DRAFT_IT = 'Draft the brief for the week Generate makes now.'
-
-/**
  * "Ask the coach to draft it" (step C3 of the coach): it opens the coach's
- * panel with a sentence in its message box, unsent, and is there only when
+ * panel with a sentence in its message box, unsent, in the language spoken,
+ * since it is the athlete's own message once sent. It is there only when
  * the coach is connected, as the server says, and the screen is in the frame
  * that holds the panel. While whether it is connected is not known, nothing.
  */
@@ -162,7 +156,7 @@ function AskButton({ askCoach }: { askCoach: AskCoach }) {
     <button
       type="button"
       className={styles.quiet}
-      onClick={() => askCoach.ask(DRAFT_IT)}
+      onClick={() => askCoach.ask(words.draftIt)}
     >
       {words.askTheCoach}
     </button>

@@ -8,6 +8,7 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react'
+import { activityKey } from '../../api/activities'
 import {
   checkInKey,
   removeCheckIn,
@@ -15,7 +16,9 @@ import {
   useCheckIn,
   type CheckIn as Said,
   type CheckInReason,
+  type CheckInSent,
   type Feel,
+  type FuelGroup,
   type RatingAnswer,
   type RatingGroup,
 } from '../../api/checkIn'
@@ -38,10 +41,12 @@ import {
   reasonSaidWords,
   reasonWords,
 } from './checkInWords'
+import { FuelAnswered, FuelTaken } from './FuelTaken'
+import { fuelTakenWords } from './fuelTakenWords'
 
 /**
  * How the athlete says a workout went (spec 4.1): how hard it was, how it
- * felt, and why when it went badly.
+ * felt, why when it went badly, and what they took during it.
  *
  * It is read by itself, so the rest of the page never waits for it. Whether
  * the workout is asked about, what the form offers and what an answer changes
@@ -91,6 +96,8 @@ function Standing({
 }) {
   const client = useQueryClient()
   const words = useWords(checkInWords)
+  const fuelWords = useWords(fuelTakenWords)
+  const removedTooId = useId()
   const openButton = useRef<HTMLButtonElement>(null)
   const saveButton = useRef<HTMLButtonElement>(null)
   const removeButton = useRef<HTMLButtonElement>(null)
@@ -98,14 +105,16 @@ function Standing({
   const [sending, setSending] = useState(false)
   const [failure, setFailure] = useState<unknown>(null)
   const returnFocus = useReturnFocus(checkInKey(id), checkIn)
-  const { state, rating } = checkIn
+  const { state, rating, fuel } = checkIn
+  // What was taken alone does not say how it went, so the question still stands.
+  const stands = state === 'asked' || (state === 'none' && fuel.answer !== null)
 
-  /** Send one request, and show the check-in it answers with. */
+  /** Send one request, and show the check-in it answers with. Says whether it was carried out. */
   async function send(
     request: () => Promise<Said>,
     after: RefObject<HTMLElement | null>,
     pressed: RefObject<HTMLElement | null>,
-  ) {
+  ): Promise<boolean> {
     setSending(true)
     setFailure(null)
     try {
@@ -113,17 +122,23 @@ function Standing({
       setOpened(false)
       returnFocus(
         () => after.current,
+        // Gone unless the form still stands, with only what was taken stored.
+        () => saveButton.current,
         () => heading.current,
       )
+      return true
     } catch (error) {
       setFailure(error)
       returnFocus(() => pressed.current)
+      return false
     } finally {
       setSending(false)
       // A request that failed may still have been carried out. The card on the
       // Calendar asks for an answer or no longer does, and an effort can hold a
       // level a week's brief shows. Nothing planned has changed.
       void client.invalidateQueries({ queryKey: ['calendar'] })
+      // Heat among the reasons marks the workout hot on its detail.
+      void client.invalidateQueries({ queryKey: activityKey(id), exact: true })
       askPlanAgain(client)
     }
   }
@@ -146,20 +161,23 @@ function Standing({
       {explain(failure)}
     </p>
   )
-  if (state === 'asked' || opened) {
+  if (stands || opened) {
     return (
       <Form
         rating={rating}
+        fuel={fuel}
         sending={sending}
         saveButton={saveButton}
-        onSave={(answer) =>
-          void send(
-            () => saveCheckIn(id, { rating: answer }),
-            openButton,
-            saveButton,
-          )
+        onSave={(said) =>
+          void send(() => saveCheckIn(id, said), openButton, saveButton)
         }
-        onCancel={state === 'asked' ? null : close}
+        onCancel={stands ? null : close}
+        removeButton={removeButton}
+        onRemoveLogged={
+          stands && fuel.answer !== null
+            ? () => send(() => removeCheckIn(id), heading, removeButton)
+            : null
+        }
       >
         {wrong}
       </Form>
@@ -172,6 +190,7 @@ function Standing({
       ) : (
         <Answered answer={rating.answer} highest={rating.effort_max} />
       )}
+      <FuelAnswered fuel={fuel} />
       {checkIn.changes !== null && (
         <p className={own.quiet}>{checkIn.changes}</p>
       )}
@@ -191,6 +210,7 @@ function Standing({
             type="button"
             className={styles.quiet}
             disabled={sending}
+            aria-describedby={fuel.answer === null ? undefined : removedTooId}
             onClick={() =>
               void send(() => removeCheckIn(id), heading, removeButton)
             }
@@ -199,6 +219,11 @@ function Standing({
           </button>
         )}
       </div>
+      {state === 'given' && fuel.answer !== null && (
+        <p id={removedTooId} className={own.quiet}>
+          {fuelWords.removedToo}
+        </p>
+      )}
       {wrong}
     </>
   )
@@ -246,22 +271,30 @@ function wordOfEffort(effort: number): string | undefined {
  */
 function Form({
   rating,
+  fuel,
   sending,
   saveButton,
   onSave,
   onCancel,
+  removeButton,
+  onRemoveLogged,
   children,
 }: {
   rating: RatingGroup
+  fuel: FuelGroup
   sending: boolean
   saveButton: RefObject<HTMLButtonElement | null>
-  onSave: (answer: RatingAnswer) => void
+  onSave: (said: CheckInSent) => void
   /** Null for a form that nothing opened. */
   onCancel: (() => void) | null
+  removeButton: RefObject<HTMLButtonElement | null>
+  /** Removes what was taken, and says whether it did. Null unless it is all that is stored. */
+  onRemoveLogged: (() => Promise<boolean>) | null
   /** What went wrong, under the form. */
   children: ReactNode
 }) {
   const words = useWords(checkInWords)
+  const fuelWords = useWords(fuelTakenWords)
   const feelNames = useWords(feelWords)
   const reasonNames = useWords(reasonWords)
   const name = useId()
@@ -273,6 +306,9 @@ function Form({
   const [reasons, setReasons] = useState<CheckInReason[]>(
     rating.answer?.reasons ?? [],
   )
+  // As typed. An empty text is no answer, and never 0.
+  const [carbs, setCarbs] = useState(String(fuel.answer?.carbs_g ?? ''))
+  const [gut, setGut] = useState(String(fuel.answer?.gut ?? ''))
   const [wasOpened] = useState(onCancel !== null)
   useEffect(() => {
     if (wasOpened) form.current?.focus()
@@ -281,7 +317,9 @@ function Form({
   const asksWhy =
     rating.reason_at_once ||
     (feel !== null && rating.reason_after.includes(feel))
-  const nothing = effort === null && feel === null
+  const rated = effort !== null || feel !== null
+  const took = carbs !== '' || gut !== ''
+  const nothing = !rated && !took
   const efforts = Array.from(
     { length: rating.effort_max - rating.effort_min + 1 },
     (_, index) => rating.effort_min + index,
@@ -298,7 +336,22 @@ function Form({
   function save(event: FormEvent) {
     event.preventDefault()
     if (nothing || sending) return
-    onSave({ effort, feel, reasons: asksWhy ? reasons : [] })
+    onSave({
+      rating: rated ? { effort, feel, reasons: asksWhy ? reasons : [] } : null,
+      fuel: took
+        ? {
+            carbs_g: carbs === '' ? null : Number(carbs),
+            gut: gut === '' ? null : Number(gut),
+          }
+        : null,
+    })
+  }
+
+  async function removeLogged(remove: () => Promise<boolean>) {
+    if (!(await remove())) return
+    // The form may still stand, with nothing stored any more.
+    setCarbs('')
+    setGut('')
   }
 
   return (
@@ -306,6 +359,7 @@ function Form({
       ref={form}
       aria-label={words.howItWent}
       tabIndex={-1}
+      noValidate
       className={own.form}
       onSubmit={save}
     >
@@ -379,6 +433,16 @@ function Form({
           </div>
         </fieldset>
       )}
+      <fieldset className={own.question}>
+        <legend>{fuelWords.whatYouTook}</legend>
+        <FuelTaken
+          fuel={fuel}
+          carbs={carbs}
+          gut={gut}
+          onCarbs={setCarbs}
+          onGut={setGut}
+        />
+      </fieldset>
       <div className={styles.choices}>
         <button
           ref={saveButton}
@@ -396,6 +460,17 @@ function Form({
             onClick={onCancel}
           >
             {words.cancel}
+          </button>
+        )}
+        {onRemoveLogged !== null && (
+          <button
+            ref={removeButton}
+            type="button"
+            className={styles.quiet}
+            disabled={sending}
+            onClick={() => void removeLogged(onRemoveLogged)}
+          >
+            {fuelWords.removeLogged}
           </button>
         )}
       </div>

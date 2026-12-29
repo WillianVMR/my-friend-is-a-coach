@@ -30,3 +30,32 @@ describe('the weeks of a bar chart', () => {
     ).toEqual(labels)
   })
 })
+
+describe('the amounts of a bar chart whose caller writes no tick', () => {
+  it.each([
+    ['en', '1,000', '0.5'],
+    ['pt', '1.000', '0,5'],
+    ['es', '1000', '0,5'],
+  ] as const)('are written as in %s', (language, thousand, half) => {
+    speaking(language)
+    const ticks = (highest: number) => {
+      const { container } = render(
+        <BarChart
+          label="Week shown"
+          weeks={WEEKS}
+          series={[{ name: 'Value', color: 'red', values: [0, 0, highest] }]}
+          shown={2}
+          onChoose={() => {}}
+          describe={() => ''}
+          tickValues={(end) => [0, end / 2, end]}
+        />,
+      )
+      return [...container.querySelectorAll('text:not([data-axis])')].map(
+        (tick) => tick.textContent,
+      )
+    }
+
+    expect(ticks(1000)).toContain(thousand)
+    expect(ticks(1)).toContain(half)
+  })
+})

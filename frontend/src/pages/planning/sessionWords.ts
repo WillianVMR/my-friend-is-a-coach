@@ -8,7 +8,7 @@ import { listOf } from '../../words/intl'
  * is keyed by that code.
  *
  * The rest of what Planning's parts share is in `planWords.ts`. `words.ts`
- * keeps the English of both under the names pages not worded yet read.
+ * keeps the English of some of both under names of its own.
  */
 
 /** The sport of a session, standing alone. In small letters beside other words. */

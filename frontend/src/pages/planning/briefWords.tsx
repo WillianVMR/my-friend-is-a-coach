@@ -15,6 +15,8 @@ export const briefWords = catalog({
       'Generate fills the week as the methodology does, unless the brief says otherwise.',
     fillIn: 'Fill in this week’s brief',
     askTheCoach: 'Ask the coach to draft it',
+    /** What that button puts in the coach's message box: the athlete's message, once sent. */
+    draftIt: 'Draft the brief for the week Generate makes now.',
     close: 'Close the brief',
     /** Once it is open: what becomes of a part whose box is not ticked. */
     partLeftOff:
@@ -68,6 +70,8 @@ export const briefWords = catalog({
       '“Gerar” preenche a semana como a metodologia faz, a menos que as orientações digam outra coisa.',
     fillIn: 'Preencher as orientações desta semana',
     askTheCoach: 'Pedir um rascunho ao treinador',
+    draftIt:
+      'Faça um rascunho das orientações para a semana que “Gerar” cria agora.',
     close: 'Fechar as orientações',
     partLeftOff:
       'Uma parte que fica desmarcada é preenchida pela metodologia, como quando não há orientações.',
@@ -115,6 +119,8 @@ export const briefWords = catalog({
       '«Generar» completa la semana como lo hace la metodología, salvo que las indicaciones digan otra cosa.',
     fillIn: 'Completar las indicaciones de esta semana',
     askTheCoach: 'Pedir un borrador al entrenador',
+    draftIt:
+      'Haz un borrador de las indicaciones para la semana que «Generar» crea ahora.',
     close: 'Cerrar las indicaciones',
     partLeftOff:
       'La metodología completa las partes que quedan sin marcar, como cuando no hay indicaciones.',

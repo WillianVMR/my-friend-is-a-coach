@@ -78,8 +78,9 @@ limits of both free tiers.
    and `client` must be your own public address. If it is not, count the addresses
    in `forwarded_for` from the right until you reach yours, and set that count.
 
-A push to `main` deploys once its CI checks pass. The free service sleeps after 15
-idle minutes, and the next visit waits about a minute.
+A push to `main` deploys once its CI checks pass, and `main` changes only by a delivery:
+one merge of `development` into it ([how](development.md#where-a-pull-request-goes)). The
+free service sleeps after 15 idle minutes, and the next visit waits about a minute.
 
 ### More than one account
 

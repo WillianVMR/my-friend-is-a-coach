@@ -34,3 +34,21 @@ export async function shown(heading: string): Promise<HTMLElement> {
 /** Whether one element comes before another on the page. */
 export const comesBefore = (one: Element, other: Element) =>
   (one.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+
+/** The names of the lines of a chart, in the order they are drawn. */
+export const lines = (chart: HTMLElement) =>
+  [...chart.querySelectorAll('path[data-series]')].map((line) =>
+    line.getAttribute('data-series'),
+  )
+
+/** The heads of a table's columns, from left to right. */
+export const heads = (table: HTMLElement) =>
+  within(table)
+    .getAllByRole('columnheader')
+    .map((head) => head.textContent)
+
+/** The cells of one row of a table's body, its head first; the first row unless told. */
+export const cells = (table: HTMLElement, row = 0) =>
+  [...table.querySelectorAll('tbody tr')[row]!.children].map(
+    (cell) => cell.textContent,
+  )

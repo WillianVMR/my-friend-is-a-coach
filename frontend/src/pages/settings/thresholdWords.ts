@@ -1,21 +1,14 @@
 import type { PracticedSport } from '../../api/athlete'
-import type {
-  PaceThresholdKind,
-  ThresholdKind,
-  ThresholdSource,
-} from '../../api/thresholds'
+import type { PaceThresholdKind, ThresholdKind } from '../../api/thresholds'
 import { formatHeartRate, formatPace, formatWatts } from '../../format'
 import { catalog, wordsNow } from '../../words/catalog'
-import { planSportWords } from '../planning/planWords'
 
 /**
  * A threshold in words, in one place: Settings, where thresholds are set,
  * Planning, which names those of a plan, and Statistics, which draws them over
  * time, say them the same way.
  *
- * Each catalog is keyed by the code of what it says. `SPORT_NAMES`, `SPOKEN`
- * and `SOURCES` are the English of these, for what is not worded yet:
- * Statistics.
+ * Each catalog is keyed by the code of what it says.
  */
 
 /** A threshold's name, as its row is headed: under its sport, or with it elsewhere. */
@@ -223,20 +216,6 @@ export const typingHintWords = catalog({
       `Un número entero de ${lowest} a ${highest}.`,
   },
 })
-
-/** The sports, as their groups of thresholds are headed: the English of `planSportWords`. */
-export const SPORT_NAMES: Record<PracticedSport, string> = planSportWords.en
-
-/** A threshold's name inside a sentence, after the sport whose it is. In English alone. */
-export const SPOKEN: Record<ThresholdKind, string> = {
-  ftp: 'FTP',
-  lthr: 'LTHR',
-  max_hr: 'maximum heart rate',
-  threshold_pace: 'threshold pace',
-  css: 'CSS',
-}
-
-export const SOURCES: Record<ThresholdSource, string> = thresholdSourceWords.en
 
 /** The hint under a field a value is typed in, from the server's bounds. */
 export function typingHintNow(

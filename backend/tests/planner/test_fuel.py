@@ -12,7 +12,7 @@ import pytest
 
 from app.methodology.fuel.numbers import load_fuelling
 from app.methodology.schema import Category, Sport
-from app.planner.fuel import FuelLeg, FuelTarget, shipped, target
+from app.planner.fuel import FuelLeg, FuelTarget, shipped, taken_an_hour, target
 
 FILE = load_fuelling().file
 HOUR = 3_600
@@ -236,3 +236,30 @@ def test_a_target_that_cannot_be_is_refused(given: dict[str, Any], why: str) -> 
     assert FuelTarget(**WITH_A_MIX, practised_up_to_g_per_hour=120).kind == "range"
     with pytest.raises(ValueError, match=why):
         FuelTarget(**given)
+
+
+# --- what was taken, an hour -------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("grams", "seconds", "an_hour"),
+    [
+        (90, 90 * MINUTE, 60),  # 90 / 1.5 h
+        (80, HOUR, 80),
+        (100, 3 * HOUR, 33),  # 33.3
+        (200, 3 * HOUR, 67),  # 66.7
+        (61, 2 * HOUR, 31),  # 30.5, a half going up
+        (25, 10 * HOUR, 3),  # 2.5, a half going up
+        (0, HOUR, 0),
+        (2000, 1, 7_200_000),
+    ],
+)
+def test_the_grams_an_hour_of_what_was_taken(grams: int, seconds: int, an_hour: int) -> None:
+    assert taken_an_hour(grams, seconds) == an_hour
+
+
+@pytest.mark.parametrize(
+    ("grams", "seconds"), [(None, HOUR), (80, None), (None, None), (80, 0), (80, -1), (0, 0)]
+)
+def test_without_grams_or_a_time_there_is_no_rate(grams: int | None, seconds: int | None) -> None:
+    assert taken_an_hour(grams, seconds) is None

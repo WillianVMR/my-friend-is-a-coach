@@ -83,7 +83,7 @@ def test_the_downgrade_drops_the_table_and_the_upgrade_brings_it_back(
     migrated_database: str, engine: Engine
 ) -> None:
     config = alembic_config(migrated_database)
-    command.downgrade(config, "0049")
+    command.downgrade(config, "0050")
 
     command.downgrade(config, "-1")
     assert "benchmark_series" not in inspect(engine).get_table_names()

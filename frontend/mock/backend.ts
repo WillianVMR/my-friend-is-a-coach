@@ -1,9 +1,11 @@
 import type { ServerResponse } from 'node:http'
 import type { Plugin } from 'vite'
 import { climbsOf, GRADIENT_WINDOW_M, gradientsOf } from './climbs.ts'
+import { DRAFT_IT } from './draftIt.ts'
 import { readWords, wordedJson } from './words.ts'
 import type {
   AccountLanguage,
+  ActivityConditions,
   ActivityCopy,
   ApplySent,
   ChangedSession,
@@ -52,6 +54,7 @@ import type {
   CheckIn,
   CheckInReason,
   CheckInSent,
+  ConditionMark,
   CopyChoice,
   CurvePoint,
   DataCheck,
@@ -100,6 +103,7 @@ import type {
   NamedTriathlonFormat,
   RaceDay,
   RatingAnswer,
+  SaidConditions,
   RaceLeg,
   RaceLegPublished,
   RaceLegToPublish,
@@ -111,6 +115,7 @@ import type {
   MissingCase,
   NoTarget,
   Plan,
+  FuelAnswer,
   FuelSaid,
   PlannedSessionDetail,
   PlannedZone,
@@ -3207,6 +3212,8 @@ function activity(
     duplicate_group: listed.duplicate_group,
     choice: said.get(id)?.choice ?? null,
     copies,
+    // What was said of it, and a scene, are laid over this by `withConditions`.
+    conditions: conditionsOf(recordedOf(one, serial), NOTHING_SAID, false),
     flags: [
       ...flagged(serial, one),
       ...(recordingScene !== 'flagged' || seconds === null || elapsed === null
@@ -3273,6 +3280,22 @@ const mapNull = <T, U>(value: T | null, then: (value: T) => U): U | null =>
  *            does not count towards the next level
  *   aside    a copy set aside, which takes no answer
  *   none     no answer, and not asked
+ *   fuel     `given`, with what was taken: 90 g of carbohydrate and a gut of 3
+ *   fuel-alone   the same taken and no word of how it went, so the form stands
+ *                open, whatever the day, with the two fields filled
+ *
+ * What was taken stands beside the target of the planned session the activity
+ * carried out, and alone where it carried out none:
+ *
+ *   /calendar/activity/cut-short?check-in=fuel        a planned range
+ *   /calendar/activity/cut-short?check-in=fuel-alone  the same, the form open
+ *   /calendar/activity/key-swim?check-in=fuel         a swim, with no target
+ *   /calendar/activity/long-ride?check-in=fuel&plan=triathlon
+ *                                                     no planned session
+ *
+ * The page of the session an activity carried out says it too, under the same
+ * scene: "See the session" from `cut-short`, then `?check-in=fuel` after its
+ * address.
  *
  * The form asks why at once under any of them for an activity that did its
  * planned session in part: `/calendar/activity/cut-short?check-in=asked`.
@@ -3288,6 +3311,8 @@ const CHECK_IN_SCENES = [
   'hard',
   'aside',
   'none',
+  'fuel',
+  'fuel-alone',
 ] as const
 type CheckInScene = (typeof CHECK_IN_SCENES)[number] | 'as-it-is'
 
@@ -3302,12 +3327,23 @@ function checkInSceneOf(referer: string | undefined): CheckInScene {
   return CHECK_IN_SCENES.find((one) => one === asked) ?? 'as-it-is'
 }
 
+/** What a check-in holds, each part null where the athlete did not say it. */
+interface CheckedIn {
+  answer: RatingAnswer | null
+  fuel: FuelAnswer | null
+  at: string
+}
+
 /** What was said of a workout, by scene and id; null once it was removed. */
-const checkedIn = new Map<string, { answer: RatingAnswer; at: string } | null>()
+const checkedIn = new Map<string, CheckedIn | null>()
 const checkInKept = (id: string, scene: CheckInScene) => `${scene} ${id}`
 
 const EFFORT_MIN = 1
 const EFFORT_MAX = 10
+const CARBS_MIN = 0
+const CARBS_MAX = 2000
+const GUT_MIN = 0
+const GUT_MAX = 10
 const FEELS: Feel[] = ['strong', 'good', 'normal', 'poor', 'weak']
 const CHECK_IN_REASONS: CheckInReason[] = [
   'too_hard',
@@ -3326,7 +3362,11 @@ const ASK_DAYS = 7
 const CHECK_IN_ASIDE =
   'This recording is set aside. Answer on the one that counts.'
 const EFFORT_OUT_OF_RANGE = 'The effort is a whole number from 1 to 10'
-const NOTHING_ANSWERED = 'Answer the effort or how it felt'
+const CARBS_OUT_OF_RANGE =
+  'The carbohydrate taken is a whole number of grams from 0 to 2000'
+const GUT_OUT_OF_RANGE = 'How your gut felt is a whole number from 0 to 10'
+const NOTHING_ANSWERED =
+  'Answer the effort or how it felt, or log what you took'
 const CHECK_IN_KEPT = 'Kept with this workout. It changes nothing in your plan.'
 const CHECK_IN_HOLDS =
   'Rated 9 or 10 for effort, so this session does not count towards the next level.'
@@ -3343,33 +3383,58 @@ function checkInOnCalendar(
   day: string,
 ): CalendarActivity['check_in'] {
   if (!one.counts) return null
-  if (checkedIn.get(checkInKept(one.id, 'as-it-is'))) return 'given'
+  if (checkedIn.get(checkInKept(one.id, 'as-it-is'))?.answer) return 'given'
   return isAskedAbout(one.sport, day) ? 'asked' : null
 }
 
 /** What a scene has said of every workout before anything is saved. */
-function saidUnder(
-  scene: CheckInScene,
-  day: string,
-): { answer: RatingAnswer; at: string } | null {
+function saidUnder(scene: CheckInScene, day: string): CheckedIn | null {
   const at = `${day}T21:20:00Z`
-  if (scene === 'given') {
-    return { answer: { effort: 7, feel: 'good', reasons: [] }, at }
+  const taken: FuelAnswer = { carbs_g: 90, gut: 3 }
+  if (scene === 'fuel-alone') return { answer: null, fuel: taken, at }
+  if (scene === 'given' || scene === 'fuel') {
+    return {
+      answer: { effort: 7, feel: 'good', reasons: [] },
+      fuel: scene === 'fuel' ? taken : null,
+      at,
+    }
   }
   if (scene === 'hard') {
-    return { answer: { effort: 9, feel: 'good', reasons: [] }, at }
+    return { answer: { effort: 9, feel: 'good', reasons: [] }, fuel: null, at }
   }
   if (scene === 'badly') {
     return {
       answer: { effort: 9, feel: 'weak', reasons: ['tired', 'slept_badly'] },
+      fuel: null,
       at,
     }
   }
   return null
 }
 
+/** What a planned session takes, as its page says it: from the scene asked, else the first that has it. */
+function fuelPlanned(id: string, asking: PlanScene): FuelSaid | null {
+  for (const scene of [asking, ...PLAN_SCENES]) {
+    for (const { sessions } of plannedOnCalendar(scene).values()) {
+      const one = sessions.find((each) => each.id === id)
+      if (one !== undefined) return fuelOf(one, sessions)
+    }
+  }
+  return null
+}
+
+/** The server's division: grams an hour of the moving time, a half going up. */
+const takenAnHour = (grams: number | null, moving: number | null) =>
+  grams === null || moving === null || moving <= 0
+    ? null
+    : Math.floor((grams * 3600) / moving + 0.5)
+
 /** The check-in of an activity as it stands. */
-function checkInOf(found: ActivityDetail, scene: CheckInScene): CheckIn {
+function checkInOf(
+  found: ActivityDetail,
+  scene: CheckInScene,
+  planScene: PlanScene,
+): CheckIn {
   const kept = checkedIn.get(checkInKept(found.id, scene))
   const aside = scene === 'aside' || !found.counts
   const said = aside
@@ -3377,9 +3442,11 @@ function checkInOf(found: ActivityDetail, scene: CheckInScene): CheckIn {
     : kept === undefined
       ? saidUnder(scene, found.day)
       : kept
+  // What was taken alone is no answer to how it went.
+  const answer = said?.answer ?? null
   const state = aside
     ? 'set_aside'
-    : said
+    : answer
       ? 'given'
       : scene === 'asked' ||
           (scene !== 'none' && isAskedAbout(found.sport, found.day))
@@ -3388,7 +3455,7 @@ function checkInOf(found: ActivityDetail, scene: CheckInScene): CheckIn {
   return {
     state,
     not_asked: aside ? CHECK_IN_ASIDE : null,
-    groups: ['rating'],
+    groups: ['rating', 'fuel'],
     rating: {
       effort_min: EFFORT_MIN,
       effort_max: EFFORT_MAX,
@@ -3396,13 +3463,27 @@ function checkInOf(found: ActivityDetail, scene: CheckInScene): CheckIn {
       reasons: CHECK_IN_REASONS,
       reason_after: ['poor', 'weak'],
       reason_at_once: found.planned?.kind === 'partial',
-      answer: said?.answer ?? null,
+      answer,
     },
-    answered_at: said?.at ?? null,
+    fuel: {
+      carbs_min: CARBS_MIN,
+      carbs_max: CARBS_MAX,
+      gut_min: GUT_MIN,
+      gut_max: GUT_MAX,
+      answer: said?.fuel ?? null,
+      taken_g_per_hour: takenAnHour(
+        said?.fuel?.carbs_g ?? null,
+        found.moving_seconds,
+      ),
+      target: found.planned
+        ? fuelPlanned(found.planned.session_id, planScene)
+        : null,
+    },
+    answered_at: answer ? (said?.at ?? null) : null,
     // Only under `hard` is the workout one that the rule reads.
-    changes: !said
+    changes: !answer
       ? null
-      : scene === 'hard' && (said.answer.effort ?? 0) >= EFFORT_HOLDS
+      : scene === 'hard' && (answer.effort ?? 0) >= EFFORT_HOLDS
         ? CHECK_IN_HOLDS
         : CHECK_IN_KEPT,
   }
@@ -3414,15 +3495,16 @@ function checkIn(
   found: ActivityDetail | undefined,
   sent: unknown,
   scene: CheckInScene,
+  planScene: PlanScene,
 ): { status: number; body: unknown } {
   if (found === undefined) return NO_SUCH_ACTIVITY
-  const now = () => ({ status: 200, body: checkInOf(found, scene) })
+  const now = () => ({ status: 200, body: checkInOf(found, scene, planScene) })
   if (method === 'GET') return now()
   const refuse = (status: number, detail: string) => ({
     status,
     body: { detail },
   })
-  if (checkInOf(found, scene).state === 'set_aside') {
+  if (checkInOf(found, scene, planScene).state === 'set_aside') {
     return refuse(409, CHECK_IN_ASIDE.slice(0, -1))
   }
   const kept = checkInKept(found.id, scene)
@@ -3430,22 +3512,248 @@ function checkIn(
     checkedIn.set(kept, null)
     return now()
   }
-  const rating = (sent as Partial<CheckInSent> | undefined)?.rating
+  const { rating, fuel } = (sent ?? {}) as Partial<CheckInSent>
+  const carbs = fuel?.carbs_g ?? null
+  const gut = fuel?.gut ?? null
   const effort = rating?.effort ?? null
   const feel = rating?.feel ?? null
   if (effort !== null && (effort < EFFORT_MIN || effort > EFFORT_MAX)) {
     return refuse(422, EFFORT_OUT_OF_RANGE)
   }
-  if (effort === null && feel === null) return refuse(422, NOTHING_ANSWERED)
+  if (
+    carbs !== null &&
+    (!Number.isInteger(carbs) || carbs < CARBS_MIN || carbs > CARBS_MAX)
+  ) {
+    return refuse(422, CARBS_OUT_OF_RANGE)
+  }
+  if (gut !== null && (gut < GUT_MIN || gut > GUT_MAX)) {
+    return refuse(422, GUT_OUT_OF_RANGE)
+  }
+  const rated = effort !== null || feel !== null
+  const took = carbs !== null || gut !== null
+  if (!rated && !took) return refuse(422, NOTHING_ANSWERED)
   checkedIn.set(kept, {
-    answer: {
-      effort,
-      feel,
-      reasons: CHECK_IN_REASONS.filter((one) => rating?.reasons.includes(one)),
-    },
+    answer: rated
+      ? {
+          effort,
+          feel,
+          reasons: CHECK_IN_REASONS.filter((one) =>
+            rating?.reasons.includes(one),
+          ),
+        }
+      : null,
+    fuel: took ? { carbs_g: carbs, gut } : null,
     at: new Date().toISOString(),
   })
   return now()
+}
+
+// --- the conditions of a workout -------------------------------------------------------------
+
+/**
+ * Scenes of the conditions on the page of an activity. Open one with a scene in
+ * the address, `/calendar/activity/<id>?conditions=marked`; it is read like
+ * `recording=`, holds for every activity and goes with any other scene.
+ *
+ *   (none)    a ride or a run outdoors has a device's temperature and a mean
+ *             altitude, anything else has neither, and nothing is said; it is
+ *             marked hot once heat is a reason saved in its check-in
+ *   weather   a temperature by the weather record, and a mean altitude
+ *   typed     a temperature the athlete typed over the device's, and marked hot
+ *             by hand
+ *   marked    marked hot by heat in the check-in, which the check-in's own part
+ *             of the page does not show, and at altitude by hand
+ *   indoors   a device's temperature alone, with no altitude
+ *   none      nothing recorded and nothing said
+ *
+ * A copy set aside keeps what was recorded and has no mark, under any of them.
+ * What is saved is kept, by scene, until the stand-in restarts.
+ */
+const CONDITIONS_SCENES = [
+  'weather',
+  'typed',
+  'marked',
+  'indoors',
+  'none',
+] as const
+type ConditionsScene = (typeof CONDITIONS_SCENES)[number] | 'as-it-is'
+
+function conditionsSceneOf(referer: string | undefined): ConditionsScene {
+  if (referer === undefined) return 'as-it-is'
+  let asked: string | null = null
+  try {
+    asked = new URL(referer).searchParams.get('conditions')
+  } catch {
+    // Not an address: the default scene.
+  }
+  return CONDITIONS_SCENES.find((one) => one === asked) ?? 'as-it-is'
+}
+
+/** What a workout's record holds, each null without one. */
+interface Recorded {
+  weather: number | null
+  device: number | null
+  altitude: number | null
+}
+
+const NOTHING_RECORDED: Recorded = {
+  weather: null,
+  device: null,
+  altitude: null,
+}
+const NOTHING_SAID: SaidConditions = {
+  hot: null,
+  at_altitude: null,
+  temperature_c: null,
+}
+
+/** What each scene starts from, before anything is saved. */
+const UNDER_CONDITIONS: Record<
+  (typeof CONDITIONS_SCENES)[number],
+  { recorded: Recorded; said: SaidConditions; heat: boolean }
+> = {
+  weather: {
+    recorded: { weather: 24, device: 28, altitude: 812 },
+    said: NOTHING_SAID,
+    heat: false,
+  },
+  typed: {
+    recorded: { weather: null, device: 35, altitude: 812 },
+    said: { ...NOTHING_SAID, hot: true, temperature_c: 31 },
+    heat: false,
+  },
+  marked: {
+    recorded: { weather: null, device: 29, altitude: 2350 },
+    said: { ...NOTHING_SAID, at_altitude: true },
+    heat: true,
+  },
+  indoors: {
+    recorded: { weather: null, device: 26, altitude: null },
+    said: NOTHING_SAID,
+    heat: false,
+  },
+  none: { recorded: NOTHING_RECORDED, said: NOTHING_SAID, heat: false },
+}
+
+/** What was recorded of an invented activity: outdoors, on a bike or on foot. */
+function recordedOf(one: Invented, serial: number): Recorded {
+  const outdoors =
+    isARideOutdoors(one) || (one.sport === 'run' && one.indoor !== true)
+  return outdoors && one.minutes !== null
+    ? {
+        weather: null,
+        device: 17 + (serial % 9),
+        altitude: 740 + (serial % 60),
+      }
+    : NOTHING_RECORDED
+}
+
+/** What is shown of a workout's conditions, as the server decides it. */
+function conditionsOf(
+  recorded: Recorded,
+  said: SaidConditions,
+  heat: boolean,
+): ActivityConditions {
+  const mark = (
+    hand: boolean | null,
+    otherwise: 'check_in' | null,
+  ): ConditionMark =>
+    hand === null
+      ? { marked: otherwise !== null, by: otherwise, removed: false }
+      : hand
+        ? { marked: true, by: 'hand', removed: false }
+        : { marked: false, by: null, removed: otherwise !== null }
+  const source =
+    said.temperature_c !== null
+      ? 'typed'
+      : recorded.weather !== null
+        ? 'weather'
+        : recorded.device !== null
+          ? 'device'
+          : null
+  return {
+    temperature_c: said.temperature_c ?? recorded.weather ?? recorded.device,
+    temperature_source: source,
+    altitude_m: recorded.altitude,
+    hot: mark(said.hot, heat ? 'check_in' : null),
+    at_altitude: mark(said.at_altitude, null),
+    said,
+  }
+}
+
+/** What was said of a workout's conditions, by scene and id. */
+const conditionsSaid = new Map<string, SaidConditions>()
+const conditionsKept = (id: string, scene: ConditionsScene) => `${scene} ${id}`
+
+/** The detail of an activity with its conditions as they stand under the scenes. */
+function withConditions(
+  found: ActivityDetail,
+  scene: ConditionsScene,
+  checkInScene: CheckInScene,
+  planScene: PlanScene,
+): ActivityDetail {
+  const under = scene === 'as-it-is' ? undefined : UNDER_CONDITIONS[scene]
+  // With no scene nothing was said yet, so the detail holds what was recorded.
+  const recorded = under?.recorded ?? {
+    ...NOTHING_RECORDED,
+    device: found.conditions.temperature_c,
+    altitude: found.conditions.altitude_m,
+  }
+  if (!found.counts) {
+    return { ...found, conditions: conditionsOf(recorded, NOTHING_SAID, false) }
+  }
+  const said =
+    conditionsSaid.get(conditionsKept(found.id, scene)) ??
+    under?.said ??
+    NOTHING_SAID
+  const heat =
+    under?.heat === true ||
+    checkInOf(found, checkInScene, planScene).rating.answer?.reasons.includes(
+      'heat',
+    ) === true
+  return { ...found, conditions: conditionsOf(recorded, said, heat) }
+}
+
+/** The server's sentences, in English, as `words.json` has them. */
+const CONDITIONS_ASIDE =
+  'This recording is set aside. Mark the one that counts.'
+const TEMPERATURE_OUT_OF_RANGE =
+  'A temperature is a whole number from -40 to 60'
+const TEMPERATURE_MIN = -40
+const TEMPERATURE_MAX = 60
+
+/** Keep what is said of a workout's conditions, refusing in the server's order. */
+function sayConditions(
+  found: ActivityDetail | undefined,
+  sent: unknown,
+  scene: ConditionsScene,
+  checkInScene: CheckInScene,
+  planScene: PlanScene,
+): { status: number; body: unknown } {
+  if (found === undefined) return NO_SUCH_ACTIVITY
+  if (!found.counts) {
+    return { status: 409, body: { detail: CONDITIONS_ASIDE.slice(0, -1) } }
+  }
+  const said = {
+    ...NOTHING_SAID,
+    ...(sent as Partial<SaidConditions> | undefined),
+  }
+  const typed = said.temperature_c
+  if (
+    typed !== null &&
+    !(
+      Number.isInteger(typed) &&
+      typed >= TEMPERATURE_MIN &&
+      typed <= TEMPERATURE_MAX
+    )
+  ) {
+    return { status: 422, body: { detail: TEMPERATURE_OUT_OF_RANGE } }
+  }
+  conditionsSaid.set(conditionsKept(found.id, scene), said)
+  return {
+    status: 200,
+    body: withConditions(found, scene, checkInScene, planScene).conditions,
+  }
 }
 
 // --- the recording of one activity -----------------------------------------------------------
@@ -4385,6 +4693,7 @@ function steadyWork(
 const A_STEADY_WORK = /^GET \/api\/v1\/activities\/([^/]+)\/steady$/
 const A_CHECK_IN =
   /^(?:GET|PUT|DELETE) \/api\/v1\/activities\/([^/]+)\/check-in$/
+const A_CONDITIONS = /^PUT \/api\/v1\/activities\/([^/]+)\/conditions$/
 const A_RECORDING = /^GET \/api\/v1\/activities\/([^/]+)\/recording$/
 const AN_ACTIVITY = /^GET \/api\/v1\/activities\/([^/]+)$/
 const A_CHOICE = /^POST \/api\/v1\/activities\/([^/]+)\/dedup$/
@@ -4409,6 +4718,7 @@ function choose(
   id: string,
   body: unknown,
   scene: Scene,
+  asItStands: (found: ActivityDetail) => ActivityDetail,
 ): { status: number; body: unknown } {
   if (activity(id, scene) === undefined) return NO_SUCH_ACTIVITY
   const choice = (body as { choice?: unknown } | null)?.choice
@@ -4419,7 +4729,8 @@ function choose(
   } else {
     return { status: 422, body: { detail: 'No such choice' } }
   }
-  return { status: 200, body: activity(id, scene) }
+  const now = activity(id, scene)
+  return now ? { status: 200, body: asItStands(now) } : NO_SUCH_ACTIVITY
 }
 
 /**
@@ -18259,6 +18570,8 @@ function scriptOf(
   text: string,
   planScene: PlanScene,
 ): Beat[] | 'refuse' | 'ceiling' {
+  // Planning's own message, worded: the words below are English.
+  if (Object.values(DRAFT_IT).includes(text)) return DRAFT
   for (const [word, script] of SCRIPTS) {
     if (!new RegExp(`\\b${word}\\b`, 'i').test(text)) continue
     // The week under way can be changed only where the scene holds it.
@@ -18283,9 +18596,19 @@ const STREAM_HEADERS = {
   'Cache-Control': 'no-store',
 }
 
-/** An event as the server writes it (`encode` in `app/api/coach.py`). */
-const eventOf = (event: CoachEvent) =>
-  `event: ${event.event}\ndata: ${JSON.stringify(event.data)}\n\n`
+/**
+ * An event as the server writes it (`encode` in `app/api/coach.py`). What a
+ * tool reads and how a turn ended are the server's words, in the language the
+ * request asked for. A piece of the reply is the model's: it is never worded.
+ */
+const eventOf = (event: CoachEvent, { req }: ServerResponse) => {
+  const data = JSON.stringify(event.data, (field, value: unknown) =>
+    field === 'label' || field === 'detail'
+      ? JSON.parse(written(value, req.headers['accept-language']))
+      : value,
+  )
+  return `event: ${event.event}\ndata: ${data}\n\n`
+}
 
 const KEEP_ALIVE = ': keep-alive\n\n'
 
@@ -18433,12 +18756,12 @@ async function playTurn(
       for (const piece of piecesOf(beat.write)) {
         if (closed) break
         writing += piece
-        write(eventOf({ event: 'text', data: { text: piece } }))
+        write(eventOf({ event: 'text', data: { text: piece } }, response))
         await sleep(beat.every)
       }
     } else if ('read' in beat) {
       tools.push(beat.read)
-      write(eventOf({ event: 'tool', data: { label: beat.read } }))
+      write(eventOf({ event: 'tool', data: { label: beat.read } }, response))
       keep()
     } else {
       endTurn(
@@ -18489,14 +18812,17 @@ function endTurn(
       athlete.ended = FINISHED
       addTokens(one.tokens, TURN_TOKENS)
       response.write(
-        eventOf({
-          event: 'done',
-          data: {
-            message_id: last.id,
-            unsupported_numbers: close.unsupported,
-            tokens: { ...one.tokens },
+        eventOf(
+          {
+            event: 'done',
+            data: {
+              message_id: last.id,
+              unsupported_numbers: close.unsupported,
+              tokens: { ...one.tokens },
+            },
           },
-        }),
+          response,
+        ),
       )
       break
     }
@@ -18505,23 +18831,29 @@ function endTurn(
       athlete.ended = { end: 'max_tokens', sentence: COACH_SAYS.maxTokens }
       addTokens(one.tokens, TURN_TOKENS)
       response.write(
-        eventOf({
-          event: 'stopped',
-          data: { reason: 'max_tokens', detail: COACH_SAYS.maxTokens },
-        }),
+        eventOf(
+          {
+            event: 'stopped',
+            data: { reason: 'max_tokens', detail: COACH_SAYS.maxTokens },
+          },
+          response,
+        ),
       )
       break
     case 'rate_limited':
       // A provider's failure stores nothing of the answer: the turn stays unfinished.
       response.write(
-        eventOf({
-          event: 'error',
-          data: {
-            kind: 'rate_limited',
-            detail: COACH_SAYS.rateLimited,
-            retry_after_seconds: 45,
+        eventOf(
+          {
+            event: 'error',
+            data: {
+              kind: 'rate_limited',
+              detail: COACH_SAYS.rateLimited,
+              retry_after_seconds: 45,
+            },
           },
-        }),
+          response,
+        ),
       )
       break
     case 'cut':
@@ -18545,40 +18877,51 @@ function replayTurn(
   response.writeHead(200, STREAM_HEADERS)
   for (const reply of replies) {
     if (reply.text !== '') {
-      response.write(eventOf({ event: 'text', data: { text: reply.text } }))
+      response.write(
+        eventOf({ event: 'text', data: { text: reply.text } }, response),
+      )
     }
   }
   const ended = athlete.ended
   const last = replies.at(-1)
   if (ended?.end === 'end' && last !== undefined) {
     response.write(
-      eventOf({
-        event: 'done',
-        data: {
-          message_id: last.id,
-          unsupported_numbers: last.unsupported_numbers,
-          tokens: { ...one.tokens },
+      eventOf(
+        {
+          event: 'done',
+          data: {
+            message_id: last.id,
+            unsupported_numbers: last.unsupported_numbers,
+            tokens: { ...one.tokens },
+          },
         },
-      }),
+        response,
+      ),
     )
   } else if (ended !== null && ended !== undefined && ended.end !== 'end') {
     if (ended.end === 'refused') {
       response.write(
-        eventOf({
-          event: 'error',
-          data: {
-            kind: 'refused',
-            detail: COACH_SAYS.refused,
-            retry_after_seconds: null,
+        eventOf(
+          {
+            event: 'error',
+            data: {
+              kind: 'refused',
+              detail: COACH_SAYS.refused,
+              retry_after_seconds: null,
+            },
           },
-        }),
+          response,
+        ),
       )
     } else {
       response.write(
-        eventOf({
-          event: 'stopped',
-          data: { reason: ended.end, detail: ended.sentence ?? '' },
-        }),
+        eventOf(
+          {
+            event: 'stopped',
+            data: { reason: ended.end, detail: ended.sentence ?? '' },
+          },
+          response,
+        ),
       )
     }
   }
@@ -18650,14 +18993,17 @@ function coachTurn(
     setTimeout(() => {
       if (response.writableEnded || response.destroyed) return
       response.write(
-        eventOf({
-          event: 'error',
-          data: {
-            kind: 'ceiling',
-            detail: COACH_SAYS.ceiling,
-            retry_after_seconds: null,
+        eventOf(
+          {
+            event: 'error',
+            data: {
+              kind: 'ceiling',
+              detail: COACH_SAYS.ceiling,
+              retry_after_seconds: null,
+            },
           },
-        }),
+          response,
+        ),
       )
       response.end()
     }, 600)
@@ -19588,6 +19934,7 @@ function answer(
   recordingScene: RecordingScene,
   steadyScene: SteadyScene | null,
   checkInScene: CheckInScene,
+  conditionsScene: ConditionsScene,
   benchmarkScene: BenchmarkScene,
 ): { status: number; body?: unknown } | undefined {
   const route = `${method} ${url.pathname}`
@@ -19603,7 +19950,28 @@ function answer(
       planScene,
       recordingScene,
     )
-    return found ? { status: 200, body: found } : NO_SUCH_ACTIVITY
+    return found
+      ? {
+          status: 200,
+          body: withConditions(found, conditionsScene, checkInScene, planScene),
+        }
+      : NO_SUCH_ACTIVITY
+  }
+  const conditioned = A_CONDITIONS.exec(route)
+  if (conditioned) {
+    return sayConditions(
+      activity(
+        activityIdOf(conditioned[1] ?? ''),
+        scene,
+        sportScene,
+        weightingSet(inputs, sportScene, history),
+        planScene,
+      ),
+      sent,
+      conditionsScene,
+      checkInScene,
+      planScene,
+    )
   }
   const wentHow = A_CHECK_IN.exec(route)
   if (wentHow) {
@@ -19618,6 +19986,7 @@ function answer(
       ),
       sent,
       checkInScene,
+      planScene,
     )
   }
   const recorded = A_RECORDING.exec(route)
@@ -19705,7 +20074,11 @@ function answer(
     )
   }
   const chosen = A_CHOICE.exec(route)
-  if (chosen) return choose(chosen[1] ?? '', sent, scene)
+  if (chosen) {
+    return choose(chosen[1] ?? '', sent, scene, (found) =>
+      withConditions(found, conditionsScene, checkInScene, planScene),
+    )
+  }
   const removal = A_REMOVAL.exec(route)
   if (removal) return removeUpload(removal[1] ?? '', filesScene)
   const raceAsked = A_RACE_DAY.exec(route)
@@ -20054,6 +20427,7 @@ export function mockBackend(): Plugin {
             recordingSceneOf(request.headers.referer),
             steadySceneOf(request.headers.referer),
             checkInSceneOf(request.headers.referer),
+            conditionsSceneOf(request.headers.referer),
             benchmarkSceneOf(request.headers.referer),
           )
           if (found === undefined) {

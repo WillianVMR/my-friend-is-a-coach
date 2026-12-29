@@ -7,8 +7,8 @@ it still runs on the new schema (spec 5.4).
 The downgrade drops the table, and every series with it: the days they were started and ended
 cannot be worked out again.
 
-Revision ID: 0049
-Revises: 0047
+Revision ID: 0050
+Revises: 0049
 Create Date: 2026-12-29
 """
 
@@ -17,8 +17,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0049"
-down_revision: str | Sequence[str] | None = "0047"
+revision: str = "0050"
+down_revision: str | Sequence[str] | None = "0049"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

@@ -15,7 +15,10 @@ accepted yet:
 - beside a range, how much some athletes take with practice comes from the same
   column, where the file has it, and never where the lower end is enough.
 
-It is worked out when asked and stored nowhere. Pure: no table, no clock.
+`taken_an_hour` says what was taken during a workout as grams an hour (step F2). It is set
+beside the target and judged against nothing.
+
+Both are worked out when asked and stored nowhere. Pure: no table, no clock.
 """
 
 from collections.abc import Sequence
@@ -151,3 +154,11 @@ def target(
         practised_up_to_g_per_hour=None if practised is None else practised.value,
         by_brick=by_brick,
     )
+
+
+def taken_an_hour(grams: int | None, moving_seconds: int | None) -> int | None:
+    """The grams an hour that `grams` taken over a workout's moving time make, to the nearest
+    whole gram, a half going up as a target's; None without either, or with no time."""
+    if grams is None or moving_seconds is None or moving_seconds <= 0:
+        return None
+    return nearest_whole(grams * SECONDS_IN_AN_HOUR / moving_seconds)

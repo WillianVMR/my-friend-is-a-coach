@@ -1,7 +1,7 @@
 {
   "state": "given",
   "not_asked": null,
-  "groups": ["rating"],
+  "groups": ["rating", "fuel"],
   "rating": {
     "effort_min": 1,
     "effort_max": 10,
@@ -20,6 +20,25 @@
     "reason_after": ["poor", "weak"],
     "reason_at_once": false,
     "answer": { "effort": 7, "feel": "good", "reasons": [] }
+  },
+  "fuel": {
+    "carbs_min": 0,
+    "carbs_max": 2000,
+    "gut_min": 0,
+    "gut_max": 10,
+    "answer": { "carbs_g": 105, "gut": 2 },
+    "taken_g_per_hour": 70,
+    "target": {
+      "kind": "range",
+      "low_g_per_hour": 30,
+      "high_g_per_hour": 60,
+      "low_g": 45,
+      "high_g": 90,
+      "lower_end_enough": false,
+      "mix_above_g_per_hour": null,
+      "practised_up_to_g_per_hour": null,
+      "by_brick": false
+    }
   },
   "answered_at": "2026-11-24T18:20:00Z",
   "changes": "Kept with this workout. It changes nothing in your plan."

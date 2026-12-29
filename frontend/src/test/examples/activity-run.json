@@ -52,5 +52,13 @@
     "time_ratio": 0.927273,
     "load_ratio": 1.058182
   },
-  "unplanned": false
+  "unplanned": false,
+  "conditions": {
+    "temperature_c": 23,
+    "temperature_source": "device",
+    "altitude_m": 812,
+    "hot": { "marked": false, "by": null, "removed": false },
+    "at_altitude": { "marked": false, "by": null, "removed": false },
+    "said": { "hot": null, "at_altitude": null, "temperature_c": null }
+  }
 }

@@ -80,7 +80,7 @@ def store_rides(engine: Engine, *, theirs: bool = True) -> None:
             )
 
         # Measured. 4.76 under the defaults.
-        store(ride(), 4.5, icu_warmup_time=625, icu_cooldown_time=75)
+        store(ride(), 4.5, icu_warmup_time=525, icu_cooldown_time=45)
         # -4.48, of 140 bpm then 134; theirs of the other sign. One length is a text.
         store(ride(second_bpm=134.0), 1.0, icu_warmup_time="625", icu_cooldown_time=75)
         # 80 minutes, 4.76, with no value of theirs, though both lengths are there.
@@ -89,15 +89,15 @@ def store_rides(engine: Engine, *, theirs: bool = True) -> None:
         holed = ride()
         holed["heart_rate"][1500:1800] = [NAN] * 300
         store(holed, "4.5")
-        # Holes: a gap, 100 s in which the distance went on for 800 m.
+        # Holes: a gap, 100 s in which the distance went on for 800 m. One length alone.
         gone_on = ride()
         gone_on["time"] = [one if one < 2000 else one + 100 for one in gone_on["time"]]
         gone_on["distance"] = [8.0 * one for one in gone_on["time"]]
-        store(gone_on)
+        store(gone_on, icu_warmup_time=625)
         # Too short: 45 minutes, so 35 kept.
         store(ride(45), 20.0, icu_warmup_time=625, icu_cooldown_time=-75)
-        # Not steady: the halves 7.5% apart. One length alone.
-        store(ride(second_watts=185.0), icu_warmup_time=625)
+        # Not steady: the halves 7.5% apart, over the lengths its record names too.
+        store(ride(second_watts=185.0), icu_warmup_time=600, icu_cooldown_time=0)
         # No heart rate, and none that is a reading.
         store({"time": ride()["time"], "power": ride()["power"]}, 4.0)
         store({**ride(), "heart_rate": [20.0] * 3000})
@@ -148,9 +148,14 @@ def store_rides(engine: Engine, *, theirs: bool = True) -> None:
 # The second is as far below zero, never nearer than -2.19 (warm-up 0, cool-down 10), which is
 # 3.19 from 1.0. The sixth never passes 4.76, which is far from 20.
 #
-# The lengths named: numbers and not negative on the first, the third and the one with no
-# streams; only the first has a value of theirs and a recording. 2,300 s from 625 to 2,925: the
-# first 1,150 at 140, the others 25 at 140 and 1,125 at 147, a mean of 146.85: 4.66, within 1.
+# The lengths named: numbers and not negative on the first, the third, the uneven one and the
+# one with no streams; only the first has a value of theirs and a recording. 2,430 s from 525 to
+# 2,955: the first 1,215 at 140, the others 60 at 140 and 1,155 at 147, a mean of 146.65: 4.54,
+# within 1.
+#
+# The steady ones over those lengths: the one with no streams is not asked, so 3. The first keeps
+# 2,430 s, over the 2,400, all at 200 W: measured, 4.54 again. The third keeps its 80 minutes and
+# is measured, with no value of theirs. The uneven one's halves, from 600, are 200 and 185 W.
 EXPECTED = """\
 1. The rides on the trainer with measured power that count.
   Rides: 11
@@ -182,8 +187,11 @@ EXPECTED = """\
   warm-up 20 min, cool-down 0 min: compared 3; within 1 point: 0; within 2: 1
   warm-up 20 min, cool-down 5 min: compared 3; within 1 point: 1; within 2: 1
   warm-up 20 min, cool-down 10 min: compared 3; within 1 point: 1; within 2: 1
-6. With the warm-up and the cool-down each record names (icu_warmup_time, icu_cooldown_time; the names are guesses): rides whose record holds both as numbers: 3. Ours over those lengths, with no other limit, against Intervals.icu's:
+6. With the warm-up and the cool-down each record names (icu_warmup_time, icu_cooldown_time): rides whose record holds both as numbers: 4. Ours over those lengths, with no other limit, against Intervals.icu's:
   Over the lengths each record names, rides compared: 1; within 1 point: 1, over 1 to 2: 0, over 2 to 5: 0, over 5: 0; of opposite signs: 0
+7. Ours on the rides that are steady by our own limits, the default ones, with the warm-up and the cool-down each record names in place of ours, against Intervals.icu's:
+  Rides asked, those with a time, a power and a heart-rate stream whose record names both lengths: 3; measured: 2
+  On the steady rides, over the lengths each record names, rides compared: 1; within 1 point: 1, over 1 to 2: 0, over 2 to 5: 0, over 5: 0; of opposite signs: 0
 Finished: every line above was printed, and nothing was written to the database.
 """  # noqa: E501
 
@@ -277,6 +285,53 @@ def test_a_ride_that_agrees_only_over_the_lengths_its_record_names(engine: Engin
     assert report.under_defaults == Against(1, Counter({3: 1}), 1)
     # The same lengths on the grid.
     assert report.on_the_grid[10, 10] == report.over_lengths
+    # Its 2,400 s between them are the least kept and steady, so it is measured there too.
+    assert (report.steady_asked, report.steady_measured) == (1, 1)
+    assert report.steady_over_lengths == report.over_lengths
+
+
+def uneven() -> Channels:
+    """Halves of 200 and 185 W, 7.5% apart, from the tenth minute on."""
+    return ride(second_watts=185.0)
+
+
+def with_a_dropout() -> Channels:
+    """100 s of 2,400 with no heart rate: under a tenth, and flagged."""
+    channels = ride()
+    channels["heart_rate"][1500:1600] = [NAN] * 100
+    return channels
+
+
+@pytest.mark.db
+@pytest.mark.parametrize("channels", [uneven(), with_a_dropout(), ride(49)])
+def test_a_ride_not_steady_by_our_limits_is_asked_and_not_compared(
+    engine: Engine, channels: Channels
+) -> None:
+    """The last keeps 39 minutes after the ten its record names. Each is compared where no limit
+    is asked."""
+    named: dict[str, Any] = {"icu_warmup_time": 600, "icu_cooldown_time": 0}
+    with engine.begin() as connection:
+        athlete = uuid.uuid7()
+        connection.execute(
+            text("insert into athlete (id, name) values (:id, 'Test Athlete')"), {"id": athlete}
+        )
+        add(
+            connection,
+            athlete,
+            "bike",
+            DAY,
+            channels,
+            measured=True,
+            indoor=True,
+            decoupling=4.8,
+            **named,
+        )
+
+    report = run_check(engine, out=io.StringIO())
+
+    assert report.over_lengths.compared == 1
+    assert (report.steady_asked, report.steady_measured) == (1, 0)
+    assert report.steady_over_lengths == Against()
 
 
 @pytest.mark.db
@@ -301,6 +356,8 @@ def test_it_prints_counts_only(engine: Engine) -> None:
         "4.7",
         "20.0",
         "3000",
+        "525",
+        "45",
         "625",
         "75",
     ):
@@ -328,7 +385,9 @@ def test_without_a_value_of_theirs_ours_are_counted_all_the_same(engine: Engine)
 
     assert (report.rides, report.with_theirs, report.outcomes["measured"]) == (11, 0, 3)
     assert report.under_defaults == report.whole_recording == report.over_lengths == Against()
-    assert report.with_lengths == 3
+    assert report.with_lengths == 4
+    assert (report.steady_asked, report.steady_measured) == (3, 2)
+    assert report.steady_over_lengths == Against()
     assert report.on_the_grid == {lengths: Against() for lengths in GRID}
     assert out.getvalue().splitlines()[4:11] == EXPECTED.splitlines()[4:11]
 

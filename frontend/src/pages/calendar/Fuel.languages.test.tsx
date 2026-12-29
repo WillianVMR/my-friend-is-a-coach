@@ -2,6 +2,7 @@ import { screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import type { FuelSaid } from '../../api/types'
 import { loggedIn, stubBackend } from '../../test/backend'
+import { checkInRoute } from '../../test/checkIn'
 import { coachOffRoutes } from '../../test/coach'
 import { planSessionExample } from '../../test/examples'
 import { accountLanguageRoutes, speaking } from '../../test/language'
@@ -71,6 +72,7 @@ describe.each([
       ...coachOffRoutes,
       [`GET /api/v1/plan/sessions/${planSessionExample.id}`]: () =>
         Response.json({ ...planSessionExample, fuel }),
+      ...checkInRoute(planSessionExample.done!.activity_id),
     })
     renderApp(`/calendar/planned/${planSessionExample.id}`)
     const region = await screen.findByRole('region', { name: said.heading })
