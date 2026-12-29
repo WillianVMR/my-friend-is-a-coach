@@ -2,23 +2,13 @@ import { expect, it } from 'vitest'
 import { availabilityExample } from '../../test/examples'
 import { speaking } from '../../test/language'
 import { standingAlone, weekdayNow } from '../planning/words'
-import { WEEKDAY_NAMES, WEEKDAYS } from './weekdays'
+import { WEEKDAYS } from './weekdays'
 
 /** The weekdays of Settings: their order, by id, and how one is said. */
 
 it('stand in the order the server gives them, Monday first, whatever is spoken', () => {
   speaking('pt')
   expect(WEEKDAYS).toEqual(availabilityExample.week.map(({ day }) => day))
-  // The coach's cards read these, in English.
-  expect(WEEKDAYS.map((day) => WEEKDAY_NAMES[day])).toEqual([
-    'Monday',
-    'Tuesday',
-    'Wednesday',
-    'Thursday',
-    'Friday',
-    'Saturday',
-    'Sunday',
-  ])
 })
 
 it.each([

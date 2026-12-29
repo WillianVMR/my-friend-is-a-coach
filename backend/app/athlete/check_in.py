@@ -3,8 +3,10 @@ what they took during it (spec 4.1).
 
 A check-in, one an activity, stored in `activity_check_in`. It is health data: no value of
 an answer stands in a log line, an error or a refusal's sentence. The weekly rules read the
-effort (`app.adaptation.weekly.EFFORT_HOLDS`) when they are worked out, and nothing reads the
-feel, the reasons or what was taken; no load reads any of it, so a write rebuilds nothing.
+effort (`app.adaptation.weekly.EFFORT_HOLDS`) when they are worked out. Nothing reads the feel
+or what was taken. Of the reasons, a workout's conditions read whether heat is among them, for
+a mark that changes no number (`app.athlete.conditions`). No load reads any of it, so a write
+rebuilds nothing.
 
 What was taken is no answer to how it went. A row with neither an effort nor a feel
 (`is_rated`) is read, wherever a rating is read, as no row: `held_by` and `answers_of` pass it

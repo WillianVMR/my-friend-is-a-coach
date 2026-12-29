@@ -779,6 +779,13 @@ def test_a_draft_read_in_another_language_is_there_with_its_reasons_worded(
         assert reasons_of(stored["draft"]["before"]) == REASONS_SAID["en"]
 
 
+# `NEWER_DRAFT`, as the refusal says it.
+NEWER_SAID = {
+    "pt": "Um rascunho mais recente substituiu este",
+    "es": "Un borrador más reciente reemplazó a este",
+}
+
+
 @pytest.mark.parametrize("language", ["pt", "es"])
 def test_a_draft_used_in_another_language_is_written_as_in_english(
     api: TestClient, drafting: Drafting, engine: Engine, language: str
@@ -790,7 +797,7 @@ def test_a_draft_used_in_another_language_is_written_as_in_english(
     api.headers["Accept-Language"] = language
 
     # Which draft is the newest is known in any language.
-    assert refused(use(api, conversation, older)) == (409, NEWER_DRAFT)
+    assert refused(use(api, conversation, older)) == (409, NEWER_SAID[language])
     response = use(api, conversation, row)
 
     assert response.status_code == 200, response.text

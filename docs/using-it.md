@@ -155,6 +155,18 @@ is no copy of anything, and either can be taken back. A choice holds through eve
 later sync. Two recordings the rules did not link cannot be joined by hand: delete
 the extra one at Intervals.icu, and the next sync stops counting it.
 
+## The conditions of a workout
+
+The page of a workout has a part **Conditions**, under its numbers. It says the temperature and
+whose it is, and for a workout outdoors its mean altitude. A temperature by the device is the
+warmth of the device itself, so a watch on your wrist or a computer in the sun reads high. If you
+know better, type yours under **Temperature you measured, °C**, in whole degrees, and it is shown
+in place of the other.
+
+**Mark as hot** and **Mark as at altitude** keep a note on the workout. If you gave heat as a
+reason under **How it went**, it is marked hot already. You can remove a mark, and what you say
+wins. A mark changes no number of your training.
+
 ## What an activity's recording shows
 
 Open a workout from the **Calendar**. Under its numbers, **Recording** draws what your

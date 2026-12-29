@@ -8,7 +8,6 @@ import {
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
 import {
-  countOf,
   formatChange,
   formatDay,
   formatFactor,
@@ -16,6 +15,11 @@ import {
   formatPace,
   formatShare,
 } from '../../format'
+import { useWords } from '../../words/useLanguage'
+import { outlineWords } from '../planning/outlineWords'
+import { checksWords } from './checksWords'
+import { gradeAdjustedPaceCheckWords } from './gradeAdjustedPaceCheckWords'
+import { recoveryWords } from './recoveryWords'
 import { Marked } from './RidesCheckSection'
 import styles from './statistics.module.css'
 
@@ -29,13 +33,14 @@ import styles from './statistics.module.css'
  * compares two numbers.
  */
 export function GradeAdjustedPaceCheckSection() {
+  const words = useWords(gradeAdjustedPaceCheckWords)
   const headingId = useId()
   const check = useDataCheck()
 
   return (
     <section aria-labelledby={headingId} className={styles.check}>
       <h3 id={headingId} className={styles.checkHeading}>
-        Data check: grade-adjusted pace
+        {words.heading}
       </h3>
       {check.isPending ? (
         <Pending />
@@ -59,92 +64,74 @@ const isOutside = (run: GradeAdjustedRunCheck) =>
   run.load_on_graded_distance_agrees === false
 
 function GradeAdjusted({ check }: { check: GradeAdjustedPaceCheck }) {
+  const words = useWords(gradeAdjustedPaceCheckWords)
+  const { loadsAgreeing } = useWords(checksWords)
   const [all, setAll] = useState(false)
   const outside = check.runs.filter(isOutside)
-  const paceWithin = `within ${formatShare(check.pace_tolerance_share)}`
-  const loadWithin = `within ${formatShare(check.load_tolerance_share)} or ${check.load_tolerance_points} points`
+  const paceShare = formatShare(check.pace_tolerance_share)
+  const loadShare = formatShare(check.load_tolerance_share)
+  const points = check.load_tolerance_points
+  const loads = ({ agreeing, compared }: Count) =>
+    compared === 0
+      ? words.noLoadCompared
+      : loadsAgreeing(agreeing, compared, loadShare, points)
 
   return (
     <>
-      <p className={styles.lede}>
-        Each run outdoors is compared with Intervals.icu&apos;s grade-adjusted
-        pace: ours is the run&apos;s pace over our grade factor. Paces agree
-        within {formatShare(check.pace_tolerance_share)} of
-        Intervals.icu&apos;s. Where a run carries Intervals.icu&apos;s load from
-        pace, our formula is worked out with the threshold pace Intervals.icu
-        recorded on it, on the recorded distance and on the distance with our
-        grade factor; loads agree within{' '}
-        {formatShare(check.load_tolerance_share)} or{' '}
-        {check.load_tolerance_points} points of Intervals.icu&apos;s, whichever
-        is more. It is counted, and nothing is asked of it.
-      </p>
+      <p className={styles.lede}>{words.lede(paceShare, loadShare, points)}</p>
 
-      <div
-        role="group"
-        aria-label="Grade-adjusted runs that agree with Intervals.icu"
-      >
+      <div role="group" aria-label={words.counts}>
         <dl className={styles.verdicts}>
           <div className={styles.verdict}>
-            <dt>Paces</dt>
-            <dd>{agreeing(check.paces, paceWithin, 'pace')}</dd>
-          </div>
-          <div className={styles.verdict}>
-            <dt>Loads on the recorded distance</dt>
+            <dt>{words.paces}</dt>
             <dd>
-              {agreeing(check.loads_on_recorded_distance, loadWithin, 'load')}
+              {check.paces.compared === 0
+                ? words.noPaceCompared
+                : words.pacesAgreeing(
+                    check.paces.agreeing,
+                    check.paces.compared,
+                    paceShare,
+                  )}
             </dd>
           </div>
           <div className={styles.verdict}>
-            <dt>Loads on the distance with our factor</dt>
-            <dd>
-              {agreeing(check.loads_on_graded_distance, loadWithin, 'load')}
-            </dd>
+            <dt>{words.loadsOnRecordedDistance}</dt>
+            <dd>{loads(check.loads_on_recorded_distance)}</dd>
+          </div>
+          <div className={styles.verdict}>
+            <dt>{words.loadsOnGradedDistance}</dt>
+            <dd>{loads(check.loads_on_graded_distance)}</dd>
           </div>
         </dl>
       </div>
 
       {check.runs.length === 0 ? (
-        <p className={styles.empty}>No run to compare yet.</p>
+        <p className={styles.empty}>{words.noneYet}</p>
       ) : (
         <>
           {all || outside.length > 0 ? (
             <div className={styles.tableFrame}>
               <RunsTable
-                caption={all ? 'All runs compared' : 'Runs outside a tolerance'}
-                within={formatShare(check.pace_tolerance_share)}
+                caption={all ? words.all : words.outside}
+                share={paceShare}
                 runs={all ? check.runs : outside}
               />
             </div>
           ) : (
-            <p className={styles.note}>No run is outside a tolerance.</p>
+            <p className={styles.note}>{words.noneOutside}</p>
           )}
           <button
             type="button"
             className={styles.quiet}
             onClick={() => setAll(!all)}
           >
-            {all
-              ? 'Show only the runs outside a tolerance'
-              : `Show all ${countOf(check.runs.length, 'run', 'runs')}`}
+            {all ? words.showOutside : words.showAll(check.runs.length)}
           </button>
         </>
       )}
     </>
   )
 }
-
-/** How many agree, as the server counted them; none compared says so. */
-function agreeing(count: Count, within: string, what: string): string {
-  if (count.compared === 0) return `No ${what} compared`
-  return `${count.agreeing} of ${count.compared} ${within}`
-}
-
-/** What stands in a cell whose number the run does not carry. */
-const NONE = 'None'
-
-/** A pace per kilometre, or none. */
-const pace = (seconds: number | null) =>
-  seconds === null ? NONE : `${formatPace(seconds)}/km`
 
 /** A load, marked when the server says it is outside, or none. */
 function Load({
@@ -154,7 +141,8 @@ function Load({
   value: number | null
   agrees: boolean | null
 }) {
-  if (value === null) return NONE
+  const { noLoad } = useWords(gradeAdjustedPaceCheckWords)
+  if (value === null) return noLoad
   return <Marked outside={agrees === false}>{formatNumber(value)}</Marked>
 }
 
@@ -165,30 +153,38 @@ function Load({
  */
 function RunsTable({
   caption,
-  within,
+  share,
   runs,
 }: {
   caption: string
-  within: string
+  /** How far apart two paces that agree may be, already formatted. */
+  share: string
   runs: GradeAdjustedRunCheck[]
 }) {
+  const words = useWords(gradeAdjustedPaceCheckWords)
+  const { ours, within, untitledRun } = useWords(checksWords)
+  const { yes, no } = useWords(outlineWords)
+  const { day: dayLabel } = useWords(recoveryWords)
+  /** A pace per kilometre, or none. */
+  const pace = (seconds: number | null) =>
+    seconds === null ? words.noPace : `${formatPace(seconds)}/km`
   return (
     <table className={styles.table}>
       <caption>{caption}</caption>
       <thead>
         <tr>
-          <th scope="col">Day</th>
+          <th scope="col">{dayLabel}</th>
           <th scope="col" className={styles.name}>
-            Run
+            {words.run}
           </th>
-          <th scope="col">Pace difference</th>
-          <th scope="col">Within {within}</th>
-          <th scope="col">Grade factor</th>
-          <th scope="col">Ours</th>
+          <th scope="col">{words.paceDifference}</th>
+          <th scope="col">{within(share)}</th>
+          <th scope="col">{words.gradeFactor}</th>
+          <th scope="col">{ours}</th>
           <th scope="col">Intervals.icu</th>
-          <th scope="col">Intervals.icu load from pace</th>
-          <th scope="col">Load, recorded distance</th>
-          <th scope="col">Load, distance with our factor</th>
+          <th scope="col">{words.intervalsLoad}</th>
+          <th scope="col">{words.loadOnRecordedDistance}</th>
+          <th scope="col">{words.loadOnGradedDistance}</th>
         </tr>
       </thead>
       <tbody>
@@ -201,12 +197,12 @@ function RunsTable({
                 target="_blank"
                 rel="noreferrer"
               >
-                {run.name ?? 'Untitled run'}
+                {run.name ?? untitledRun}
               </a>
             </td>
             <td>
               {run.pace_difference === null ? (
-                NONE
+                words.noDifference
               ) : (
                 <Marked outside={run.pace_agrees === false}>
                   {formatChange(run.pace_difference)} s/km
@@ -214,14 +210,18 @@ function RunsTable({
               )}
             </td>
             <td>
-              {run.pace_agrees === null ? NONE : run.pace_agrees ? 'Yes' : 'No'}
+              {run.pace_agrees === null
+                ? words.noVerdict
+                : run.pace_agrees
+                  ? yes
+                  : no}
             </td>
             <td>{formatFactor(run.grade_factor)}</td>
             <td>{pace(run.grade_adjusted_pace)}</td>
             <td>{pace(run.intervals_grade_adjusted_pace)}</td>
             <td>
               {run.intervals_pace_load === null
-                ? NONE
+                ? words.noLoad
                 : formatNumber(run.intervals_pace_load)}
             </td>
             <td>

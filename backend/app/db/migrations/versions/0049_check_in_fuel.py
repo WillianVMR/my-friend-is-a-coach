@@ -7,10 +7,10 @@ a row that holds these alone as an answer with nothing in it.
 
 The downgrade drops both, with what was logged in them: it cannot be worked out again. Before
 that it deletes every row with neither an effort nor a feel, one of what was taken alone,
-because the code of version 0047 reads any row as an answer given.
+because the code of version 0048 reads any row as an answer given.
 
-Revision ID: 0050
-Revises: 0047
+Revision ID: 0049
+Revises: 0048
 Create Date: 2026-12-29
 """
 
@@ -19,8 +19,8 @@ from collections.abc import Sequence
 import sqlalchemy as sa
 from alembic import op
 
-revision: str = "0050"
-down_revision: str | Sequence[str] | None = "0047"
+revision: str = "0049"
+down_revision: str | Sequence[str] | None = "0048"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

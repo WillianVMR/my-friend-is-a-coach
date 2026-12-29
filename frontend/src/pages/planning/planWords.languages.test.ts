@@ -22,14 +22,12 @@ import { brickWords } from './sessionWords'
 import {
   BRIEF_BY,
   DOUBLE_DAY_NAME,
-  doublesLeftOutSentence,
   doublesLeftOutSentenceNow,
   keyTemplateName,
   keyTemplateNameNow,
   KIND_NAMES,
   laterEventInWords,
   laterEventInWordsNow,
-  leftOutSentence,
   leftOutSentenceNow,
   levelInLineNow,
   levelName,
@@ -45,9 +43,6 @@ import {
   planMarkerBesideEventSentenceNow,
   planMarkerSentence,
   planMarkerSentenceNow,
-  SET_BY_LABEL,
-  SET_BY_NAMES,
-  SPORT_NAMES,
   standingAlone,
   TEST_NAMES,
   testWeekLine,
@@ -411,11 +406,11 @@ describe('a template and a session', () => {
 })
 
 /**
- * What Settings, the coach's cards, and Planning's editor and report still
- * read. A day inside such a sentence is `format.ts`'s, in the language spoken.
+ * What `words.ts` keeps in English under names of its own. A day inside such a
+ * sentence is `format.ts`'s, in the language spoken.
  */
 describe.each(LANGUAGES)(
-  'with %s spoken, a name not worded yet',
+  'with %s spoken, a name kept in English',
   (language) => {
     it('is English still, from a map', () => {
       speaking(language)
@@ -430,14 +425,6 @@ describe.each(LANGUAGES)(
         recovery: 'Recovery',
         taper: 'Taper',
       })
-      expect(SET_BY_LABEL).toBe('Target load set by')
-      expect(SET_BY_NAMES).toEqual({
-        progression: "the plan's progression",
-        ramp: 'the limit on fitness gain',
-        ceiling: 'the most your availability holds',
-        brief: "this week's brief",
-      })
-      expect(SPORT_NAMES).toEqual({ bike: 'Bike', run: 'Run', swim: 'Swim' })
       expect(DOUBLE_DAY_NAME).toBe('Double threshold day')
       expect(BRIEF_BY).toEqual({
         athlete: "Set by you in this week's brief",
@@ -463,12 +450,6 @@ describe.each(LANGUAGES)(
 
     it('is English still, from a function', () => {
       speaking(language)
-      expect(leftOutSentence(LEFT_OUT)).toMatch(
-        /’s brick \(bike, then run\) is not in this week\. Made up\.$/,
-      )
-      expect(doublesLeftOutSentence({ day: 'mon', sentence: 'Made up.' })).toBe(
-        'Monday’s double threshold day is not in this week. Made up.',
-      )
       expect(keyTemplateName({ name: 'Made up', long: true })).toBe(
         'Made up (long session)',
       )

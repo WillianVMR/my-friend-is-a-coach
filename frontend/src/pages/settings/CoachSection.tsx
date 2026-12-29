@@ -14,7 +14,7 @@ import styles from './settings.module.css'
  *
  * The server says all of it. The section shows it as given, works nothing
  * out, and writes nothing. What talking to the coach sends is the server's
- * list, in English whatever is spoken until the coach's panel is worded.
+ * list, which it words in the language of the request.
  */
 export function CoachSection() {
   const words = useWords(coachWords)

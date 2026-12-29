@@ -1278,6 +1278,41 @@ export interface ActivityDetail {
   planned: ActivityPlanned | null
   /** True when it is unplanned; then `planned` is null. */
   unplanned: boolean
+  conditions: ActivityConditions
+}
+
+/** Whether a session is marked, hot or at altitude, and what marked it. */
+export interface ConditionMark {
+  marked: boolean
+  /**
+   * hand: the athlete marked it. check_in: heat is a reason in its check-in. Null when it
+   * is not marked.
+   */
+  by: 'hand' | 'check_in' | null
+  /** The athlete removed the mark while something else would put it there. */
+  removed: boolean
+}
+
+/** What the athlete said of the conditions, the whole of it; null where nothing was said. */
+export interface SaidConditions {
+  /** True: marked. False: the mark removed. */
+  hot: boolean | null
+  at_altitude: boolean | null
+  temperature_c: number | null
+}
+
+/** The conditions of a workout: a record, which changes no number of the training. */
+export interface ActivityConditions {
+  /** In whole degrees Celsius. Null without one, as its source is. */
+  temperature_c: number | null
+  /** Typed by the athlete, the weather record's, or the device's own warmth. */
+  temperature_source: 'typed' | 'weather' | 'device' | null
+  /** The mean altitude in whole metres. Null without one, and indoors. */
+  altitude_m: number | null
+  /** A copy set aside has neither mark, and nothing said. */
+  hot: ConditionMark
+  at_altitude: ConditionMark
+  said: SaidConditions
 }
 
 /** Why an activity's recording is drawn or not. */

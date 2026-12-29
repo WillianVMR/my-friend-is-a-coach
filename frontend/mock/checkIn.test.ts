@@ -167,6 +167,24 @@ describe('the scenes of the check-in', () => {
     })
   })
 
+  it('marks a workout hot for heat among its reasons, and not for fuel alone', () => {
+    const page = `${PAGE}?check-in=asked`
+    const hot = () =>
+      ask<ActivityDetail>('GET', '/api/v1/activities/cut-short', page).body
+        .conditions.hot
+    const before = hot()
+    expect(before).toMatchObject({ marked: false })
+    const fuel = { carbs_g: 90, gut: null }
+    const rating = { effort: 5, feel: 'poor', reasons: ['heat'] }
+
+    ask('PUT', PATH, page, { rating: null, fuel })
+    expect(hot()).toEqual(before)
+    ask('PUT', PATH, page, { rating, fuel })
+    expect(hot()).toMatchObject({ marked: true, by: 'check_in' })
+    ask('DELETE', PATH, page)
+    expect(hot()).toEqual(before)
+  })
+
   it("refuses what was taken in the server's words", () => {
     const refused = (sent: object) => {
       const { status, body } = ask<{ detail: string }>('PUT', PATH, PAGE, sent)

@@ -42,6 +42,8 @@ def test_another_athletes_activity_is_not_found_and_not_changed(
         wait_for_lock(other, "intervals-sync", two.owner_id)
         said = two.second.post(f"{mine}/dedup", json={"choice": "alone"})
     assert (said.status_code, said.json()) == (404, NOT_FOUND)
+    marked = two.second.put(f"{mine}/conditions", json={"hot": True})
+    assert (marked.status_code, marked.json()) == (404, NOT_FOUND)
 
     assert choices(two) == 0
     assert two.owner.get(mine).json() == before
