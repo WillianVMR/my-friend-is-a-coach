@@ -2666,3 +2666,97 @@ def test_the_zone_times_arrive_empty_and_the_downgrade_drops_them(
     command.downgrade(alembic_config(migrated_database), BEFORE_ZONE_TIMES)
 
     assert _activity_table(engine) == before
+
+
+# --- what is stored of a session's conditions ---------------------------------------------------
+
+BEFORE_CONDITIONS, CONDITIONS = "0047", "0048"
+CONDITION_COLUMNS = ("average_temp", "average_weather_temp", "average_altitude")
+
+
+def _store_activities_at_0047(engine: Engine) -> dict[str, float | None]:
+    """Activities as revision 0047 holds them, with made-up payloads: for each of the three
+    fields one activity a payload, that field alone in it. What each is to be filled with."""
+    payloads: dict[str, tuple[str, float | None]] = {
+        "a number": ("21.734", 21.734),
+        "a whole number": ("24", 24.0),
+        "below zero": ("-3.5", -3.5),
+        "null": ("null", None),
+        "text": ('"21.7"', None),
+        "true or false": ("true", None),
+        "a list": ("[21.7]", None),
+    }
+    athlete_id = _store_an_athlete(engine)
+    filled: dict[str, float | None] = {"absent": None}
+    rows = [{"name": "absent", "raw": "{}"}]
+    for field in CONDITION_COLUMNS:
+        for name, (value, expected) in payloads.items():
+            filled[f"{field}: {name}"] = expected
+            rows.append({"name": f"{field}: {name}", "raw": f'{{"{field}": {value}}}'})
+    with engine.begin() as connection:
+        for row in rows:
+            connection.execute(
+                text(
+                    "insert into activity (id, athlete_id, intervals_id, sport, type, start_time, "
+                    "local_date, raw, model_version) values (:id, :athlete, :name, 'run', 'Run', "
+                    "now(), current_date, cast(:raw as jsonb), 3)"
+                ),
+                {"id": uuid.uuid7(), "athlete": athlete_id, **row},
+            )
+    return filled
+
+
+def test_migration_0048_takes_the_three_numbers_from_the_payload(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), BEFORE_CONDITIONS)
+    filled = _store_activities_at_0047(engine)
+
+    command.upgrade(alembic_config(migrated_database), CONDITIONS)
+
+    columns = {
+        column["name"]: (column["type"].compile(dialect=engine.dialect), column["nullable"])
+        for column in inspect(engine).get_columns("activity")
+    }
+    assert {columns[name] for name in CONDITION_COLUMNS} == {("DOUBLE PRECISION", True)}
+    with engine.connect() as connection:
+        rows = connection.execute(
+            text(
+                "select intervals_id, model_version, average_temp, average_weather_temp, "
+                "average_altitude from activity"
+            )
+        ).all()
+        said = connection.execute(text("select count(*) from activity_conditions")).scalar_one()
+    # Only a JSON number, as it was sent, and in its own column. No activity is due again.
+    assert {row.intervals_id: tuple(row)[1:] for row in rows} == {
+        name: (3, *(value if name.startswith(f"{field}:") else None for field in CONDITION_COLUMNS))
+        for name, value in filled.items()
+    }
+    assert said == 0
+
+
+def test_downgrade_from_0048_drops_the_columns_and_what_the_athlete_said(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), BEFORE_CONDITIONS)
+    _store_activities_at_0047(engine)
+    before = _activity_table(engine)
+    command.upgrade(alembic_config(migrated_database), CONDITIONS)
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "insert into activity_conditions (activity_id, hot, said_at) "
+                "select id, true, now() from activity"
+            )
+        )
+
+    command.downgrade(alembic_config(migrated_database), BEFORE_CONDITIONS)
+
+    assert _activity_table(engine) == before
+    assert "activity_conditions" not in inspect(engine).get_table_names()
+
+    # It works again, and what was said is gone.
+    command.upgrade(alembic_config(migrated_database), CONDITIONS)
+    with engine.connect() as connection:
+        said = connection.execute(text("select count(*) from activity_conditions")).scalar_one()
+    assert said == 0

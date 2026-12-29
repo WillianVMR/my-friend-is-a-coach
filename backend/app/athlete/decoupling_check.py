@@ -20,14 +20,28 @@ here from the stored streams, by the stream checks' own functions (`app.athlete.
 The distance is read for the gaps alone.
 
 Intervals.icu's value is read from the stored payload (`raw`), under `decoupling` and only
-where it is a JSON number. Whether real records carry that name is a guess: nothing in this
-repository has seen it, and the command says how many do. It is taken as a percent, above
-zero where the heart rate rose against the power.
+where it is a JSON number. The name was a guess until the command's first run, which found it
+on nearly every record; the command still says how many hold it. It is taken as a percent,
+above zero where the heart rate rose against the power.
 
 A ride has streams when its time channel holds a sample and its power channel is as long.
 Ours is held against theirs twice: under the default limits, and over the whole recording
-with no limit at all, no warm-up left out and no flag looked at, which is nearest to how
-theirs is made. A difference on the edge of a band is in the nearer one.
+with no limit at all, no warm-up left out and no flag looked at. A difference on the edge of a
+band is in the nearer one.
+
+The whole recording was the first guess at how theirs is made, and the first run did not bear
+it out, which is what parts 5 and 6 are for. Intervals.icu may leave out a warm-up and a
+cool-down of its own, so ours is held against theirs over the recording less each pair of a
+grid of lengths, and then less the two lengths each record names for itself, where it names
+them. Those are read from `raw` as theirs is, under `icu_warmup_time` and
+`icu_cooldown_time`. Both names were guesses until the second run, which found them on every
+record; the command says how many records hold both, and no value of either.
+
+The second run did not bear that out either: with the same seconds left out the two numbers are
+still apart. With no other limit most of the rides held together are not steady by ours, and
+there a small difference of method moves the number by points. So part 7 holds ours against
+theirs on the rides that are steady by the default limits, with the two lengths each record
+names in place of our own warm-up and cool-down.
 """
 
 import sys
@@ -51,8 +65,15 @@ from app.db.session import create_db_engine
 from app.ingestion.encoding import decode_samples
 from app.settings import Settings, get_settings
 
-# Where Intervals.icu's own value may be in the stored record. A guess.
+# Where Intervals.icu's own value is in the stored record. The name was a guess until the
+# command's first run, which found it on nearly every record.
 THEIRS = "decoupling"
+
+# Where the seconds Intervals.icu left out of one activity may be in the stored record: its
+# warm-up and its cool-down. Both names were guesses until the command's second run, which found
+# them on every record.
+THEIR_WARM_UP = "icu_warmup_time"
+THEIR_COOL_DOWN = "icu_cooldown_time"
 
 # The whole recording, with nothing asked of it.
 NO_LIMITS = Limits(
@@ -62,6 +83,15 @@ NO_LIMITS = Limits(
     halves_apart_max=inf,
     variability_max=inf,
 )
+
+# The recording less a warm-up and a cool-down, by their minutes, in the order printed.
+GRID: dict[tuple[int, int], Limits] = {
+    (warm_up, cool_down): replace(
+        NO_LIMITS, warm_up_seconds=60 * warm_up, cool_down_seconds=60 * cool_down
+    )
+    for warm_up in (0, 5, 10, 15, 20)
+    for cool_down in (0, 5, 10)
+}
 
 # Each limit changed alone, the others at their defaults: its name, and each value in words.
 VARIANTS: dict[str, dict[str, Limits]] = {
@@ -120,6 +150,10 @@ class Against:
         # Zero has no sign, so it is opposite to nothing.
         self.opposite += ours < 0 < theirs or theirs < 0 < ours
 
+    def within(self, points: int) -> int:
+        """How many are no further apart than one of the bands' edges."""
+        return sum(self.bands[n] for n in range(BAND_EDGES.index(points) + 1))
+
 
 @dataclass
 class DecouplingReport:
@@ -134,13 +168,30 @@ class DecouplingReport:
     )
     under_defaults: Against = field(default_factory=Against)
     whole_recording: Against = field(default_factory=Against)
+    # By the minutes of warm-up and of cool-down left out.
+    on_the_grid: dict[tuple[int, int], Against] = field(
+        default_factory=lambda: {lengths: Against() for lengths in GRID}
+    )
+    # Whose record names both lengths, of all the rides, streams or not.
+    with_lengths: int = 0
+    over_lengths: Against = field(default_factory=Against)
+    # Whose record names both and whose recording can be assessed; how many of those are steady
+    # by the default limits over those lengths; and ours against theirs on the steady ones.
+    steady_asked: int = 0
+    steady_measured: int = 0
+    steady_over_lengths: Against = field(default_factory=Against)
 
 
 def measure(session: Session, athlete_id: uuid.UUID | None) -> DecouplingReport:
     """Count, over the athlete's rides on the trainer with measured power, what is printed."""
     report = DecouplingReport()
     rows = session.execute(
-        select(Activity.id, _a_json_number(THEIRS)).where(
+        select(
+            Activity.id,
+            _a_json_number(THEIRS),
+            _a_json_number(THEIR_WARM_UP),
+            _a_json_number(THEIR_COOL_DOWN),
+        ).where(
             and_(
                 Activity.athlete_id == athlete_id,
                 Activity.counts,
@@ -150,14 +201,26 @@ def measure(session: Session, athlete_id: uuid.UUID | None) -> DecouplingReport:
             )
         )
     ).all()
-    for activity_id, theirs in rows:
+    for activity_id, theirs, warm_up, cool_down in rows:
+        named = lengths_named(warm_up, cool_down)
         report.rides += 1
         report.with_theirs += theirs is not None
-        _count(report, _channels(session, activity_id), theirs)
+        report.with_lengths += named is not None
+        _count(report, _channels(session, activity_id), theirs, named)
     return report
 
 
-def _count(report: DecouplingReport, channels: Channels, theirs: float | None) -> None:
+def lengths_named(warm_up: float | None, cool_down: float | None) -> Limits | None:
+    """The recording less the seconds a record names, each rounded to the nearest second, or
+    None unless it names both and neither is negative."""
+    if warm_up is None or cool_down is None or warm_up < 0 or cool_down < 0:
+        return None
+    return replace(NO_LIMITS, warm_up_seconds=round(warm_up), cool_down_seconds=round(cool_down))
+
+
+def _count(
+    report: DecouplingReport, channels: Channels, theirs: float | None, named: Limits | None
+) -> None:
     """One ride added to the report."""
     time, power = channels.get("time"), channels.get("power")
     if not time or power is None or len(power) != len(time):
@@ -179,13 +242,32 @@ def _count(report: DecouplingReport, channels: Channels, theirs: float | None) -
         for value, limits in values.items():
             changed = assess(time, power, heart_rate, flagged=flagged, limits=limits)
             report.measured_with[limit][value] += isinstance(changed, Steady)
+    if named is not None:
+        limits = replace(
+            DEFAULTS,
+            warm_up_seconds=named.warm_up_seconds,
+            cool_down_seconds=named.cool_down_seconds,
+        )
+        steady = assess(time, power, heart_rate, flagged=flagged, limits=limits)
+        report.steady_asked += 1
+        if isinstance(steady, Steady):
+            report.steady_measured += 1
+            if theirs is not None:
+                report.steady_over_lengths.add(steady.decoupling_percent, theirs)
     if theirs is None:
         return
     if isinstance(found, Steady):
         report.under_defaults.add(found.decoupling_percent, theirs)
-    whole = assess(time, power, heart_rate, limits=NO_LIMITS)
-    if isinstance(whole, Steady):
-        report.whole_recording.add(whole.decoupling_percent, theirs)
+    unlimited = [
+        (NO_LIMITS, report.whole_recording),
+        *((limits, report.on_the_grid[lengths]) for lengths, limits in GRID.items()),
+    ]
+    if named is not None:
+        unlimited.append((named, report.over_lengths))
+    for limits, against in unlimited:
+        ours = assess(time, power, heart_rate, limits=limits)
+        if isinstance(ours, Steady):
+            against.add(ours.decoupling_percent, theirs)
 
 
 def _flagged(
@@ -220,10 +302,7 @@ def print_report(report: DecouplingReport, out: TextIO) -> None:
     say("1. The rides on the trainer with measured power that count.")
     say(f"  Rides: {report.rides}")
     say(f"  Of those, with a time and a power stream: {report.with_streams}")
-    say(
-        f"  Of those rides, whose record holds {THEIRS} as a number: {report.with_theirs}. "
-        "The name is a guess: nothing in this repository has seen it."
-    )
+    say(f"  Of those rides, whose record holds {THEIRS} as a number: {report.with_theirs}")
 
     say("2. The rides with streams under the default limits, each under the first that applies.")
     say(
@@ -239,6 +318,38 @@ def print_report(report: DecouplingReport, out: TextIO) -> None:
     say("4. Ours against Intervals.icu's, in points whatever the sign of the difference.")
     _say_against(out, "Under the default limits", report.under_defaults)
     _say_against(out, "Over the whole recording, with no limit", report.whole_recording)
+
+    say(
+        "5. Ours over the recording with a warm-up and a cool-down left out and no other limit, "
+        "against Intervals.icu's: rides compared, and how many within 1 point and within 2."
+    )
+    for (warm_up, cool_down), against in report.on_the_grid.items():
+        say(
+            f"  warm-up {warm_up} min, cool-down {cool_down} min: compared {against.compared}; "
+            f"within 1 point: {against.within(1)}; within 2: {against.within(2)}"
+        )
+
+    say(
+        f"6. With the warm-up and the cool-down each record names ({THEIR_WARM_UP}, "
+        f"{THEIR_COOL_DOWN}): rides whose record holds both as numbers: "
+        f"{report.with_lengths}. Ours over those lengths, with no other limit, against "
+        "Intervals.icu's:"
+    )
+    _say_against(out, "Over the lengths each record names", report.over_lengths)
+
+    say(
+        "7. Ours on the rides that are steady by our own limits, the default ones, with the "
+        "warm-up and the cool-down each record names in place of ours, against Intervals.icu's:"
+    )
+    say(
+        "  Rides asked, those with a time, a power and a heart-rate stream whose record names both "
+        f"lengths: {report.steady_asked}; measured: {report.steady_measured}"
+    )
+    _say_against(
+        out,
+        "On the steady rides, over the lengths each record names",
+        report.steady_over_lengths,
+    )
     say("Finished: every line above was printed, and nothing was written to the database.")
 
 

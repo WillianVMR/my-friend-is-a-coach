@@ -5,29 +5,40 @@ import { generateFromDraft } from '../../api/coach'
 import { explain } from '../../api/explain'
 import type { DraftSession, DraftWeek, ShownDraft } from '../../api/types'
 import {
-  formatDay,
   formatDayOfWeek,
   formatDuration,
   formatHours,
   formatNumber,
 } from '../../format'
+import { sharedCalendarWords } from '../../pages/calendar/sharedCalendarWords'
+import { summaryWords } from '../../pages/calendar/summaryWords'
+import { plannedSessionWords } from '../../pages/calendar/plannedSessionWords'
 import {
-  briefLines,
-  partsLeft,
+  briefLinesNow,
+  partsLeftNow,
   partsOfDraft,
 } from '../../pages/planning/briefLines'
-import { ReplaceQuestion } from '../../pages/planning/ReplaceQuestion'
+import { generateButtonWords } from '../../pages/planning/generateWords'
 import {
-  BRICK_NAMES,
-  SESSION_SPORTS,
-  SET_BY_LABEL,
-  SET_BY_NAMES,
-  standingAlone,
-  leftOutSentence,
-} from '../../pages/planning/words'
+  brickInLineWords,
+  planWords,
+  setByWords,
+} from '../../pages/planning/planWords'
+import { ReplaceQuestion } from '../../pages/planning/ReplaceQuestion'
+import { sessionSportWords } from '../../pages/planning/sessionWords'
+import { weekFigureWords, weekWords } from '../../pages/planning/weekWords'
+import { leftOutSentenceNow, standingAlone } from '../../pages/planning/words'
+import { useWords } from '../../words/useLanguage'
+import { frameWords } from '../frameWords'
 import { byDay } from './byDay'
-import { DraftWarnings } from './DraftWarnings'
 import styles from './coach.module.css'
+import { DraftWarnings } from './DraftWarnings'
+import {
+  draftButtonWords,
+  draftHeadingWords,
+  draftStandingWords,
+  draftWords,
+} from './draftWords'
 
 type State =
   | { phase: 'idle' }
@@ -35,11 +46,11 @@ type State =
   | { phase: 'sending' }
   | { phase: 'failed'; error: unknown }
 
-/** What a draft says of itself once it is no longer offered. */
+/** What a draft says of itself once it is no longer offered, by the name of its words. */
 const DRAFT_SAYS = {
-  generated: 'This week is planned with this brief.',
-  replaced: 'A newer draft replaced this one.',
-  past: 'Generate no longer makes this week.',
+  generated: 'briefUsed',
+  replaced: 'replaced',
+  past: 'generateMovedOn',
 } as const
 
 /**
@@ -66,14 +77,21 @@ export function DraftCard({
   /** The athlete follows the link to Planning. */
   onLeave: () => void
 }) {
+  const words = useWords(draftWords)
+  const headings = useWords(draftHeadingWords)
+  const standings = useWords(draftStandingWords)
+  const buttons = useWords(draftButtonWords)
+  const { sending } = useWords(generateButtonWords)
+  const { seeIt } = useWords(summaryWords)
+  const { planning } = useWords(frameWords)
+  const ofTheWeek = useWords(weekWords)
   const headingId = useId()
   const client = useQueryClient()
   const button = useRef<HTMLButtonElement>(null)
   const [state, setState] = useState<State>({ phase: 'idle' })
-  const week = `the week of ${formatDay(draft.week_start)} to ${formatDay(draft.week_end)}`
   const parts = partsOfDraft(draft.brief)
-  const lines = briefLines(parts)
-  const left = partsLeft(
+  const lines = briefLinesNow(parts)
+  const left = partsLeftNow(
     parts,
     draft.week.by_sport.map((one) => one.sport),
   )
@@ -81,7 +99,7 @@ export function DraftCard({
   // The refusal of the last press, in words; left out when it is the very
   // sentence the card now says of where the draft stands, so it is said once.
   const standingSays =
-    draft.standing === 'offered' ? null : DRAFT_SAYS[draft.standing]
+    draft.standing === 'offered' ? null : standings[DRAFT_SAYS[draft.standing]]
   const said = state.phase === 'failed' ? explain(state.error) : null
   const refusal = said === standingSays ? null : said
 
@@ -111,24 +129,30 @@ export function DraftCard({
 
   return (
     <article aria-labelledby={headingId} className={styles.draft}>
-      <h3 id={headingId}>The coach&apos;s brief for {week}</h3>
+      <h3 id={headingId}>{headings.brief(draft.week_start, draft.week_end)}</h3>
       {lines.length > 0 && (
-        <ul aria-label="The brief" className={styles.draftList}>
-          {lines.map(({ name, value }) => (
-            <li key={name}>
-              <span className={styles.draftName}>{name}:</span> {value}
+        <ul aria-label={words.theBrief} className={styles.draftList}>
+          {lines.map(({ code, name, value }) => (
+            <li key={code}>
+              <span className={styles.draftName}>
+                {ofTheWeek.briefLine(name)}
+              </span>{' '}
+              {value}
             </li>
           ))}
         </ul>
       )}
       {left.length > 0 && (
         <p>
-          <span className={styles.draftName}>Not set:</span>{' '}
-          {left.map((one) => one.toLowerCase()).join(', ')}.
+          <span className={styles.draftName}>{words.notSet}</span>{' '}
+          {words.partsNotSet(left)}
         </p>
       )}
       <p>
-        <span className={styles.draftName}>Why:</span> {draft.brief.why}
+        <span className={styles.draftName}>
+          {ofTheWeek.briefLine(ofTheWeek.why)}
+        </span>{' '}
+        {draft.brief.why}
       </p>
       {/* A generated draft's week is on Planning, as stored: the link leads there. */}
       {draft.standing !== 'generated' && <DraftedWeek week={draft.week} />}
@@ -153,21 +177,21 @@ export function DraftCard({
                 : void generate(false)
             }
           >
-            {state.phase === 'sending' ? 'Generating…' : 'Generate this week'}
+            {state.phase === 'sending' ? sending : buttons.generate}
           </button>
         ))}
       {draft.standing === 'generated' && (
         <>
-          <p>{DRAFT_SAYS.generated}</p>
+          <p>{standingSays}</p>
           <p>
             <Link to="/planning" onClick={onLeave}>
-              See it on Planning
+              {seeIt(planning)}
             </Link>
           </p>
         </>
       )}
       {(draft.standing === 'replaced' || draft.standing === 'past') && (
-        <p>{DRAFT_SAYS[draft.standing]}</p>
+        <p>{standingSays}</p>
       )}
       {refusal !== null && (
         <p role="alert" className={styles.problem}>
@@ -184,29 +208,47 @@ export function DraftCard({
  * number is the server's, formatted; nothing is added up here.
  */
 function DraftedWeek({ week }: { week: DraftWeek }) {
+  const words = useWords(draftWords)
+  const names = useWords(weekFigureWords)
+  const ofTheWeek = useWords(weekWords)
+  const { plannedLoad } = useWords(plannedSessionWords)
+  const { setBy } = useWords(planWords)
+  const setByNames = useWords(setByWords)
   const headingId = useId()
   // A week of the bike alone says no sport beside its sessions, as Planning's.
   const sayTheSport = week.by_sport.some((one) => one.sport !== 'bike')
   const figures = [
-    { name: 'Target load', value: formatNumber(week.target_load) },
-    { name: SET_BY_LABEL, value: standingAlone(SET_BY_NAMES[week.set_by]) },
-    { name: 'Planned load', value: formatNumber(week.load) },
-    { name: 'Time', value: formatHours(week.planned_seconds) },
+    {
+      code: 'target',
+      name: names.targetLoad,
+      value: formatNumber(week.target_load),
+    },
+    {
+      code: 'set by',
+      name: setBy,
+      value: standingAlone(setByNames[week.set_by]),
+    },
+    { code: 'load', name: plannedLoad, value: formatNumber(week.load) },
+    {
+      code: 'time',
+      name: names.time,
+      value: formatHours(week.planned_seconds),
+    },
   ]
   return (
     <section aria-labelledby={headingId}>
-      <h4 id={headingId}>The week this makes</h4>
-      <div role="group" aria-label="The week in numbers">
+      <h4 id={headingId}>{words.weekItMakes}</h4>
+      <div role="group" aria-label={ofTheWeek.inNumbers}>
         <dl className={styles.draftFigures}>
-          {figures.map(({ name, value }) => (
-            <div key={name}>
+          {figures.map(({ code, name, value }) => (
+            <div key={code}>
               <dt>{name}</dt>
               <dd>{value}</dd>
             </div>
           ))}
         </dl>
       </div>
-      <ol aria-label="Days of the week" className={styles.draftDays}>
+      <ol aria-label={ofTheWeek.days} className={styles.draftDays}>
         {byDay(week.sessions).map(({ day, sessions }) => (
           <li key={day}>
             <p className={styles.draftDay}>{formatDayOfWeek(day)}</p>
@@ -223,7 +265,7 @@ function DraftedWeek({ week }: { week: DraftWeek }) {
         ))}
       </ol>
       {week.left_out.map((one) => (
-        <p key={one.day}>{leftOutSentence(one)}</p>
+        <p key={one.day}>{leftOutSentenceNow(one)}</p>
       ))}
       {/* A load asked above the most is kept with the ramp rule's warning (step C4 of the coach). */}
       <DraftWarnings warnings={week.warnings} />
@@ -239,22 +281,31 @@ function DraftedSession({
   session: DraftSession
   sayTheSport: boolean
 }) {
+  const words = useWords(draftWords)
+  const sports = useWords(sessionSportWords)
+  const bricks = useWords(brickInLineWords)
+  const shared = useWords(sharedCalendarWords)
   return (
     <li>
       <p className={styles.draftTitle}>{session.title}</p>
       <p className={styles.draftNumbers}>
-        {sayTheSport && <span>{SESSION_SPORTS[session.sport]}</span>}
-        {session.brick_kind !== null && (
-          <span>
-            Brick: {BRICK_NAMES[session.brick_kind].toLowerCase()}, leg{' '}
-            {session.brick_leg} of {session.brick_legs}
-          </span>
-        )}
+        {sayTheSport && <span>{sports[session.sport]}</span>}
+        {session.brick_kind !== null &&
+          session.brick_leg !== null &&
+          session.brick_legs !== null && (
+            <span>
+              {words.brickLeg(
+                bricks[session.brick_kind],
+                session.brick_leg,
+                session.brick_legs,
+              )}
+            </span>
+          )}
         <span>{session.start}</span>
         <span>{formatDuration(session.length_seconds)}</span>
-        <span>Load {formatNumber(session.load)}</span>
+        <span>{shared.load(formatNumber(session.load))}</span>
       </p>
-      {session.key && <p className={styles.draftKey}>Key session</p>}
+      {session.key && <p className={styles.draftKey}>{shared.keySession}</p>}
     </li>
   )
 }

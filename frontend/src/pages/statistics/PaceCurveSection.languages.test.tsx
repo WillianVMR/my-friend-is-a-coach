@@ -23,6 +23,7 @@ describe.each([
     forms: ['Ajustado à inclinação', 'Como registrado'],
     reading:
       'A curva ajustada aos seus melhores esforços de 3 min a 30 min nos últimos 90 dias, com as subidas e descidas corrigidas, dá uma velocidade crítica de 4:17/km, com 172 m acima dela.',
+    powerHeading: 'Curva de potência',
     power:
       'A curva ajustada aos seus melhores esforços de 5 min a 15 min nos últimos 90 dias dá uma potência crítica de 249 W, com 15,7 kJ de trabalho acima dela.',
     waiting:
@@ -39,6 +40,7 @@ describe.each([
     forms: ['Ajustado a la pendiente', 'Como se registró'],
     reading:
       'La curva ajustada a tus mejores esfuerzos de 3 min a 30 min en los últimos 90 días, con las subidas y bajadas corregidas, da una velocidad crítica de 4:17/km, con 172 m por encima de ella.',
+    powerHeading: 'Curva de potencia',
     power:
       'La curva ajustada a tus mejores esfuerzos de 5 min a 15 min en los últimos 90 días da una potencia crítica de 249 W, con 15,7 kJ de trabajo por encima de ella.',
     waiting:
@@ -71,8 +73,7 @@ describe.each([
     expect(held.getByText(said.reading)).toBeInTheDocument()
     expect(held.getByText(said.waiting)).toBeInTheDocument()
 
-    // That section's own name is not worded yet.
-    const power = screen.getByRole('region', { name: 'Power curve' })
+    const power = screen.getByRole('region', { name: said.powerHeading })
     expect(await within(power).findByText(said.power)).toBeInTheDocument()
 
     await userEvent

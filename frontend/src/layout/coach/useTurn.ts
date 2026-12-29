@@ -8,15 +8,17 @@ import {
   sendTurn,
   startConversation,
   type ConversationDetail,
+  type TurnEnding,
 } from '../../api/coach'
 import { explainTurnEnding } from '../../api/explain'
 import type { CoachSaid, ShownMessage } from '../../api/types'
 
-/** What the status line says before the first event of a turn. */
-export const THINKING = 'The coach is thinking'
-
-/** What it says after Stop, until the server's answer is read. */
-export const STOPPING = 'Stopping'
+/**
+ * What the status line says, as the code of its words (`turnStatusWords`):
+ * thinking before the first event of a turn and after each read, stopping
+ * after Stop until the server's answer is read.
+ */
+export type TurnStatus = 'thinking' | 'stopping'
 
 /**
  * After Stop, how long to wait before each read of the conversation. The
@@ -37,7 +39,7 @@ export interface LiveTurn {
    */
   replies: LiveReply[]
   /** What the status line says, if anything. */
-  status: string | null
+  status: TurnStatus | null
   stopping: boolean
 }
 
@@ -48,14 +50,14 @@ export interface LiveReply {
 }
 
 /**
- * A sentence about how a stored turn ended that the stored conversation does
- * not hold. A turn the server holds nothing of has its sentence said under
- * the message box instead (`onNotStored`).
+ * How a stored turn ended, where the stored conversation does not say it:
+ * `explainTurnEnding` puts it into words. A turn the server holds nothing of
+ * has it said under the message box instead (`onNotStored`).
  */
 export interface Notice {
   conversationId: string
   clientId: string
-  sentence: string
+  ending: TurnEnding
 }
 
 interface Handlers {
@@ -63,8 +65,8 @@ interface Handlers {
   onStarted: (id: string) => void
   /** Refused before any stream: nothing of it was stored. */
   onRefused: (said: CoachSaid, error: unknown) => void
-  /** Ended, and the server holds no message of it; with how it ended, if that is to be said. */
-  onNotStored: (said: CoachSaid, sentence: string | null) => void
+  /** Ended, and the server holds no message of it; with how, null when nothing was sent. */
+  onNotStored: (said: CoachSaid, ending: TurnEnding | null) => void
 }
 
 /**
@@ -106,7 +108,7 @@ export function useTurn({ onStarted, onRefused, onNotStored }: Handlers) {
       conversationId,
       said,
       replies: [],
-      status: THINKING,
+      status: 'thinking',
       stopping: false,
     })
     try {
@@ -139,7 +141,7 @@ export function useTurn({ onStarted, onRefused, onNotStored }: Handlers) {
                   ...turn,
                   replies: withRead(turn.replies, piece.data.label),
                   // The label is in its reply's list; the coach works on what it read.
-                  status: THINKING,
+                  status: 'thinking',
                 },
           ),
         stop.signal,
@@ -162,7 +164,7 @@ export function useTurn({ onStarted, onRefused, onNotStored }: Handlers) {
       setNotice(
         sentence === null || turn === null
           ? null
-          : { conversationId: id, clientId: said.client_id, sentence },
+          : { conversationId: id, clientId: said.client_id, ending },
       )
       setHeard(
         [
@@ -173,7 +175,7 @@ export function useTurn({ onStarted, onRefused, onNotStored }: Handlers) {
           .join('\n\n'),
       )
       setLive(null)
-      if (turn === null) onNotStored(said, sentence)
+      if (turn === null) onNotStored(said, ending)
     } catch (error) {
       if (gone.current) return
       setLive(null)
@@ -185,7 +187,7 @@ export function useTurn({ onStarted, onRefused, onNotStored }: Handlers) {
 
   /** Read the conversation again, a few times, until the server has stored the stop. */
   async function readUntilEnded(id: string, clientId: string) {
-    update((turn) => ({ ...turn, status: STOPPING }))
+    update((turn) => ({ ...turn, status: 'stopping' }))
     for (const wait of READS_AFTER_STOP_MS) {
       await new Promise((resolve) => setTimeout(resolve, wait))
       if (gone.current) return
@@ -203,7 +205,7 @@ export function useTurn({ onStarted, onRefused, onNotStored }: Handlers) {
 
   function stop() {
     if (stopper.current === null || stopper.current.signal.aborted) return
-    update((turn) => ({ ...turn, stopping: true, status: STOPPING }))
+    update((turn) => ({ ...turn, stopping: true, status: 'stopping' }))
     stopper.current.abort()
   }
 

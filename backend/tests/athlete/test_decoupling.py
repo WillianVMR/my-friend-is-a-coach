@@ -10,6 +10,7 @@ import math
 import pytest
 
 from app.athlete.decoupling import (
+    COOL_DOWN_SECONDS,
     DEFAULTS,
     HALVES_APART_MAX,
     KEPT_SECONDS_MIN,
@@ -180,6 +181,65 @@ def test_a_second_with_no_place_on_the_clock_is_no_reading() -> None:
     assert (found.starts_at, found.ends_at) == (600.0, 3002.0)
 
 
+# --- the cool-down, which only the check leaves out -----------------------------------------------
+
+COOL_DOWN = 600
+
+
+def test_low_power_at_the_end_is_not_steady_until_it_is_left_out() -> None:
+    """600 s more at 100 W and 110 bpm. Of the 3,000 s after the warm-up the first 1,500 are
+    at 200 W, the others 900 at 200 and 600 at 100, a mean of 160: 20% apart. Without them it
+    is the ride of 4.76% again, its span ending where they start."""
+    time = seconds(RIDE + COOL_DOWN)
+    power = STEADY_POWER + [100.0] * COOL_DOWN
+    heart_rate = DRIFTING + [110.0] * COOL_DOWN
+
+    assert assess(time, power, heart_rate) == NotMeasured("not_steady")
+    found = measured(
+        assess(time, power, heart_rate, limits=Limits(cool_down_seconds=COOL_DOWN)),
+    )
+    assert found.decoupling_percent == pytest.approx(100 / 21)
+    assert (found.starts_at, found.ends_at) == (600.0, 3000.0)
+
+
+def test_nothing_of_the_cool_down_is_read_nor_a_flag_in_it() -> None:
+    time = seconds(RIDE + COOL_DOWN)
+    limits = Limits(cool_down_seconds=COOL_DOWN)
+    power = STEADY_POWER + [NAN] * COOL_DOWN
+    heart_rate = DRIFTING + [NAN] * COOL_DOWN
+
+    for flagged, holes in (((3000.0, 3100.0), False), ((2999.0, 3100.0), True)):
+        found = assess(time, power, heart_rate, flagged=[flagged], limits=limits)
+        assert found == (NotMeasured("holes") if holes else assess(TIME, STEADY_POWER, DRIFTING))
+
+
+def test_a_pause_in_the_cool_down_does_not_shorten_it() -> None:
+    """600 s recorded, with 300 s stopped after the first 100 of them."""
+    time = [one if one < 3100 else one + 300 for one in seconds(RIDE + COOL_DOWN)]
+    found = assess(
+        time,
+        STEADY_POWER + [100.0] * COOL_DOWN,
+        DRIFTING + [110.0] * COOL_DOWN,
+        limits=Limits(cool_down_seconds=COOL_DOWN),
+    )
+
+    assert found == assess(TIME, STEADY_POWER, DRIFTING)
+
+
+@pytest.mark.parametrize("cool_down", [2400, 2401, 3000, 3001, 10_000])
+def test_a_cool_down_as_long_as_what_is_left_is_too_short(cool_down: int) -> None:
+    """2,400 s are left after the warm-up, of 3,000. Nothing else is asked of the ride."""
+    limits = Limits(600, 0, 1.0, math.inf, math.inf, cool_down)
+
+    assert assess(TIME, STEADY_POWER, DRIFTING, limits=limits) == NotMeasured("too_short")
+
+
+@pytest.mark.parametrize("limits", [Limits(warm_up_seconds=-1), Limits(cool_down_seconds=-1)])
+def test_a_negative_length_is_the_callers_fault(limits: Limits) -> None:
+    with pytest.raises(ValueError, match="not negative"):
+        assess(TIME, STEADY_POWER, DRIFTING, limits=limits)
+
+
 # --- holes ----------------------------------------------------------------------------------------
 
 
@@ -320,9 +380,9 @@ def test_power_in_the_warm_up_does_not_make_a_ride_uneven() -> None:
 def test_the_limits_are_the_named_ones_unless_told() -> None:
     assert (
         Limits(WARM_UP_SECONDS, KEPT_SECONDS_MIN, MISSING_SHARE_MAX, HALVES_APART_MAX,
-               VARIABILITY_MAX)
+               VARIABILITY_MAX, COOL_DOWN_SECONDS)
         == DEFAULTS
-        == Limits(600, 2400, 0.10, 0.05, 1.05)
+        == Limits(600, 2400, 0.10, 0.05, 1.05, 0)
     )  # fmt: skip
 
 

@@ -9,6 +9,7 @@ from alembic import command
 from sqlalchemy import Engine, select, text, update
 from sqlalchemy.orm import Session
 
+from app.athlete.compute import MODEL_VERSION
 from app.db.locks import wait_for_lock
 from app.db.models import Activity, Athlete, DedupChoice, SyncState, WellnessDay
 from app.ingestion.garmin_days import Filled, GarminDay, fill_days
@@ -360,6 +361,109 @@ def test_what_the_sync_stores_is_what_migration_0037_fills_from_the_same_payload
         ("i100004", None),
         ("i100002", 4.0),
         ("i100001", None),
+    }
+    # And the first sync after the upgrade writes nothing.
+    serve(server, sent, [])
+    assert sync(engine, client, now=NOW.replace(hour=18)) == SyncResult(activities_unchanged=4)
+
+
+# The device's temperature, the weather's and the mean altitude, made up.
+CONDITIONS = {"average_temp": 21.734, "average_weather_temp": 19.25, "average_altitude": 812.375}
+
+
+def conditions(row: Activity) -> tuple[float | None, float | None, float | None]:
+    return row.average_temp, row.average_weather_temp, row.average_altitude
+
+
+def test_the_temperatures_and_the_mean_altitude_are_stored_as_sent(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    serve(server, [{**payloads.EASY_RUN, **CONDITIONS}, payloads.TRAINER_RIDE], [])
+
+    sync(engine, client)
+
+    assert conditions(activity(engine, "i100005")) == (21.734, 19.25, 812.375)
+    assert conditions(activity(engine, "i100001")) == (None, None, None)
+
+
+@pytest.mark.parametrize("field", list(CONDITIONS))
+@pytest.mark.parametrize(
+    "value",
+    [
+        pytest.param(None, id="null"),
+        pytest.param("21.7", id="text"),
+        pytest.param(True, id="true or false"),
+        pytest.param([21.7], id="a list"),
+    ],
+)
+def test_a_temperature_or_an_altitude_that_is_no_json_number_is_not_kept(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals, field: str, value: object
+) -> None:
+    # As migration 0048 reads the stored payload: a JSON number or nothing.
+    serve(server, [{**payloads.EASY_RUN, **CONDITIONS, field: value}], [])
+
+    sync(engine, client)
+
+    kept = dict(zip(CONDITIONS, conditions(activity(engine, "i100005")), strict=True))
+    assert kept == {**CONDITIONS, field: None}
+
+
+@pytest.mark.parametrize("field", list(CONDITIONS))
+def test_a_changed_temperature_or_altitude_is_written_and_makes_nothing_due_again(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals, field: str
+) -> None:
+    # A swim, whose laps would be read again after a change of its recording.
+    swim = {**payloads.POOL_SWIM, **CONDITIONS}
+    serve(server, [swim], [])
+    sync(engine, client)
+    with Session(engine) as session, session.begin():
+        row = session.scalars(select(Activity)).one()
+        row.streams_fetched_at = row.laps_fetched_at = NOW
+        row.model_version = MODEL_VERSION
+
+    serve(server, [swim], [])
+    assert sync(engine, client, now=NOW.replace(hour=16)) == SyncResult(activities_unchanged=1)
+
+    changed = {**CONDITIONS, field: 5.5}
+    serve(server, [{**swim, **changed}], [])
+    assert sync(engine, client, now=NOW.replace(hour=17)) == SyncResult(activities_updated=1)
+    stored = activity(engine, "i100004")
+    assert dict(zip(CONDITIONS, conditions(stored), strict=True)) == changed
+    assert stored.model_version == MODEL_VERSION
+    assert stored.streams_fetched_at is not None
+    assert stored.laps_fetched_at is not None
+
+
+@pytest.mark.fresh_schema
+def test_what_the_sync_stores_is_what_migration_0048_fills_from_the_same_payload(
+    migrated_database: str, engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    sent = [
+        {**payloads.EASY_RUN, **CONDITIONS, "average_temp": 0.1 + 0.2},
+        {**payloads.POOL_SWIM, "average_temp": "n/a", "average_altitude": None},
+        {**payloads.OUTDOOR_RIDE, "average_temp": 24, "average_altitude": -3},
+        payloads.TRAINER_RIDE,
+    ]
+    serve(server, sent, [])
+    sync(engine, client)
+    read = text(
+        "select intervals_id, average_temp, average_weather_temp, average_altitude from activity"
+    )
+    with engine.connect() as connection:
+        synced = set(connection.execute(read).all())
+
+    # The stored rows as they were before the columns existed, filled again by the upgrade.
+    command.downgrade(alembic_config(migrated_database), "0047")
+    command.upgrade(alembic_config(migrated_database), "head")
+    with engine.connect() as connection:
+        filled = set(connection.execute(read).all())
+
+    assert filled == synced
+    assert filled == {
+        ("i100005", 0.1 + 0.2, 19.25, 812.375),
+        ("i100004", None, None, None),
+        ("i100002", 24.0, None, -3.0),
+        ("i100001", None, None, None),
     }
     # And the first sync after the upgrade writes nothing.
     serve(server, sent, [])

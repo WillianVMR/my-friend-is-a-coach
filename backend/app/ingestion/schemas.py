@@ -90,6 +90,13 @@ class Activity(_ApiModel):
     # 7.1, a Verify), so it is kept as sent, and, like the fields above, only
     # when sent as a JSON number, as migration 0037 fills it.
     gap: float | None = None
+    # The session's average temperature by the device and by the weather record, in
+    # degrees Celsius, and its mean altitude in metres (spec 7.1). Kept, like the
+    # fields above, only when sent as a JSON number, as migration 0048 fills them.
+    # Whether Intervals.icu ever sends the weather's is not known (a Verify).
+    average_temp: float | None = None
+    average_weather_temp: float | None = None
+    average_altitude: float | None = None
     trainer: bool | None = None
     device_watts: bool | None = None
     source: str | None = None
@@ -122,6 +129,9 @@ class Activity(_ApiModel):
         "max_hr",
         "resting_hr",
         "gap",
+        "average_temp",
+        "average_weather_temp",
+        "average_altitude",
         mode="before",
     )
     @classmethod

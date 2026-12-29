@@ -1,6 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
+import { DRAFT_IT } from '../../../mock/draftIt'
 import type { Plan, WeekBriefOptions } from '../../api/types'
 import { loggedIn, stubBackend } from '../../test/backend'
 import { nothingToOfferRoutes } from '../../test/editOptions'
@@ -15,6 +16,7 @@ import { accountLanguageRoutes, speaking } from '../../test/language'
 import { renderApp } from '../../test/render'
 import { noReportRoutes } from '../../test/report'
 import { wordsNow } from '../../words/catalog'
+import { LANGUAGES } from '../../words/language'
 import { briefWords, noLongWords, setLongWords } from './briefWords'
 
 /**
@@ -32,6 +34,9 @@ const SAID = [
       '“Gerar” preenche a semana como a metodologia faz, a menos que as orientações digam outra coisa.',
     fillIn: 'Preencher as orientações desta semana',
     ask: 'Pedir um rascunho ao treinador',
+    box: 'Mensagem ao treinador',
+    draftIt:
+      'Faça um rascunho das orientações para a semana que “Gerar” cria agora.',
     partLeftOff:
       'Uma parte que fica desmarcada é preenchida pela metodologia, como quando não há orientações.',
     load: [
@@ -91,6 +96,9 @@ const SAID = [
       '«Generar» completa la semana como lo hace la metodología, salvo que las indicaciones digan otra cosa.',
     fillIn: 'Completar las indicaciones de esta semana',
     ask: 'Pedir un borrador al entrenador',
+    box: 'Mensaje al entrenador',
+    draftIt:
+      'Haz un borrador de las indicaciones para la semana que «Generar» crea ahora.',
     partLeftOff:
       'La metodología completa las partes que quedan sin marcar, como cuando no hay indicaciones.',
     load: [
@@ -327,17 +335,25 @@ describe.each(SAID)('the brief of the week in $language', (said) => {
     expect(group(said.keys[0])).toHaveTextContent(said.noKey)
   })
 
-  it('gives the coach’s box its message in English, which waits for the coach’s own step', async () => {
+  it('gives the coach’s box its message, in the language spoken', async () => {
     const user = userEvent.setup()
     const block = await open()
 
     await user.click(await block.findByRole('button', { name: said.ask }))
 
-    expect(
-      await screen.findByRole('textbox', { name: 'Message to the coach' }),
-    ).toHaveValue('Draft the brief for the week Generate makes now.')
+    expect(await screen.findByRole('textbox', { name: said.box })).toHaveValue(
+      said.draftIt,
+    )
   })
 })
+
+it.each(LANGUAGES)(
+  'gives the coach in %s the message the stand-in drafts a brief for',
+  (language) => {
+    speaking(language)
+    expect(wordsNow(briefWords).draftIt).toBe(DRAFT_IT[language])
+  },
+)
 
 describe('the words of the brief that count or go by a sport', () => {
   it('agree in Portuguese and Spanish', () => {

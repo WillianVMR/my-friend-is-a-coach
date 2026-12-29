@@ -7,7 +7,7 @@ import {
   type KeyboardEvent,
   type PointerEvent,
 } from 'react'
-import { dayToDate } from '../format'
+import { dayToDate, formatDefaultTick } from '../format'
 import { inEachLanguage } from '../words/intl'
 import type { ChosenBy } from './useShown'
 import { useWidth } from './useWidth'
@@ -44,7 +44,7 @@ interface BarChartProps {
   onChoose: (index: number | null, by: ChosenBy) => void
   /** That bar in words, read out by a screen reader. */
   describe: (index: number) => string
-  /** A tick of the values' axis as text; without it, the number as it is. */
+  /** A tick of the values' axis as text; without it, the number in the language spoken. */
   formatTick?: (value: number) => string
   /**
    * Tick values the caller wants on the values' axis, given where the axis
@@ -204,7 +204,10 @@ export function BarChart({
       const values = tickValues
         ? tickValues(end).filter((value) => value >= 0 && value <= end)
         : y.ticks(5)
-      const write = formatTick ?? y.tickFormat(5)
+      const inEnglish = y.tickFormat(5)
+      const write =
+        formatTick ??
+        ((value: number) => formatDefaultTick(value, inEnglish(value)))
       const ticks = values.map((value) => ({
         value,
         at: y(value),
