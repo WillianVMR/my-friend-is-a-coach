@@ -1,5 +1,4 @@
 import { catalog } from '../../words/catalog'
-import { settingsWords } from '../settings/settingsWords'
 
 /** How a workout went, on its page: the form's words and the answer's. */
 export const checkInWords = catalog({
@@ -12,10 +11,10 @@ export const checkInWords = catalog({
     effortNamed: (effort: number, word: string) => `${effort}, ${word}`,
     noAnswer: 'No answer yet.',
     answer: 'Answer',
-    change: settingsWords.en.change,
+    change: 'Change',
     remove: 'Remove',
-    save: settingsWords.en.save,
-    cancel: settingsWords.en.cancel,
+    save: 'Save',
+    cancel: 'Cancel',
     /** The answer in a line: both, or the one there is. `feel` is a word of `feelSaidWords`. */
     effortAndFeel: (effort: number, highest: number, feel: string) =>
       `Effort ${effort} of ${highest} · Felt ${feel}`,
@@ -33,10 +32,10 @@ export const checkInWords = catalog({
     effortNamed: (effort, word) => `${effort}, ${word}`,
     noAnswer: 'Ainda sem resposta.',
     answer: 'Responder',
-    change: settingsWords.pt.change,
+    change: 'Alterar',
     remove: 'Remover',
-    save: settingsWords.pt.save,
-    cancel: settingsWords.pt.cancel,
+    save: 'Salvar',
+    cancel: 'Cancelar',
     effortAndFeel: (effort, highest, feel) =>
       `Esforço ${effort} de ${highest} · Você se sentiu ${feel}`,
     effortAlone: (effort, highest) => `Esforço ${effort} de ${highest}`,
@@ -51,10 +50,10 @@ export const checkInWords = catalog({
     effortNamed: (effort, word) => `${effort}, ${word}`,
     noAnswer: 'Aún sin respuesta.',
     answer: 'Responder',
-    change: settingsWords.es.change,
+    change: 'Modificar',
     remove: 'Quitar',
-    save: settingsWords.es.save,
-    cancel: settingsWords.es.cancel,
+    save: 'Guardar',
+    cancel: 'Cancelar',
     effortAndFeel: (effort, highest, feel) =>
       `Esfuerzo ${effort} de ${highest} · Te sentiste ${feel}`,
     effortAlone: (effort, highest) => `Esfuerzo ${effort} de ${highest}`,
