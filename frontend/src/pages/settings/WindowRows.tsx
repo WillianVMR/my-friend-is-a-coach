@@ -11,8 +11,9 @@ import { newWindow, WINDOW_SPORTS, type WindowDraft } from './windows'
  * end and its sports, a way to remove it, and a way to add one.
  *
  * It knows nothing of the week: `name` says whose windows they are ("Monday",
- * or a day of the calendar), as it stands inside a line, so that each field can be told from the same
- * field of another row by its name. It checks nothing either: the server does.
+ * or a day of the calendar), as it stands inside a line, so that each field
+ * can be told from the same field of another row by its name. It checks
+ * nothing either: the server does.
  */
 export function WindowRows({
   name,
