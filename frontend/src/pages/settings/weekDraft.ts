@@ -3,6 +3,7 @@ import type {
   AvailabilitySent,
   Weekday,
 } from '../../api/availability'
+import { asSent, asTyped } from '../../words/typed'
 import {
   hasEmptyTime,
   sentWindows,
@@ -30,7 +31,9 @@ export function storedWeek(stored: Availability, opened: number): WeekDraft {
     })),
     sessions: stored.max_sessions_per_day,
     weeklyHours:
-      stored.weekly_hours_max === null ? '' : String(stored.weekly_hours_max),
+      stored.weekly_hours_max === null
+        ? ''
+        : asTyped(String(stored.weekly_hours_max)),
     opened,
   }
 }
@@ -41,12 +44,12 @@ export function storedWeek(stored: Availability, opened: number): WeekDraft {
  *
  * Empty weekly hours are null. Hours that cannot be read as a number are sent
  * as 0, which the server refuses in its sentence about the weekly hours,
- * rather than dropped as if nothing were typed. Nothing is added up, sorted
- * or rounded here.
+ * rather than dropped as if nothing were typed. Their decimal mark is the
+ * language's (`words/typed.ts`). Nothing is added up, sorted or rounded here.
  */
 export function sentWeek(draft: WeekDraft): AvailabilitySent {
   const hours = draft.weeklyHours.trim()
-  const read = Number(hours)
+  const read = Number(asSent(hours))
   return {
     week: draft.days.map(({ day, windows }) => ({
       day,

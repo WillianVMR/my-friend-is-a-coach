@@ -1,8 +1,11 @@
 import { expect, it } from 'vitest'
 import { speaking } from '../../test/language'
 import { wordsNow } from '../../words/catalog'
-import { disciplineWords, triathlonFormatWords } from './eventWords'
-import { DISCIPLINE_NAMES, FORMAT_NAMES } from './goalWords'
+import {
+  DISCIPLINES,
+  disciplineWords,
+  triathlonFormatWords,
+} from './eventWords'
 
 it.each([
   ['en', 'Cycling', 'Triathlon', 'Olympic', 'Half distance'],
@@ -21,20 +24,27 @@ it.each([
   },
 )
 
-it('keeps the names Settings reads in English and in their order, whatever is spoken', () => {
+it('lists the disciplines in the order the form offers them, whatever is spoken', () => {
   speaking('es')
-  // The form offers the disciplines in the order of these keys.
-  expect(Object.entries(DISCIPLINE_NAMES)).toEqual([
-    ['cycling', 'Cycling'],
-    ['running', 'Running'],
-    ['swimming', 'Swimming'],
-    ['triathlon', 'Triathlon'],
-  ])
-  expect(Object.entries(FORMAT_NAMES)).toEqual([
-    ['sprint', 'Sprint'],
-    ['olympic', 'Olympic'],
-    ['half', 'Half distance'],
-    ['full', 'Full distance'],
-    ['custom', 'Custom'],
-  ])
+  expect(DISCIPLINES).toEqual(['cycling', 'running', 'swimming', 'triathlon'])
+  // Each has its words, and no words are of one that is not listed.
+  expect(Object.keys(disciplineWords.en).sort()).toEqual(
+    [...DISCIPLINES].sort(),
+  )
+})
+
+it('keeps the English names of the disciplines and the formats', () => {
+  expect(disciplineWords.en).toEqual({
+    cycling: 'Cycling',
+    running: 'Running',
+    swimming: 'Swimming',
+    triathlon: 'Triathlon',
+  })
+  expect(triathlonFormatWords.en).toEqual({
+    sprint: 'Sprint',
+    olympic: 'Olympic',
+    half: 'Half distance',
+    full: 'Full distance',
+    custom: 'Custom',
+  })
 })

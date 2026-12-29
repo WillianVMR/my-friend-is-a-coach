@@ -131,3 +131,49 @@ describe.each([
     expect(markerGivenBack(GOAL).target_pace).toBe('1:40.5')
   })
 })
+
+it.each([
+  {
+    language: 'pt',
+    unit: /, por 100 m$/,
+    hint: 'Minutos e dois dígitos de segundos, como 1:40, ou com meio segundo, como 1:40,5, de 0:50 a 5:00.',
+  },
+  {
+    language: 'es',
+    unit: /, por 100 m$/,
+    hint: 'Minutos y dos dígitos de segundos, como 1:40, o con medio segundo, como 1:40,5, de 0:50 a 5:00.',
+  },
+] as const)(
+  'the form of a marker goal says in $language how its target is typed',
+  async ({ language, unit, hint }) => {
+    speaking(language)
+    const goal: Goal = {
+      ...goalsExample.in_force[0]!,
+      type: 'marker',
+      name: null,
+      discipline: null,
+      format: null,
+      legs: null,
+      sports: ['swim'],
+      marker: 'css',
+      target: 100.5,
+      focus_weeks: 6,
+      not_practiced: [],
+    }
+    stubBackend({
+      ...settingsRoutes(),
+      'GET /api/v1/goals': () =>
+        Response.json({ ...goalsExample, in_force: [goal] }),
+    })
+    renderApp('/settings')
+    await waitFor(() =>
+      expect(document.querySelector('#goal [role="group"]')).not.toBeNull(),
+    )
+    const group = document.querySelector<HTMLElement>('#goal [role="group"]')!
+    await userEvent.setup().click(within(group).getAllByRole('button')[0]!)
+
+    const field = within(group).getByRole('textbox', { name: unit })
+    expect(field).toHaveValue('1:40,5')
+    expect(field).toHaveAccessibleDescription(hint)
+  },
+)

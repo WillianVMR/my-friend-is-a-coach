@@ -3,7 +3,6 @@ import { thresholdsExample } from '../../test/examples'
 import { speaking } from '../../test/language'
 import { wordsNow } from '../../words/catalog'
 import {
-  NAMES,
   SOURCES,
   SPOKEN,
   SPORT_NAMES,
@@ -11,9 +10,7 @@ import {
   thresholdKey,
   thresholdNameWords,
   thresholdOnButtonWords,
-  typingHint,
   typingHintNow,
-  UNITS,
 } from './thresholdWords'
 
 /** The words of a threshold that Settings, Planning and Statistics share, in the order of the server's nine. */
@@ -158,13 +155,10 @@ describe.each(SAID)('the nine thresholds in $language', (said) => {
   })
 })
 
-it('stay English under the names that Statistics and a marker goal read', () => {
+it('stay English under the names that Statistics reads', () => {
   speaking('pt')
 
   expect(SPORT_NAMES).toEqual({ bike: 'Bike', run: 'Run', swim: 'Swim' })
-  expect(NAMES.max_hr).toBe('Maximum heart rate')
   expect(SPOKEN.max_hr).toBe('maximum heart rate')
-  expect(UNITS.css).toBe('per 100 m')
   expect(SOURCES.manual).toBe('typed by hand')
-  expect(typingHint('lthr', 80, 220)).toBe('A whole number from 80 to 220.')
 })

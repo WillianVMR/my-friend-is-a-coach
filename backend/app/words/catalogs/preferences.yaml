@@ -1,0 +1,31 @@
+# Preferences in Settings that cannot go together. None has a full stop: the screen adds it.
+# The three of a brick's day and the three of the split are the brief's too (brief.yaml), in
+# the same voice.
+
+# app/athlete/preferences.py: the long ride, the long run and the rest day.
+- en: "The long ride and the rest day cannot be the same day"
+  pt: "O pedal longo e o dia de descanso não podem ser no mesmo dia"
+  es: "La salida larga en bici y el día de descanso no pueden ser el mismo día"
+- en: "The long run and the rest day cannot be the same day"
+  pt: "A corrida longa e o dia de descanso não podem ser no mesmo dia"
+  es: "El rodaje largo y el día de descanso no pueden ser el mismo día"
+- en: "The long run and the long ride cannot be the same day"
+  pt: "A corrida longa e o pedal longo não podem ser no mesmo dia"
+  es: "El rodaje largo y la salida larga en bici no pueden ser el mismo día"
+- en: "The long run cannot be the day after the long ride"
+  pt: "A corrida longa não pode ser no dia seguinte ao pedal longo"
+  es: "El rodaje largo no puede ser al día siguiente de la salida larga en bici"
+
+# app/athlete/preferences.py: a double threshold day.
+- en: "A double threshold day cannot be on the rest day"
+  pt: "Um dia de limiar duplo não pode ser o dia de descanso"
+  es: "Un día de doble umbral no puede ser el día de descanso"
+- en: "A double threshold day cannot be on the long ride's day"
+  pt: "Um dia de limiar duplo não pode ser o dia do pedal longo"
+  es: "Un día de doble umbral no puede ser el día de la salida larga en bici"
+- en: "A double threshold day cannot be on the long run's day"
+  pt: "Um dia de limiar duplo não pode ser o dia da corrida longa"
+  es: "Un día de doble umbral no puede ser el día del rodaje largo"
+- en: "A double threshold day cannot be on a brick's day"
+  pt: "Um dia de limiar duplo não pode ser um dia de brick"
+  es: "Un día de doble umbral no puede ser un día de brick"
