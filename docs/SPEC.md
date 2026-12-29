@@ -29908,6 +29908,14 @@ in `docs/risks/check-in.md`. R603 is closed.
 
 ## 18. Risks and open items
 
+A risk has a number, of one sequence for the whole project, and the rest of this document names
+it by that number. The table below holds the risks written up to 2026-12-29 and takes no new row
+(the athlete's decision of that day: branches built side by side all added their rows at its
+end, and every merge was a conflict for the next). A risk written since is a row of a file under
+[`docs/risks/`](risks/README.md), one file for each line of work, with the same four columns;
+those files are part of this section. A risk of the table below is still closed or changed
+here.
+
 | # | Item | Impact | Handling |
 |---|---|---|---|
 | R1 | Webhooks need a registered OAuth application; a personal API key cannot have one (answered on 2026-11-30, section 7.2) | No push updates | Reconciliation is the only trigger until OAuth is adopted, which stage 5 did not do (5.6). Look again if a webhook for API keys ships |
