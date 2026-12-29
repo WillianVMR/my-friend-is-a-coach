@@ -5,6 +5,7 @@ import type { ActivityDetail } from '../api/types'
 import { besideAnActivity } from '../test/activityPage'
 import { coachOffRoutes } from '../test/coach'
 import { loggedIn, stubBackend } from '../test/backend'
+import { noSeriesRoutes } from '../test/benchmarks'
 import { itIs } from '../test/clock'
 import {
   intervalsConnectionExample,
@@ -1107,6 +1108,7 @@ describe('saying which recording counts', () => {
       'GET /api/v1/intervals/connection': json(intervalsConnectionExample),
       'GET /api/v1/athlete': json(profileExample),
       'GET /api/v1/athlete/thresholds': json(thresholdsExample),
+      ...noSeriesRoutes,
       [`GET ${proposals}`]: json(thresholdProposalsExample),
       'GET /api/v1/goals': json(goalsExample),
       'GET /api/v1/availability': json(availabilityExample),

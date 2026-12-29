@@ -31,6 +31,9 @@ MADE_AT = datetime(2026, 11, 18, 15, 0, tzinfo=UTC)
 
 ZEROS = {"seconds": 0, "load": 0.0}
 
+# With no workout marked hot or at altitude (`tests/api/test_stats_conditions.py`).
+NONE_MARKED = {"hot": 0, "at_altitude": 0}
+
 
 def easy(day: date, seconds: int, load: float) -> Made:
     """A made-up easy ride at 06:30."""
@@ -213,6 +216,7 @@ def test_by_sport_lists_the_sports_of_the_answer_in_order(
             {"sport": "bike", "seconds": 900, "load": 12.5},
             {"sport": "swim", "seconds": 600, "load": 5.0},
         ],
+        "marked": NONE_MARKED,
     }
 
 
@@ -246,6 +250,7 @@ def test_strength_is_a_part_of_its_own_before_the_other_sports(
             {"sport": "strength", "seconds": 675, "load": 5.0},
             {"sport": "other", "seconds": 450, "load": 2.75},
         ],
+        "marked": NONE_MARKED,
     }
 
 
@@ -304,5 +309,9 @@ def test_a_year_on_a_short_history(api: TestClient, engine: Engine, athlete: Ath
         assert (week["activities"], week["seconds"], week["load"]) == (0, 0, 0.0)
         assert week["by_sport"] == [{"sport": "bike", "activities": 0, **ZEROS}]
         assert week["planned"] is None
-        assert week["four_weeks"] == {**ZEROS, "by_sport": [{"sport": "bike", **ZEROS}]}
+        assert week["four_weeks"] == {
+            **ZEROS,
+            "by_sport": [{"sport": "bike", **ZEROS}],
+            "marked": NONE_MARKED,
+        }
     assert [week["seconds"] for week in weeks[50:]] == [3600, 1800]

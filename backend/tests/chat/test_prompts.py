@@ -647,6 +647,27 @@ def test_the_prompt_says_how_to_write_a_session_in_the_tools_shape() -> None:
     assert "cannot be a leg of a brick, hold a heart-rate ceiling or ramp within a step" in COACH
 
 
+def test_the_prompt_says_the_language_of_a_title_a_purpose_and_a_reason() -> None:
+    # Step 12 of the languages: the texts the coach writes for the screen are in the
+    # athlete's language, each said where the text is written; a title too when the session
+    # is one of the methodology's own.
+    assert (
+        "name a zone by its word: low, moderate or high. Write the reason in the language the"
+        " athlete writes in, though the tools answer in English.\n"
+    ) in COACH
+    assert (
+        "so make it say what the session trains and why now. Write both in the athlete's"
+        " language too, a template's name translated, not copied."
+    ) in COACH
+
+
+def test_the_prompt_says_the_screens_may_be_in_the_athletes_language() -> None:
+    assert (
+        "Write in the language the athlete writes in. The screens may be in that language too:"
+        " say what a button or page does and where it is, not the English name given here."
+    ) in COACH
+
+
 def test_the_prompt_says_how_to_build_a_good_week() -> None:
     # The athlete's ask (plan, 2026-12-11): sessions every day they can, weeks not thin.
     assert "# Building a good week" in COACH
@@ -730,13 +751,18 @@ def test_the_prompt_says_the_athlete_uses_a_draft_and_what_follows() -> None:
     assert "Nothing changes until the athlete presses the button on the card" in COACH
     # No question is asked before the sessions are used: the "Takes away:" list is the
     # confirmation (a ruling of the checker; frontend SessionsDraftCard).
+    # The two buttons are said by what they do, since the screen names them in the athlete's
+    # language (step 12 of the languages, R731).
     assert (
-        '"Use this week", which asks no question: the sessions it takes away are listed above it;'
+        "the button on the card of your draft under your reply: for written sessions, the one"
+        " that uses them, which asks no question: the sessions it takes away are listed above"
+        " it; for a change, the one that applies it, below the week before and after;"
     ) in COACH
+    assert "Use this week" not in COACH
+    assert "Apply this change" not in COACH
     assert "asks first when the week already holds sessions" not in COACH
     assert "Only your newest draft, of any kind, can be used." in COACH
     assert "Never say a change is done because you drafted it." in COACH
-    assert '"Apply this change"' in COACH
     assert "Never say a week is planned because you drafted it" in COACH
     assert (
         "the athlete can move, swap, skip, delete, lock, unlock or replace one there. A change"

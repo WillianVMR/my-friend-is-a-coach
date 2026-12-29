@@ -1,0 +1,40 @@
+# The benchmark ride (step B2): one fixed easy session on the trainer, ridden every few
+# weeks at the same watts, so that heart rate at one power can be compared over months.
+# PROPOSED, NOT YET ACCEPTED BY THE ATHLETE. Every number in this file is a default until
+# then (R9). It is proposed from the source below, or says beside it that no published
+# source gives it ("no published source (R9)"). A number changed later is reviewed
+# against its source and accepted again.
+# It is apart from the methodology files, the threshold tests, the race day's numbers and
+# the fuelling numbers, so that no plan's hash moves for it.
+# The watts are not here: a series keeps the FTP it was started with, and its rides are
+# made on that FTP (app/athlete/benchmark_series.py). Holding the watts the same while
+# the FTP changes is ours too, no published source (R9): in the study the watts followed
+# an FTP updated every month.
+# After a number of the ride changes, no ride is added to a series started before: a new
+# one has to be started. This header and the sources may change freely.
+# An id is never removed or renamed: a stored session is known as a benchmark by it.
+version: 1
+
+sources:
+  - title: Quantifying training response in cycling based on cardiovascular drift using machine learning
+    author: Barsumyan A, Shyla R, Saukkonen A, Soost C, Graw JA, Burchard R
+    year: 2025
+    url: https://doi.org/10.3389/frai.2025.1623384
+    supports: "benchmark_ride, the 10 minutes of its warm-up and the 60 minutes of its steady part: twenty well-trained men did a test once a month for five months, indoors on a trainer with a fan, a 10-minute incremental warm-up (its intensity is not given), then 60 minutes steady at 75% of their current FTP. The FTP was updated every month, so the watts followed it: that ours are held the same is our reading and not the study's. It gives no cool-down. A weak design: small, men only, and a response to training was defined by the same drift and decoupling the models were fed. No commercial conflict declared; open access paid by a university fund. In Frontiers in Artificial Intelligence 8: 1623384. Read in full on 2026-12-29, but for its two equations."
+
+benchmarks:
+  # 75 minutes in all.
+  - id: benchmark_ride
+    name: Benchmark ride
+    sport: bike
+    environment: trainer  # Barsumyan
+    steps:
+      - type: warmup
+        duration: 10m  # Barsumyan
+        target: {anchor: ftp, range: [0.50, 0.60]}  # no published source (R9)
+      - type: work  # the steady part: one value, so that its watts are one number
+        duration: 60m  # Barsumyan
+        target: {anchor: ftp, range: [0.70, 0.70]}  # no published source (R9): Barsumyan used 75%, the very top of our low zone
+      - type: cooldown
+        duration: 5m  # no published source (R9)
+        target: {anchor: ftp, range: [0.45, 0.55]}  # no published source (R9)

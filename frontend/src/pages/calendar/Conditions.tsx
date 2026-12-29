@@ -9,6 +9,7 @@ import {
   type SaidConditions,
 } from '../../api/conditions'
 import { explain } from '../../api/explain'
+import { askMarksAgain } from '../../api/stats'
 import { formatDegrees, formatMetres } from '../../format'
 import { wordsNow } from '../../words/catalog'
 import { useWords } from '../../words/useLanguage'
@@ -114,6 +115,7 @@ function Hand({ activity }: { activity: ActivityDetail }) {
         activityKey(id),
         (kept) => kept && { ...kept, conditions },
       )
+      askMarksAgain(client)
       if ('temperature_c' in change) setTyped(null)
     } catch (error) {
       setFailure(error)
@@ -246,12 +248,14 @@ function sentenceOfHot({ by, removed }: ConditionMark): string | null {
   const words = wordsNow(conditionsWords)
   if (by === 'hand') return words.hotByHand
   if (by === 'check_in') return words.hotByCheckIn
+  if (by === 'number') return words.hotByNumber
   return removed ? words.hotRemoved : null
 }
 
-/** A check-in says nothing of altitude, so the hand alone marks it. */
+/** A check-in says nothing of altitude: the hand marks it, or the athlete's number. */
 function sentenceOfAltitude({ by, removed }: ConditionMark): string | null {
   const words = wordsNow(conditionsWords)
   if (by === 'hand') return words.altitudeByHand
+  if (by === 'number') return words.altitudeByNumber
   return removed ? words.altitudeRemoved : null
 }

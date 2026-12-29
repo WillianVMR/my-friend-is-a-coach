@@ -2,13 +2,18 @@
 
     uv run python -m app.ingestion.check
     uv run python -m app.ingestion.check --laps
+    uv run python -m app.ingestion.check --positions
+    uv run python -m app.ingestion.check [--laps | --positions] --env-file PATH
 
-Needs INTERVALS_API_KEY. It reports what each endpoint returned as counts and
-names of things, never a person's name or a measurement, so the output can be
-pasted into a chat or an issue. Of the sport settings it says which fields
-each group holds and, of a threshold pace, only yes or no facts about its form
-(`pace_form`), so the unit Intervals.icu stores it in can be told apart without
-the number ever being printed.
+Needs INTERVALS_API_KEY, from the application's settings, or, with --env-file, read as
+the probe of spec 14.2 reads it: from the environment or the file named (the environment
+wins), with no other line of the file, no other setting and no database URL used.
+
+It reports what each endpoint returned as counts and names of things, never a
+person's name or a measurement, so the output can be pasted into a chat or an issue.
+Of the sport settings it says which fields each group holds and, of a threshold
+pace, only yes or no facts about its form (`pace_form`), so the unit Intervals.icu
+stores it in can be told apart without the number ever being printed.
 
 With --laps it is the probe of a pool swim's laps instead (stage 5, step A3): it
 reads the activities of the last 90 days, keeps the pool swims and asks the
@@ -19,6 +24,17 @@ of one swim or one interval, a date, a name, a label or an id, and of an error
 only its kind and its status. The one number it prints of a record is a pool's
 length, tallied, which is not personal (25, 50) and shows a unit other than
 metres. It touches no database and sends nothing but reads.
+
+With --positions it is the probe of an activity's positions instead (P4a): it reads
+the activities of the last 90 days and asks the positions of the newest 5 outdoors
+with a distance, one call each, to learn whether Intervals.icu gives a stream of type
+latlng to a personal key, for recordings of which service, in which shape, whether it
+lines up with the time, and how many of its points are empty. It prints counts, names
+of services, of types and of keys only: never a coordinate or anything worked out from
+one, nor an id, a name, a date or a time.
+
+It answers 0 when it ran through, 1 when Intervals.icu failed, and 2 when --env-file
+gave no key.
 """
 
 import argparse
@@ -26,15 +42,23 @@ import math
 import re
 import sys
 from collections import Counter
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
+from pathlib import Path
 from typing import TextIO
 
 from app.ingestion.intervals import IntervalsClient, IntervalsError
-from app.ingestion.schemas import Activity, ActivityInterval, ActivityIntervals
+from app.ingestion.schemas import (
+    Activity,
+    ActivityInterval,
+    ActivityIntervals,
+    ActivityPositions,
+    PositionShape,
+)
 from app.ingestion.sport import is_pool_swim as is_pool_swim_type
 from app.ingestion.sport import sport_of
+from app.publishing import probe
 from app.settings import get_settings
 
 DAYS = 14
@@ -45,6 +69,13 @@ WHOLE_WITHIN = 0.01
 # A name from a response is printed only when it is made of these, so that
 # nothing odd it holds reaches a terminal.
 _PLAIN_NAME = re.compile(r"[A-Za-z0-9_]+")
+
+type Connect = Callable[[str], IntervalsClient]
+
+
+def connect_to_intervals(api_key: str) -> IntervalsClient:
+    """The real client of a key read with --env-file. It cannot write."""
+    return IntervalsClient(api_key)
 
 
 def run_check(client: IntervalsClient, *, today: date, out: TextIO) -> None:
@@ -626,27 +657,161 @@ def _of(facts: Iterable[bool | None]) -> str:
     return f"{sum(told)} of {len(told)}"
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+# --- the probe of an activity's positions (P4a) --------------------------------------------
+
+POSITIONS_DAYS = 90
+# The most activities whose positions are asked, the newest first, one call each.
+MOST_POSITIONS_ASKED = 5
+SHAPES: tuple[PositionShape, ...] = ("two lists", "pairs", "other", "none")
+KNOWN_SHAPES = ("two lists", "pairs")
+# No half of a position is further from 0 than this, whichever of the two it is.
+DEGREES_MOST = 180
+
+
+def is_outdoors(activity: Activity) -> bool:
+    """Not marked as indoors, not of a virtual type and not in a pool."""
+    virtual = activity.type is not None and activity.type.startswith("Virtual")
+    return not (activity.trainer or virtual or is_pool_swim(activity))
+
+
+def within_degrees(answer: ActivityPositions) -> bool | None:
+    """Whether both halves of every position are within plus or minus 180; None without one.
+
+    Which of the two is the latitude is not checked, here or anywhere in the probe: any
+    check of it (a half beyond 90, the sign of one, how far apart they lie) would say
+    something about where the athlete trains.
+    """
+    fixes = [position for position in answer.positions if position is not None]
+    if not fixes:
+        return None
+    return all(abs(half) <= DEGREES_MOST for position in fixes for half in position)
+
+
+def run_positions(client: IntervalsClient, *, today: date, out: TextIO) -> None:
+    """The probe of an activity's positions: reads only, and prints counts only."""
+    oldest = today - timedelta(days=POSITIONS_DAYS)
+    activities = client.list_activities(oldest=oldest, newest=today)
+    with_data = [activity for activity in activities if not activity.is_stub]
+    outdoors = sorted(
+        (a for a in with_data if is_outdoors(a) and a.distance is not None and a.distance > 0),
+        key=_start,
+        reverse=True,
+    )
+    asked = outdoors[:MOST_POSITIONS_ASKED]
+
+    by_source: list[tuple[str, ActivityPositions]] = []
+    refused: Counter[str] = Counter()
+    for activity in asked:
+        path = f"/activity/{activity.id}/streams"
+        try:
+            answer = client.get_activity_positions(activity.id)
+        except IntervalsError as error:
+            refused[error_kind(error, path)] += 1
+        else:
+            by_source.append((plain_value(activity.source), answer))
+    answered = [answer for _, answer in by_source]
+
+    print(f"Positions of activities outdoors, the last {POSITIONS_DAYS} days", file=out)
+    print(
+        f"Activities: {len(activities)}, of which {len(activities) - len(with_data)} without "
+        f"data; outdoors with a distance {len(outdoors)}, asked {len(asked)}",
+        file=out,
+    )
+    sources = Counter(plain_value(activity.source) for activity in asked)
+    print(f"  sources of those asked: {counted(sources) or 'none'}", file=out)
+    said_refused = f" ({counted(refused)})" if refused else ""
+    print(f"Answered {len(answered)}, refused {sum(refused.values())}{said_refused}", file=out)
+    print(
+        f"Answers with a latlng stream: {_of(answer.has_latlng for answer in answered)}", file=out
+    )
+    print(
+        f"  by source: {_of_each((source, answer.has_latlng) for source, answer in by_source)}",
+        file=out,
+    )
+    shapes = Counter(answer.shape for answer in answered)
+    print(
+        "Shapes of the positions: " + ", ".join(f"{shape} {shapes[shape]}" for shape in SHAPES),
+        file=out,
+    )
+    readable = _of_each((source, answer.shape in KNOWN_SHAPES) for source, answer in by_source)
+    print(f"  in two lists or in pairs, by source: {readable}", file=out)
+
+    known = [answer for answer in answered if answer.shape in KNOWN_SHAPES]
+    print(f"Of the {len(known)} answers in two lists or in pairs:", file=out)
+    as_many = _of(
+        None if answer.time_samples is None else len(answer.positions) == answer.time_samples
+        for answer in known
+    )
+    print(f"  as many positions as time samples: {as_many}", file=out)
+    empty = sum(position is None for answer in known for position in answer.positions)
+    print(
+        f"  points: {sum(len(answer.positions) for answer in known)}, of which {empty} empty",
+        file=out,
+    )
+    print(
+        "  every position that is not empty two numbers within plus or minus "
+        f"{DEGREES_MOST}: {_of(within_degrees(answer) for answer in known)}",
+        file=out,
+    )
+    others = [answer for answer in answered if answer.shape == "other"]
+    if others:
+        types = Counter(name for answer in others for name in answer.other_types)
+        keys = Counter(name for answer in others for name in answer.other_keys)
+        print(f"Another shape, its types: {counted(types) or 'none'}", file=out)
+        print(f"  its keys: {counted(keys) or 'none'}", file=out)
+
+
+def _of_each(facts: Iterable[tuple[str, bool]]) -> str:
+    """Yes on how many of how many, for each name, the names in alphabetical order."""
+    named: dict[str, list[bool]] = {}
+    for name, fact in facts:
+        named.setdefault(name, []).append(fact)
+    return ", ".join(f"{name} {_of(named[name])}" for name in sorted(named)) or "none"
+
+
+def main(argv: Sequence[str] | None = None, *, connect: Connect | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="python -m app.ingestion.check",
         description="Check the Intervals.icu connection with real calls; counts only.",
     )
     parser.add_argument(
+        "--env-file", type=Path, help="a file that sets INTERVALS_API_KEY; no setting is read"
+    )
+    probes = parser.add_mutually_exclusive_group()
+    probes.add_argument(
         "--laps",
         action="store_true",
         help="the probe of a pool swim's laps, over the last 90 days, instead",
     )
-    laps = parser.parse_args(argv).laps
+    probes.add_argument(
+        "--positions",
+        action="store_true",
+        help="the probe of an activity's positions, over the last 90 days, instead",
+    )
+    args = parser.parse_args(argv)
+    key = None
+    if args.env_file is not None:
+        key = probe.key_from(args.env_file, print)
+        if key is None:
+            return 2
     try:
-        with IntervalsClient.from_settings(get_settings()) as client:
-            if laps:
+        if key is None:
+            made = IntervalsClient.from_settings(get_settings())
+        else:
+            # Looked up when called, so that a test can take its place.
+            made = (connect or connect_to_intervals)(key.get_secret_value())
+        with made as client:
+            if args.laps:
                 run_laps(client, today=date.today(), out=sys.stdout)
+            elif args.positions:
+                run_positions(client, today=date.today(), out=sys.stdout)
             else:
                 run_check(client, today=date.today(), out=sys.stdout)
     except IntervalsError as error:
-        if laps:
+        if args.laps or args.positions:
             kind = error_kind(error, ACTIVITIES_PATH)
-            print(f"Intervals.icu laps probe failed: {kind}", file=sys.stderr)
+            name = "laps" if args.laps else "positions"
+            print(f"Intervals.icu {name} probe failed: {kind}", file=sys.stderr)
         else:
             print(f"Intervals.icu check failed: {error}", file=sys.stderr)
         return 1

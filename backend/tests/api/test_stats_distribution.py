@@ -23,7 +23,7 @@ from app.planner.model import PlannedStep
 from tests.api import test_calendar
 from tests.api.made_up_plans import ANOTHER_HASH, Made, edited, ftp_step, store_plan
 from tests.api.test_calendar import CALENDAR, add
-from tests.api.test_stats_volume import volume
+from tests.api.test_stats_volume import NONE_MARKED, volume
 
 pytestmark = pytest.mark.db
 
@@ -254,12 +254,16 @@ def test_an_empty_week_is_zeros_and_has_no_shares(api: TestClient, athlete: Athl
             "planned": [],
             "aim": None,
             "no_aim": NO_PLAN,
+            "marked": NONE_MARKED,
+            "heart_rate_note": None,
             "four_weeks": {
                 "power_pace": nothing,
                 "heart_rate": nothing,
                 "planned": [],
                 "aim": None,
                 "no_aim": NOT_ONE,
+                "marked": NONE_MARKED,
+                "heart_rate_note": None,
             },
         }
     ]
@@ -807,7 +811,8 @@ def test_a_year_takes_as_many_queries_as_a_week_and_writes_nothing(
     # The same questions; only the plans named in one of them are more.
     assert [one[:60] for one in asked] == [one[:60] for one in a_week]
     # Besides the session's: a sport's thresholds each, the laps, the activities, the
-    # plans, and their weeks with the sessions.
+    # plans, and their weeks with the sessions; then, for the marks, the activities again
+    # with what was said of their conditions and their check-ins.
     read = [found.group(1) for one in asked if (found := re.search(r"FROM (\w+)", one))]
     assert [one for one in read if one not in ("account", "athlete")] == [
         "threshold",
@@ -817,6 +822,9 @@ def test_a_year_takes_as_many_queries_as_a_week_and_writes_nothing(
         "activity",
         "plan",
         "plan_week",
+        "activity",
+        "activity_conditions",
+        "activity_check_in",
     ]
     assert all(one.startswith("SELECT") for one in asked)
     assert rows() == before

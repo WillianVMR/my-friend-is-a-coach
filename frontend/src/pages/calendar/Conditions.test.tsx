@@ -400,3 +400,25 @@ it('shows the hot mark once heat is saved as a reason in the check-in', async ()
   // Only the detail is asked again, not what is kept beside it.
   expect(sentTo(calls, `GET ${checkInPath(ID)}`)).toHaveLength(1)
 })
+
+describe("the marks of the athlete's two numbers", () => {
+  const BY_NUMBER: ConditionMark = {
+    marked: true,
+    by: 'number',
+    removed: false,
+  }
+
+  it('say the number set in Settings, with the buttons of any mark', async () => {
+    open({ ...NOTHING, hot: BY_NUMBER, at_altitude: BY_NUMBER })
+
+    expect(await said()).toEqual([
+      'Marked hot: its temperature reaches the number you set in Settings.',
+      'Marked at altitude: its mean altitude reaches the number you set in Settings.',
+      CHANGES_NOTHING,
+    ])
+    expect((await buttons()).slice(0, 2)).toEqual([
+      'Remove the hot mark',
+      'Remove the altitude mark',
+    ])
+  })
+})

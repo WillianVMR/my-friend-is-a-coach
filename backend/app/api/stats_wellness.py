@@ -19,7 +19,9 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.api.calendar import wellness_between
+from app.api.marked import marked_workouts
 from app.athlete import recovery
+from app.athlete.conditions_log import AFTER_ALTITUDE
 from app.athlete.recovery import BandedLines, SignalState, Wellness
 from app.auth.accounts import session_athlete
 from app.auth.session import require_session
@@ -70,6 +72,9 @@ class WellnessOfDay(BaseModel):
     hrv: BandedDay
     resting_hr: BandedDay
     sleep: SleepDay
+    # Whether a workout of the day before is marked at altitude: the day's values are of the
+    # night that followed it. No value, line or state reads it.
+    after_altitude: bool
 
 
 class FlagSentences(BaseModel):
@@ -115,6 +120,8 @@ class WellnessTrend(BaseModel):
     flagged: FlagSentences
     not_enough: NotEnoughSentences
     rules: WellnessRules
+    # Said of a day whose `after_altitude` is true.
+    after_altitude: Sentence
     # Every day of the period, oldest first, those with no record included.
     days: list[WellnessOfDay]
 
@@ -143,7 +150,20 @@ def read_wellness(
         one.day: one
         for one in wellness_between(session, athlete.id, recovery.first_day_read(first), today)
     }
-    return _answer(today, [_on(by_day, first + timedelta(days=after)) for after in range(days)])
+    at_altitude = {
+        one.day
+        for one in marked_workouts(
+            session, athlete, first - timedelta(days=1), today - timedelta(days=1)
+        )
+        if one.conditions.at_altitude.marked
+    }
+    return _answer(
+        today,
+        [
+            _on(by_day, day, after_altitude=day - timedelta(days=1) in at_altitude)
+            for day in (first + timedelta(days=after) for after in range(days))
+        ],
+    )
 
 
 def _answer(today: date | None, days: list[WellnessOfDay]) -> WellnessTrend:
@@ -167,11 +187,12 @@ def _answer(today: date | None, days: list[WellnessOfDay]) -> WellnessTrend:
             band_deviations=recovery.BAND_DEVIATIONS,
             sleep_shortfall_minutes=recovery.SLEEP_SHORTFALL_MINUTES,
         ),
+        after_altitude=AFTER_ALTITUDE,
         days=days,
     )
 
 
-def _on(by_day: dict[date, Wellness], day: date) -> WellnessOfDay:
+def _on(by_day: dict[date, Wellness], day: date, *, after_altitude: bool) -> WellnessOfDay:
     lines = recovery.lines_on(by_day, day)
     states = recovery.states_of(lines)
     recorded = by_day.get(day, Wellness(day=day, hrv=None, resting_hr=None, sleep_seconds=None))
@@ -187,6 +208,7 @@ def _on(by_day: dict[date, Wellness], day: date) -> WellnessOfDay:
             short_under=_whole(lines.sleep.short_under),
             state=states["sleep"],
         ),
+        after_altitude=after_altitude,
     )
 
 

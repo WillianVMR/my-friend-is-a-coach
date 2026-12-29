@@ -1,5 +1,7 @@
 {
   "timezone": "Europe/Lisbon",
   "sports": ["bike", "run"],
-  "hr_weighting": null
+  "hr_weighting": null,
+  "hot_from_c": null,
+  "altitude_from_m": null
 }

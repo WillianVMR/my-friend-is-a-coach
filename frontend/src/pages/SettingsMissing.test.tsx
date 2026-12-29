@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { Missing, Plan } from '../api/types'
 import { loggedIn, stubBackend, type RecordedCall } from '../test/backend'
+import { noSeriesRoutes } from '../test/benchmarks'
 import {
   intervalsConnectionExample,
   availabilityExample,
@@ -90,6 +91,7 @@ function backend(routes: Record<string, Handler> = {}) {
     'GET /api/v1/intervals/connection': json(intervalsConnectionExample),
     [PROFILE]: json(profileExample),
     [THRESHOLDS]: json(thresholdsExample),
+    ...noSeriesRoutes,
     [PROPOSALS]: json(thresholdProposalsExample),
     [GOALS]: json(goalsExample),
     [AVAILABILITY]: json(availabilityExample),

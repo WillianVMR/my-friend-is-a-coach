@@ -74,6 +74,8 @@ const SAID = [
     length: ['Duração', 'Escolha uma duração', '45 min', '1 h'],
     replaceHelp:
       'Um treino leve mantém a duração deste; a duração de um treino-chave é definida pelo modelo e pelo nível dele.',
+    replaceHelpFixed:
+      'Este treino é sempre o mesmo, qualquer que seja a duração do treino que ele substitui.',
     add: 'Adicionar um treino',
     makeAgain: 'Refazer',
     remove: 'Remover esta semana',
@@ -132,6 +134,8 @@ const SAID = [
     length: ['Duración', 'Elige una duración', '45 min', '1 h'],
     replaceHelp:
       'Una sesión suave conserva la duración de esta; la duración de una sesión clave la definen su plantilla y su nivel.',
+    replaceHelpFixed:
+      'Esta sesión es siempre la misma, sea cual sea la duración de la que reemplaza.',
     add: 'Añadir una sesión',
     makeAgain: 'Rehacer',
     remove: 'Quitar esta semana',
@@ -220,6 +224,7 @@ const OPTIONS: EditOptions = {
       sport: 'run',
     },
     { ...commandsOptionsExample.templates[2]!, lengths: [2700, 3600] },
+    commandsOptionsExample.templates.at(-1)!,
   ],
 }
 
@@ -361,6 +366,8 @@ describe.each(SAID)('the editor of a week in $language', (said) => {
     ])
     const field = replace.getByRole('combobox', { name: template })
     expect(field).toHaveAccessibleDescription(said.replaceHelp)
+    await user.selectOptions(field, 'benchmark_ride')
+    expect(field).toHaveAccessibleDescription(said.replaceHelpFixed)
     await user.selectOptions(field, 'made_up_run')
     const [level, ...levels] = said.level
     expect(choices(replace, level).slice(0, 3)).toEqual(levels)

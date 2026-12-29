@@ -19,7 +19,7 @@ from app.athlete.compute import MODEL_VERSION
 from app.athlete.conditions import SET_ASIDE, TEMPERATURE_OUT_OF_RANGE
 from app.athlete.daily import rebuild_daily_load
 from app.db.locks import wait_for_lock
-from app.db.models import Activity, ActivityCheckIn, ActivityConditions, DailyLoad
+from app.db.models import Activity, ActivityCheckIn, ActivityConditions, Athlete, DailyLoad
 from tests.accounts import TwoAccounts
 from tests.api.test_check_in import NOT_FOUND, NOW, add, add_two_copies
 from tests.api.test_matched import statements
@@ -32,6 +32,7 @@ LATER = NOW + timedelta(hours=2)
 NOT_MARKED = {"marked": False, "by": None, "removed": False}
 BY_HAND = {"marked": True, "by": "hand", "removed": False}
 BY_CHECK_IN = {"marked": True, "by": "check_in", "removed": False}
+BY_NUMBER = {"marked": True, "by": "number", "removed": False}
 REMOVED = {"marked": False, "by": None, "removed": True}
 NOTHING_SAID = {"hot": None, "at_altitude": None, "temperature_c": None}
 
@@ -140,6 +141,49 @@ def test_heat_among_the_reasons_of_the_check_in_marks_it_hot(two: TwoAccounts) -
     assert save(two.owner, hot, {"hot": False})["hot"] == REMOVED
     assert save(two.owner, hot, {"hot": True})["hot"] == BY_HAND
     assert save(two.owner, hot, {"hot": None})["hot"] == BY_CHECK_IN
+
+
+def set_lines(two: TwoAccounts, athlete_id: uuid.UUID, hot: int, altitude: int) -> None:
+    with Session(two.engine) as session, session.begin():
+        athlete = session.get_one(Athlete, athlete_id)
+        athlete.hot_from_c, athlete.altitude_from_m = hot, altitude
+
+
+def test_the_athletes_numbers_mark_a_workout(two: TwoAccounts) -> None:
+    measured: dict[str, Any] = {"average_temp": 30.0, "average_altitude": 2000.0}
+    ride = add(two, type="Ride", indoor=False, **measured)
+    swim = add(two, sport="swim", type="OpenWaterSwim", **measured)
+    trainer = add(two, indoor=True, **measured)
+    theirs = add(two, athlete_id=two.second_id, **measured)
+    set_lines(two, two.owner_id, 30, 2000)
+
+    def marks(shown: dict[str, Any]) -> tuple[Any, Any]:
+        return shown["hot"], shown["at_altitude"]
+
+    assert marks(read(two.owner, ride)) == (BY_NUMBER, BY_NUMBER)
+    assert marks(read(two.owner, swim)) == (NOT_MARKED, BY_NUMBER)
+    assert marks(read(two.owner, trainer)) == (NOT_MARKED, NOT_MARKED)
+    # Another athlete's numbers mark nothing of this one's.
+    assert marks(read(two.second, theirs)) == (NOT_MARKED, NOT_MARKED)
+    # The write answers by them too: the hand wins, and a typed temperature is the one shown.
+    assert marks(save(two.owner, ride, {"hot": False, "at_altitude": False})) == (REMOVED, REMOVED)
+    assert marks(save(two.owner, ride, {"temperature_c": 29})) == (NOT_MARKED, BY_NUMBER)
+    check_in(two, ride, "heat")
+    assert read(two.owner, ride)["hot"] == BY_CHECK_IN
+
+
+def test_no_number_marks_a_copy_set_aside(two: TwoAccounts) -> None:
+    group = uuid.uuid7()
+    add(two, dedup_group_id=group)
+    copy = add(
+        two, dedup_group_id=group, is_canonical=False, average_temp=35.0, average_altitude=2500.0
+    )
+    set_lines(two, two.owner_id, 20, 1000)
+
+    shown = read(two.owner, copy)
+
+    assert (shown["hot"], shown["at_altitude"]) == (NOT_MARKED, NOT_MARKED)
+    assert (shown["temperature_c"], shown["altitude_m"]) == (35, 2500)
 
 
 # --- what is said -----------------------------------------------------------------------------

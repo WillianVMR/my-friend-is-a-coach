@@ -1,0 +1,87 @@
+{
+  "id": "019ab2c0-0000-7000-8000-000000000401",
+  "day": "2026-11-27",
+  "start": "17:00",
+  "seconds": 4500,
+  "title": "Benchmark ride",
+  "sport": "bike",
+  "environment": "trainer",
+  "key": false,
+  "level": null,
+  "load": 57.2,
+  "reason": {
+    "case": "fill",
+    "sentence": "Easy riding that brings the week to its load."
+  },
+  "brick": null,
+  "double": null,
+  "origin": "manual",
+  "locked": true,
+  "skipped": false,
+  "warned": false,
+  "edited_outside": null,
+  "written": false,
+  "week_start": "2026-11-23",
+  "snapshot": {
+    "ftp": 230.0,
+    "lthr": 160.0,
+    "threshold_pace": null,
+    "css": null,
+    "run_lthr": null
+  },
+  "steps": [
+    {
+      "kind": "warmup",
+      "seconds": 600,
+      "anchor": "ftp",
+      "target": [115, 138],
+      "percent": [50, 60],
+      "metres": null,
+      "hr_ceiling": null
+    },
+    {
+      "kind": "work",
+      "seconds": 3600,
+      "anchor": "ftp",
+      "target": [161, 161],
+      "percent": [70, 70],
+      "metres": null,
+      "hr_ceiling": null
+    },
+    {
+      "kind": "cooldown",
+      "seconds": 300,
+      "anchor": "ftp",
+      "target": [104, 127],
+      "percent": [45, 55],
+      "metres": null,
+      "hr_ceiling": null
+    }
+  ],
+  "text": "Warm-up\n- 10m 115-138w\n\n- 1h 161w\n\nCool-down\n- 5m 104-127w",
+  "published": false,
+  "published_at": null,
+  "remote_seconds": null,
+  "length_agrees": null,
+  "test": null,
+  "benchmark": {
+    "steady_w": 161,
+    "ftp_w": 230,
+    "about": "A benchmark ride: the same watts each time, so your heart rate at that power can be compared over months.",
+    "why_its_ftp": "Its watts come from the FTP its series was started with, which may not be your FTP today."
+  },
+  "purpose": null,
+  "done": null,
+  "missed": false,
+  "fuel": {
+    "kind": "range",
+    "low_g_per_hour": 30,
+    "high_g_per_hour": 60,
+    "low_g": 38,
+    "high_g": 75,
+    "lower_end_enough": true,
+    "mix_above_g_per_hour": null,
+    "practised_up_to_g_per_hour": null,
+    "by_brick": false
+  }
+}

@@ -19,6 +19,7 @@
     "band_deviations": 1,
     "sleep_shortfall_minutes": 90
   },
+  "after_altitude": "The day before held a session marked at altitude.",
   "days": [
     {
       "day": "2026-11-13",
@@ -41,7 +42,8 @@
         "usual": null,
         "short_under": null,
         "state": "not_enough_data"
-      }
+      },
+      "after_altitude": false
     },
     {
       "day": "2026-11-14",
@@ -64,7 +66,8 @@
         "usual": null,
         "short_under": null,
         "state": "not_enough_data"
-      }
+      },
+      "after_altitude": false
     },
     {
       "day": "2026-11-15",
@@ -87,7 +90,8 @@
         "usual": 27989,
         "short_under": 22589,
         "state": "fine"
-      }
+      },
+      "after_altitude": false
     },
     {
       "day": "2026-11-16",
@@ -110,7 +114,8 @@
         "usual": 27908,
         "short_under": 22508,
         "state": "flagged"
-      }
+      },
+      "after_altitude": false
     },
     {
       "day": "2026-11-17",
@@ -133,7 +138,8 @@
         "usual": 27605,
         "short_under": 22205,
         "state": "fine"
-      }
+      },
+      "after_altitude": false
     },
     {
       "day": "2026-11-18",
@@ -156,7 +162,8 @@
         "usual": 27608,
         "short_under": 22208,
         "state": "fine"
-      }
+      },
+      "after_altitude": false
     },
     {
       "day": "2026-11-19",
@@ -179,7 +186,8 @@
         "usual": 27662,
         "short_under": 22262,
         "state": "fine"
-      }
+      },
+      "after_altitude": false
     },
     {
       "day": "2026-11-20",
@@ -202,7 +210,8 @@
         "usual": 27653,
         "short_under": 22253,
         "state": "fine"
-      }
+      },
+      "after_altitude": false
     },
     {
       "day": "2026-11-21",
@@ -225,7 +234,8 @@
         "usual": 27671,
         "short_under": 22271,
         "state": "not_enough_data"
-      }
+      },
+      "after_altitude": false
     },
     {
       "day": "2026-11-22",
@@ -248,7 +258,8 @@
         "usual": 27671,
         "short_under": 22271,
         "state": "fine"
-      }
+      },
+      "after_altitude": false
     },
     {
       "day": "2026-11-23",
@@ -271,7 +282,8 @@
         "usual": 27726,
         "short_under": 22326,
         "state": "fine"
-      }
+      },
+      "after_altitude": false
     },
     {
       "day": "2026-11-24",
@@ -294,7 +306,8 @@
         "usual": 27697,
         "short_under": 22297,
         "state": "fine"
-      }
+      },
+      "after_altitude": false
     },
     {
       "day": "2026-11-25",
@@ -317,7 +330,8 @@
         "usual": 27732,
         "short_under": 22332,
         "state": "fine"
-      }
+      },
+      "after_altitude": false
     },
     {
       "day": "2026-11-26",
@@ -340,7 +354,8 @@
         "usual": 27689,
         "short_under": 22289,
         "state": "fine"
-      }
+      },
+      "after_altitude": false
     }
   ]
 }

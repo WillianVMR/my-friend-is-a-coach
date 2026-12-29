@@ -330,11 +330,12 @@ class EditTemplate(BaseModel):
     name: Sentence
     sport: Sport
     key: bool
-    # How many levels it has; null for a key template without levels and for an
-    # easy one.
+    # How many levels it has; null for a key template without levels, for an easy one
+    # and for the benchmark ride.
     levels: int | None
     # An easy template's lengths in seconds, five minutes apart; null for a key one,
-    # whose level sets its length.
+    # whose level sets its length, and for the benchmark ride, which is always the same
+    # session: not key, with neither levels nor lengths (step B2).
     lengths: list[int] | None
 
 
@@ -402,6 +403,7 @@ def preview_commands(said: PreviewSent, request: Request) -> CommandsPreview:
                 request.app.state.clock(),
                 said.week_start,
                 [editor_command(one) for one in said.commands],
+                benchmarks=request.app.state.benchmarks,
             )
         week_id = found.read.week.id
         editing = found.read.editing
@@ -448,6 +450,7 @@ def apply_commands(said: ApplySent, request: Request) -> CommandsApplied:
                     said.week_start,
                     [editor_command(one) for one in said.commands],
                     said.token,
+                    benchmarks=request.app.state.benchmarks,
                 )
             plan = session.get_one(Plan, change.plan_id)
             today = today_of(athlete, now)
@@ -497,6 +500,7 @@ def get_edit_options(
             request.app.state.threshold_tests,
             request.app.state.clock(),
             week_start,
+            benchmarks=request.app.state.benchmarks,
         )
     except Refused as refused:
         if refused.sentence != FILE_CHANGED:

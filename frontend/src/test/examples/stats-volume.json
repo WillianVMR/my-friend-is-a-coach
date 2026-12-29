@@ -30,6 +30,7 @@
         }
       ],
       "planned": null,
+      "marked": { "hot": 0, "at_altitude": 0 },
       "four_weeks": {
         "seconds": 18675,
         "load": 240.875,
@@ -49,7 +50,8 @@
             "seconds": 675,
             "load": 4
           }
-        ]
+        ],
+        "marked": { "hot": 0, "at_altitude": 0 }
       }
     },
     {
@@ -84,6 +86,7 @@
         "seconds": 19800,
         "load": 262
       },
+      "marked": { "hot": 0, "at_altitude": 0 },
       "four_weeks": {
         "seconds": 18900,
         "load": 243.5,
@@ -103,7 +106,8 @@
             "seconds": 675,
             "load": 4
           }
-        ]
+        ],
+        "marked": { "hot": 0, "at_altitude": 0 }
       }
     },
     {
@@ -138,6 +142,7 @@
         "seconds": 21600,
         "load": 280
       },
+      "marked": { "hot": 0, "at_altitude": 0 },
       "four_weeks": {
         "seconds": 15300,
         "load": 197.25,
@@ -157,7 +162,8 @@
             "seconds": 675,
             "load": 4
           }
-        ]
+        ],
+        "marked": { "hot": 0, "at_altitude": 0 }
       }
     }
   ]

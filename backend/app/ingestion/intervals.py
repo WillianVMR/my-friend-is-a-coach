@@ -38,6 +38,7 @@ from pydantic import SecretStr, TypeAdapter, ValidationError
 from app.ingestion.schemas import (
     Activity,
     ActivityIntervals,
+    ActivityPositions,
     ActivityPowerCurves,
     ActivityStream,
     Athlete,
@@ -219,6 +220,15 @@ class IntervalsClient:
         path = f"/activity/{activity_id}/streams"
         params = {"types": ",".join(types)} if types else None
         return _parse(_STREAMS, self._get(path, params), path)
+
+    def get_activity_positions(self, activity_id: str) -> ActivityPositions:
+        """The times and the positions of one activity, whatever shape they come in.
+
+        Whether positions come at all is not yet known (spec 7.1, **Verify**): the probe
+        `check --positions` asks, and nothing else does. The sync never asks for them.
+        """
+        path = f"/activity/{activity_id}/streams"
+        return ActivityPositions.from_reply(self._get(path, {"types": "time,latlng"}))
 
     def get_activity_intervals(self, activity_id: str) -> ActivityIntervals:
         """The intervals Intervals.icu drew in one activity, and its groups of them.

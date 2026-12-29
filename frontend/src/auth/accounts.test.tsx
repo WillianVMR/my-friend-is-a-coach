@@ -9,6 +9,7 @@ import {
   stubBackend,
   type RecordedCall,
 } from '../test/backend'
+import { noSeriesRoutes } from '../test/benchmarks'
 import { itIs } from '../test/clock'
 import {
   intervalsConnectionExample,
@@ -214,6 +215,7 @@ describe('one account after another', () => {
       [PROFILE]: json(profileOf(name === 'owner' ? ['bike'] : ['swim'])),
       [SAVE_PROFILE]: () => write.promise,
       'GET /api/v1/athlete/thresholds': json(thresholdsExample),
+      ...noSeriesRoutes,
       'GET /api/v1/athlete/threshold-proposals': json(
         thresholdProposalsExample,
       ),
