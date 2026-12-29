@@ -84,12 +84,13 @@ class Settings(BaseSettings):
     # Personal API key for Intervals.icu (spec 7.1). Optional: the application
     # starts without it, and what needs it says that it is missing.
     intervals_api_key: SecretStr | None = None
-    # What the Intervals.icu keys typed on Settings are encrypted with (spec 5.6).
-    # Optional: until it is set the server stores no key, and everything else works.
-    # Changed or lost, the stored keys no longer open and are typed again.
+    # What the Intervals.icu keys typed on Settings, and the day's Garmin token, are
+    # encrypted with (spec 5.6). Optional: until it is set the server stores neither, and
+    # everything else works. Changed or lost, the stored keys no longer open and are typed
+    # again.
     credentials_key: SecretStr | None = Field(default=None, min_length=32)
     # The owner's Garmin Personal API key (spec 7.5). Optional: with it, the scheduled
-    # sync asks Garmin for a token once a day, to learn whether Garmin lets this server in.
+    # Garmin job asks for a token once a day and fetches with it (spec 7.8).
     garmin_api_key: SecretStr | None = None
     # The last day of that key, as Garmin gave it. Optional: without it nothing says when
     # the key ends.

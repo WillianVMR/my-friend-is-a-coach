@@ -1,10 +1,10 @@
 """Garmin's Personal API: its door, and the reads behind it (spec 7.5).
 
 A personal key buys an access token that lasts a day, but not from every server: some hosts
-are refused, whatever the key. `ask_for_a_token` asks once, answers what came of it and
-throws the token away; `app.ingestion.garmin_tries` decides when it is asked.
-`request_token` asks the same way and keeps the token, and `GarminReads` reads with it: the
-list of workouts, the file of one, and the daily values of sleep, HRV and resting heart rate.
+are refused, whatever the key. `request_token` asks once and answers what came of it with the
+token; `app.ingestion.garmin_tries` decides when it is asked. `GarminReads` reads with the
+token: the list of workouts, the file of one, and the daily values of sleep, HRV and resting
+heart rate. `app.ingestion.garmin_fetch` decides what is read (spec 7.8).
 
 - Every request is sent once. The first failure is the caller's to stop at.
 - Only the fields named here are read. A listed workout comes with coordinates, a place, its
