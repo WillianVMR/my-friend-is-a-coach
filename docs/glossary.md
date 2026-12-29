@@ -29,7 +29,7 @@ with the table of repeats on an activity's page (spec 4.1), after a blind readin
 Portuguese by a model; the athlete has not read them yet.
 The 29 rows under Statistics of the section Intensity, and the 17 after them of the section Recovery
 signals, were added on 2026-12-28 and were true then; the athlete has not read them either.
-The 45 rows of step 8 of the languages were added on 2026-12-29 and were true then.
+The rows of step 8 of the languages were added on 2026-12-29 and were true then.
 
 ## 1. How the app speaks
 
