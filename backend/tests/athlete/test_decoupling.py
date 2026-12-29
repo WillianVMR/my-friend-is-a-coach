@@ -64,6 +64,16 @@ def test_the_heart_rate_that_rose_against_the_same_power() -> None:
     assert (found.starts_at, found.ends_at) == (600.0, 3000.0)
 
 
+def test_the_whole_is_over_exactly_the_seconds_of_both_halves() -> None:
+    """2,401 s kept: the middle one, at 200 bpm, is in no half. (140 + 147) / 2 = 143.5."""
+    heart_rate = [120.0] * WARM_UP + [140.0] * HALF + [200.0] + [147.0] * HALF
+    power = [200.0] * (WARM_UP + HALF + 1) + [204.0] * HALF
+
+    found = measured(assess(seconds(RIDE + 1), power, heart_rate))
+
+    assert found.whole == Half(202.0, 143.5)
+
+
 def test_a_heart_rate_that_fell_is_below_zero() -> None:
     """200/150 then 200/144: 1 - 150/144 = -1/24, -4.17%."""
     found = measured(assess(TIME, STEADY_POWER, in_halves(120.0, 150.0, 144.0)))

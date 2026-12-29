@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { BenchmarkSeriesState } from '../../api/benchmarks'
 import { timing } from '../../api/wake'
 import { stubBackend, type RecordedCall } from '../../test/backend'
@@ -92,6 +92,32 @@ describe('the benchmark series', () => {
       within(block).queryByRole('button', { name: 'End the series' }),
     ).toBeNull()
     expect(within(block).queryByText('Earlier series')).toBeNull()
+  })
+
+  it('is brought into view from its address, its heading taking focus, and is no link of the page', async () => {
+    const scrolled = vi.fn()
+    Element.prototype.scrollIntoView = scrolled
+    try {
+      stubBackend({ ...settingsRoutes(), [SERIES]: json(noSeries) })
+      renderApp('/settings#benchmark-series')
+
+      const block = await screen.findByRole('group', {
+        name: 'Benchmark series',
+      })
+      await waitFor(() => expect(scrolled).toHaveBeenCalled())
+      expect(scrolled.mock.contexts).toEqual([block])
+      expect(
+        within(block).getByRole('heading', { name: 'Benchmark series' }),
+      ).toHaveFocus()
+      expect(
+        within(
+          screen.getByRole('navigation', { name: 'On this page' }),
+        ).queryByRole('link', { name: 'Benchmark series' }),
+      ).toBeNull()
+    } finally {
+      // jsdom has none of its own.
+      delete (Element.prototype as Partial<Element>).scrollIntoView
+    }
   })
 
   it('holds Start with the server’s sentence when none can start', async () => {

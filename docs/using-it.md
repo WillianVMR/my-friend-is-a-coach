@@ -243,7 +243,8 @@ fell by 3.2% from the first half to the second." This is called decoupling. Unde
 stretch of the recording it was measured on, and the average power and heart rate of each half.
 
 The first 10 minutes recorded are left out as a warm-up. The rest is measured to the end, so a
-cool-down counts too.
+cool-down counts too. Of a planned benchmark ride only its steady hour is measured, when the
+recording holds all of it.
 
 The number is given and not judged. Heat, a fan, how much you drank or a coffee can move it as
 much as fitness does, so compare only rides done in the same way. It may also differ from the
@@ -829,6 +830,16 @@ Done and planned can differ a little in a week you did as planned: what you did 
 second by second, a pool swim lap by lap, while a plan counts a whole step by its target. The
 week under way shows what you have done so far beside the plan of the whole week. Nothing
 there judges you.
+
+## Benchmark rides on Statistics
+
+**Benchmarks**, right after Sessions done as planned, compares the benchmark rides you planned and
+did, the same easy hour at the same watts every few weeks, one series at a time. One chart shows your
+heart rate at those watts and another how far power to heart rate fell in the hour. The table lists
+every ride of the series, with the temperature and the effort you gave it, and says why when one is
+left off the line, as when you did not hold the series' watts. Fewer heartbeats at the same watts are
+good news only when the ride did not feel harder. Nothing there judges a ride. You start a series in
+**Settings**, under **Thresholds**, and add its ride to a week on **Planning**.
 
 ## The pace curve and critical power on Statistics
 

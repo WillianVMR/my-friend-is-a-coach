@@ -7,6 +7,7 @@ import { getJson } from './http'
 import { whenAwake } from './wake'
 
 import type {
+  BenchmarkPoints,
   Compliance,
   ConditionsLog,
   DataCheck,
@@ -30,6 +31,9 @@ import type {
 export type {
   Agreement,
   BandedSignalDay,
+  BenchmarkPoint,
+  BenchmarkPoints,
+  BenchmarkSeriesPoints,
   Compliance,
   ComplianceWeek,
   ConditionsLog,
@@ -176,8 +180,35 @@ export function useConditionsLog(
   })
 }
 
-/** What of Statistics says something of the marks: the log, the bars of a week and the nights. */
+/** Where the benchmark rides are kept, once read. */
+const benchmarkPointsKey = ['stats', 'benchmarks'] as const
+
+/** The benchmark rides done, by series, with what was measured of each one's steady hour. */
+export function useBenchmarkPoints() {
+  return useQuery({
+    queryKey: benchmarkPointsKey,
+    queryFn: ({ signal }) =>
+      whenAwake(
+        () => getJson<BenchmarkPoints>('/api/v1/stats/benchmarks'),
+        signal,
+      ),
+  })
+}
+
+/**
+ * Have Statistics ask again for the benchmark rides: a series was started or
+ * ended, or a workout's effort was given or removed.
+ */
+export function askBenchmarksAgain(client: QueryClient): void {
+  void client.invalidateQueries({ queryKey: benchmarkPointsKey })
+}
+
+/**
+ * What of Statistics says something of a workout's conditions: the log, the
+ * bars of a week and the nights by its marks, a benchmark ride by its temperature.
+ */
 const SAY_MARKS = [
+  'benchmarks',
   'conditions',
   'volume',
   'distribution',

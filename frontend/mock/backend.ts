@@ -37,6 +37,8 @@ import type {
   AvailabilityOverrides,
   AvailabilitySent,
   Backfill,
+  BenchmarkPoint,
+  BenchmarkPoints,
   BenchmarkSeries,
   BenchmarkSeriesState,
   Calendar,
@@ -4827,7 +4829,8 @@ function plannedOf(
  * the trainer: anything else has no steady work and its page says nothing.
  *
  *   (none)          measured where power was, and not where `recording=` says
- *                   that there is no recording
+ *                   that there is no recording; a benchmark ride of Statistics
+ *                   (`?benchmark=`) says that point's own numbers
  *   measured        power over heart rate fell
  *   rose            it rose: a number below zero
  *   too-short       the steady part is too short
@@ -4915,6 +4918,8 @@ function steadyWork(
   if (steadyScene === null) {
     const unread = STEADY_UNREAD[recordingScene]
     if (unread !== undefined) return withoutSteadyWork(unread)
+    const ofABenchmark = benchmarkSteadyWork(detail)
+    if (ofABenchmark !== null) return ofABenchmark
   } else if (steadyScene !== 'measured' && steadyScene !== 'rose') {
     return withoutSteadyWork(STEADY_UNMEASURED[steadyScene])
   }
@@ -5068,7 +5073,8 @@ function sceneOf(referer: string | undefined): Scene {
  * read like `rides=` and goes with every other scene. Planning reads it too,
  * `/planning?plan=triathlon&benchmark=running`: "Add a session" and Replace
  * offer the ride while the scene's open series takes one, so at first under
- * `running` and `moved` alone.
+ * `running` and `moved` alone. So does Statistics, whose Benchmarks are the
+ * rides done of the same series, `/statistics?benchmark=running`.
  *
  *   (none), none   no series, and one can start
  *   running        a series open for six weeks on today's FTP, 250 W, so 175 W
@@ -5083,6 +5089,11 @@ function sceneOf(referer: string | undefined): Scene {
  * With no `benchmark=`, `?plan=benchmark` reads `moved`. Each scene keeps its
  * series while this server runs. The FTP a series is held against is the
  * `rides=` scene's, as confirmed on the screen.
+ *
+ * On Statistics: `none` and `no-ftp` have no series; `running` has five rides,
+ * one of them off the line for its watts; `moved` has two series to choose
+ * from and a ride of no series; `changed` has two rides, both off the line. A
+ * series started on Settings in any of them has no ride yet.
  */
 const BENCHMARK_SCENES = [
   'none',
@@ -5184,6 +5195,173 @@ const benchmarkFtpOf = (scene: BenchmarkScene): number | null => {
   return open === undefined || open.rideChanged ? null : open.ftp
 }
 
+/** The server's sentences of a benchmark ride off the line, copied from its modules. */
+const NOT_AT_ITS_WATTS =
+  'This benchmark was not ridden at the watts of its series, so it is not on the line.'
+const HOUR_CUT_SHORT =
+  'The steady part of this benchmark was cut short, so it is not on the line.'
+const NO_HEART_RATE =
+  'This ride has no heart rate, so its steady work is not measured.'
+const OF_NO_SERIES = 'This benchmark belongs to no series, so it is on no line.'
+
+/** What an invented benchmark ride gives; the rest is `benchmarkPoint`'s. */
+type RiddenBenchmark = Pick<
+  BenchmarkPoint,
+  | 'steady_heart_rate_bpm'
+  | 'steady_decoupling_percent'
+  | 'held_w'
+  | 'left_off'
+  | 'temperature_c'
+  | 'effort_given'
+> & { weeksBack: number }
+
+const ridden = (
+  weeksBack: number,
+  [beats, decoupling, watts]: [number, number, number] | [null, null, null],
+  temperature: number | null,
+  effort: number | null,
+  leftOff: string | null = null,
+): RiddenBenchmark => ({
+  weeksBack,
+  steady_heart_rate_bpm: beats,
+  steady_decoupling_percent: decoupling,
+  held_w: watts,
+  temperature_c: temperature,
+  effort_given: effort,
+  left_off: leftOff,
+})
+const UNMEASURED: [null, null, null] = [null, null, null]
+
+/**
+ * The rides done of each scene's series, by the series' serial, oldest first. No
+ * two of all the scenes share a week, since an activity's page does not know the
+ * scene of Statistics and says one thing of its steady work.
+ */
+const RIDDEN: Partial<
+  Record<BenchmarkScene, Record<number, RiddenBenchmark[]>>
+> = {
+  running: {
+    2: [
+      ridden(5, [139, 4.2, 174], 20, 5),
+      ridden(4, [138, 3.1, 176], 21, 5),
+      ridden(3, [145, 4.8, 186], 19, 7, NOT_AT_ITS_WATTS),
+      ridden(1, [135, 1.9, 175], null, 4),
+      ridden(0, [134, -0.3, 174], 22, null),
+    ],
+  },
+  moved: {
+    2: [
+      ridden(8, [137, 3.4, 161], 18, 4),
+      ridden(6, UNMEASURED, 19, 3, HOUR_CUT_SHORT),
+      ridden(2, [132, 2.2, 160], 20, 4),
+    ],
+    1: [
+      ridden(26, [142, 6.1, 155], 25, 6),
+      ridden(21, [140, 5.0, 153], 24, 5),
+      ridden(16, [138, 3.8, 154], null, null),
+      ridden(11, [138, 3.9, 154], 19, 4),
+    ],
+  },
+  changed: {
+    2: [
+      ridden(15, UNMEASURED, 20, null, NO_HEART_RATE),
+      ridden(10, [148, 5.6, 188], 23, 7, NOT_AT_ITS_WATTS),
+    ],
+  },
+}
+
+/** The ride of the `moved` scene that belongs to no series. */
+const OF_NONE = ridden(29, [143, 5.8, 150], null, null, OF_NO_SERIES)
+
+/** The Tuesday ride on the trainer of the seven days that end so many weeks ago: always over an hour. */
+function benchmarkRideOf(weeksBack: number): CalendarActivity {
+  for (let ago = weeksBack * 7; ago < weeksBack * 7 + 7; ago += 1) {
+    const found = doneOn(dayBefore(ago)).find(
+      ({ one }) => one.name === 'Threshold intervals',
+    )
+    if (found !== undefined) return found.card
+  }
+  throw new Error('No ride on the trainer in that week')
+}
+
+/** An invented benchmark ride, on an activity whose page says the same of it (`benchmarkSteadyWork`). */
+function benchmarkPoint(
+  { weeksBack, ...given }: RiddenBenchmark,
+  serial: number,
+): BenchmarkPoint {
+  const { id, start_time: start } = benchmarkRideOf(weeksBack)
+  return {
+    activity_id: id,
+    session_id: `019b0c10-0000-7000-8000-${String(serial * 1_000 + weeksBack).padStart(12, '0')}`,
+    ridden_on: start.slice(0, 10),
+    on_the_line: given.left_off === null,
+    ...given,
+  }
+}
+
+/**
+ * The steady work of an activity Statistics has as a benchmark ride in any scene,
+ * from the same numbers: the hour's two halves lie around the point's watts and
+ * heart rate, as far apart as its decoupling says. One with no numbers says the
+ * sentence that kept it off the line, but for an hour cut short: the server's
+ * steady work knows nothing of it, so the page answers as for any other ride. Null
+ * there and for any other activity.
+ */
+function benchmarkSteadyWork(detail: ActivityDetail): SteadyWork | null {
+  const found = [
+    ...Object.values(RIDDEN).flatMap((series) => Object.values(series).flat()),
+    OF_NONE,
+  ].find(({ weeksBack }) => benchmarkRideOf(weeksBack).id === detail.id)
+  if (found === undefined || found.left_off === HOUR_CUT_SHORT) return null
+  const {
+    steady_heart_rate_bpm: beats,
+    steady_decoupling_percent: percent,
+    held_w: watts,
+  } = found
+  if (beats === null || percent === null || watts === null) {
+    return withoutSteadyWork(found.left_off)
+  }
+  const starts = Math.min(600, detail.moving_seconds! - 3_600)
+  // The same power in both halves, so the heart rates alone make the change.
+  const second = (2 * beats) / (2 - percent / 100)
+  return {
+    state: 'measured',
+    sentence: null,
+    decoupling_percent: percent,
+    direction: percent < 0 ? 'rose' : 'fell',
+    change_percent: Math.abs(percent),
+    starts_seconds: starts,
+    ends_seconds: starts + 3_600,
+    first: {
+      power_watts: watts,
+      heart_rate_bpm: Math.round(2 * beats - second),
+    },
+    second: { power_watts: watts, heart_rate_bpm: Math.round(second) },
+  }
+}
+
+/** GET /stats/benchmarks: the rides done of the scene's series, as the screen may have changed them. */
+function benchmarkPoints(scene: BenchmarkScene): BenchmarkPoints {
+  return {
+    benchmark: BENCHMARK,
+    held_within_percent: 3,
+    series: seriesOf(scene).map((one) => ({
+      id: seriesIdOf(one),
+      started_on: one.startedOn,
+      ended_on: one.endedOn,
+      ftp_w: one.ftp,
+      steady_w: wattsAt(one.ftp, 70),
+      points: (RIDDEN[scene]?.[one.serial] ?? []).map((ride) =>
+        benchmarkPoint(ride, one.serial),
+      ),
+    })),
+    no_series: scene === 'moved' ? [benchmarkPoint(OF_NONE, 0)] : [],
+  }
+}
+
+const seriesIdOf = ({ serial }: StoredSeries) =>
+  `019b0c00-0000-7000-8000-b${String(serial).padStart(11, '0')}`
+
 /** A share of an FTP in whole watts, a half going up. */
 const wattsAt = (ftp: number, percent: number) =>
   Math.floor((ftp * percent) / 100 + 0.5)
@@ -5197,7 +5375,7 @@ function benchmarkSeries(
     const isOpen = one.endedOn === null
     const moved = one.ftp !== today
     return {
-      id: `019b0c00-0000-7000-8000-b${String(one.serial).padStart(11, '0')}`,
+      id: seriesIdOf(one),
       started_on: one.startedOn,
       ended_on: one.endedOn,
       ftp_w: one.ftp,
@@ -20490,6 +20668,8 @@ function answer(
         ? { status: 200, body: compliance(weeks, marked()) }
         : { status: 422, body: { detail: 'Not a number of weeks' } }
     }
+    case 'GET /api/v1/stats/benchmarks':
+      return { status: 200, body: benchmarkPoints(benchmarkScene) }
     case 'GET /api/v1/stats/distribution': {
       const weeks = Number(url.searchParams.get('weeks') ?? 12)
       return Number.isInteger(weeks) && weeks >= 1 && weeks <= 52

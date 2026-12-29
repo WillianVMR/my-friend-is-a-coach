@@ -20,7 +20,8 @@ Nothing it answers is stored. The rules, in this order:
    stretch meets its span.
 5. **`too_short`** when too few seconds are kept.
 6. **The halves** are the first and the last `n // 2` of the `n` seconds kept, in order. Each
-   has its plain mean power, its mean heart rate, and the first over the second.
+   has its plain mean power, its mean heart rate, and the first over the second. `whole` is
+   the same two means over exactly the seconds of both.
 7. **`not_steady`** when the first half has no power, when the halves' power is too far
    apart, or when the normalized power of the kept seconds is too far above their mean.
 8. **Decoupling** is how much of the first half's ratio the second lost, in percent. Above
@@ -46,8 +47,8 @@ from app.validation.violation import ON_THE_BOUND
 # Left out of the start of the recording, in seconds recorded: the heart rate is still
 # climbing to the work.
 WARM_UP_SECONDS = 600
-# Left out of the end of the recording, in seconds recorded: nothing, by default. Only the check
-# asks with another value.
+# Left out of the end of the recording, in seconds recorded: nothing, by default. Only the two
+# that `Limits` names ask with another value.
 COOL_DOWN_SECONDS = 0
 # The fewest seconds kept: 40 minutes, so a half is 20.
 KEPT_SECONDS_MIN = 2400
@@ -63,7 +64,10 @@ NotMeasuredCase = Literal["holes", "too_short", "not_steady"]
 
 @dataclass(frozen=True)
 class Limits:
-    """What a ride has to hold to be measured. Only the check asks with others."""
+    """What a ride has to hold to be measured. Two ask with others: the check
+    (`app.athlete.decoupling_check`), and the steady hour of a benchmark ride
+    (`app.adaptation.benchmarks.steady_hour`), whose warm-up and cool-down are what lies
+    before and after that hour."""
 
     warm_up_seconds: int = WARM_UP_SECONDS
     kept_seconds_min: int = KEPT_SECONDS_MIN
@@ -78,7 +82,8 @@ DEFAULTS = Limits()
 
 @dataclass(frozen=True)
 class Half:
-    """One half of the kept seconds: its mean power in watts and mean heart rate in bpm."""
+    """One half of the kept seconds, or both together: the mean power in watts and the mean
+    heart rate in bpm."""
 
     power: float
     heart_rate: float
@@ -98,6 +103,9 @@ class Steady:
     ends_at: float
     first: Half
     second: Half
+    # The means over the seconds of both halves: of an odd number kept, the middle one is in
+    # neither half and not here.
+    whole: Half
 
 
 @dataclass(frozen=True)
@@ -172,6 +180,7 @@ def assess(
         ends_at=ends_at,
         first=first,
         second=second,
+        whole=_half(kept[:half] + kept[-half:]),
     )
 
 

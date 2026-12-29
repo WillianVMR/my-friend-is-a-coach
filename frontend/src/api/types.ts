@@ -4809,3 +4809,42 @@ export interface BenchmarkSeriesState {
   /** Why one cannot start, shown as sent; null when it can. */
   no_ftp: string | null
 }
+
+/** One benchmark ride done (GET /stats/benchmarks). Whether it is on the line, and why not, are the server's. */
+export interface BenchmarkPoint {
+  activity_id: string
+  session_id: string
+  ridden_on: string
+  on_the_line: boolean
+  /** The steady hour's means and its decoupling, below zero where the ratio rose; null when not measured. */
+  steady_heart_rate_bpm: number | null
+  steady_decoupling_percent: number | null
+  held_w: number | null
+  /** Why it is off the line, shown as sent; null for one that is on it. */
+  left_off: string | null
+  temperature_c: number | null
+  /** The effort the athlete gave it, when they did. */
+  effort_given: number | null
+}
+
+/** One series with the benchmark rides done of it, oldest first. */
+export interface BenchmarkSeriesPoints {
+  id: string
+  started_on: string
+  /** Null while it is open. */
+  ended_on: string | null
+  ftp_w: number
+  steady_w: number
+  points: BenchmarkPoint[]
+}
+
+/** Every benchmark ride done, by series (GET /stats/benchmarks). */
+export interface BenchmarkPoints {
+  benchmark: { id: string; name: string }
+  /** How near the series' watts a ride must be held to be on its line, in percent. */
+  held_within_percent: number
+  /** Newest first. */
+  series: BenchmarkSeriesPoints[]
+  /** Those that belong to no series, each with its sentence. */
+  no_series: BenchmarkPoint[]
+}

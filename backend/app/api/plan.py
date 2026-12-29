@@ -28,6 +28,7 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
+from app.adaptation.benchmarks import steady_part
 from app.api.athlete import NO_ATHLETE
 from app.api.calendar import MAX_PERIOD_DAYS, PERIOD_ENDS_BEFORE_IT_STARTS, PERIOD_TOO_LONG
 from app.api.intervals import athlete_id_of
@@ -92,7 +93,6 @@ from app.planner.model import (
     PlannedSession,
     PlannedStep,
     StepKind,
-    flat_steps,
 )
 from app.planner.outline import SetBy, WeekKind
 from app.planner.plan import (
@@ -1438,14 +1438,10 @@ def _session_benchmark(value: PlannedSession) -> SessionBenchmark | None:
     """What the page says of a benchmark ride, or None for any other session (step B2)."""
     if not is_benchmark(value.template_id):
         return None
-    # A benchmark has exactly one work step, one value of watts, on an FTP.
-    (steady,) = [one for one in flat_steps(value.steps) if one.kind == "work"]
-    ftp = value.snapshot.ftp
-    if ftp is None:
-        raise ValueError("a benchmark ride is stored with its series' FTP")
+    steady = steady_part(value)
     return SessionBenchmark(
-        steady_w=steady.resolved[0],
-        ftp_w=int(ftp),
+        steady_w=steady.watts,
+        ftp_w=steady.ftp,
         about=BENCHMARK_ABOUT,
         why_its_ftp=BENCHMARK_FTP,
     )
