@@ -92,6 +92,34 @@ export function formatWhole(value: number): string {
   return withMinus(whole().format(value))
 }
 
+const withDecimals = inEachLanguage((locale) => {
+  const byDecimals = new Map<number, Intl.NumberFormat>()
+  return (decimals: number) => {
+    let format = byDecimals.get(decimals)
+    if (!format) {
+      format = new Intl.NumberFormat(locale, {
+        minimumFractionDigits: decimals,
+        maximumFractionDigits: decimals,
+        signDisplay: 'negative',
+      })
+      byDecimals.set(decimals, format)
+    }
+    return format
+  }
+})
+
+/**
+ * A tick of a chart whose caller writes none: 1,000, 250.5, −0.5. `english`
+ * is the tick as d3 writes it, which knows how many decimals the axis needs.
+ * English keeps it as it is; the others write the same decimals with their own
+ * marks.
+ */
+export function formatDefaultTick(value: number, english: string): string {
+  if (inEnglish()) return english
+  const decimals = english.split('.')[1]?.length ?? 0
+  return withMinus(withDecimals()(decimals).format(value))
+}
+
 /** Power in whole watts: 262 W. */
 export function formatWatts(watts: number): string {
   return `${whole().format(watts)} W`

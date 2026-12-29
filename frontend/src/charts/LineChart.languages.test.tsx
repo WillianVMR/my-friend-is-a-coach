@@ -38,3 +38,67 @@ describe('the dates of a chart', () => {
     expect(months).toContain('2027')
   })
 })
+
+describe('the values of a chart whose caller writes no tick', () => {
+  /** The ticks of the values' axis, from the top of the chart down, and where they end. */
+  function ticks(values: number[], fromZero = true) {
+    const { container } = render(
+      <LineChart
+        label="Day shown"
+        axis={{ kind: 'days', days: ['2026-11-22', '2026-11-23'] }}
+        series={[{ name: 'Value', color: 'red', values }]}
+        shown={0}
+        onChoose={() => {}}
+        describe={() => ''}
+        fromZero={fromZero}
+      />,
+    )
+    const drawn = [...container.querySelectorAll('text:not([data-axis])')].sort(
+      (a, b) => Number(a.getAttribute('y')) - Number(b.getAttribute('y')),
+    )
+    return {
+      names: drawn.map((tick) => tick.textContent),
+      ends: drawn.map((tick) => tick.getAttribute('x')),
+    }
+  }
+
+  it.each([
+    [
+      'en',
+      ['1,000', '800', '600', '400', '200', '0'],
+      ['251.0', '250.5', '250.0', '249.5', '249.0'],
+    ],
+    [
+      'pt',
+      ['1.000', '800', '600', '400', '200', '0'],
+      ['251,0', '250,5', '250,0', '249,5', '249,0'],
+    ],
+    [
+      'es',
+      ['1000', '800', '600', '400', '200', '0'],
+      ['251,0', '250,5', '250,0', '249,5', '249,0'],
+    ],
+  ] as const)(
+    'have the thousands and the decimals of %s',
+    (language, thousands, decimals) => {
+      speaking(language)
+      expect(ticks([0, 1000]).names).toEqual(thousands)
+      expect(ticks([250, 250], false).names).toEqual(decimals)
+    },
+  )
+
+  it.each([
+    ['en', '−0.5'],
+    ['pt', '−0,5'],
+    ['es', '−0,5'],
+  ] as const)('have a real minus sign in %s', (language, half) => {
+    speaking(language)
+    expect(ticks([-1, 1]).names).toContain(half)
+  })
+
+  it('take no more room in another language than in English', () => {
+    const english = ticks([0, 1000]).ends
+    speaking('pt')
+    expect(ticks([0, 1000]).ends).toEqual(english)
+  })
+})
