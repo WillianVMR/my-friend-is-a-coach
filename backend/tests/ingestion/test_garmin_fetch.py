@@ -630,6 +630,36 @@ def test_a_sync_running_when_a_file_is_ready_ends_the_run_as_busy(
     assert (taken(engine), filled(engine)) == ({2, 1}, {TODAY: 44})
 
 
+def test_a_sync_that_begins_after_the_first_file_ends_the_run_and_the_first_stays(
+    engine: Engine,
+    athlete_id: uuid.UUID,
+    garmin: FakeGarmin,
+    run: Run,
+    numbers: list[datetime],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    rides(garmin, 3, 2, 1)
+    real = GarminReads.activity_file
+
+    with engine.connect() as other:
+
+        def begins(
+            self: GarminReads, garmin_id: int, *, within: float | None = None
+        ) -> bytes | None:
+            if garmin_id == 2:
+                wait_for_lock(other, "intervals-sync", athlete_id)
+            return real(self, garmin_id, within=within)
+
+        monkeypatch.setattr(GarminReads, "activity_file", begins)
+        assert run() == "busy"
+
+    assert files(garmin) == [3, 2]
+    assert (taken(engine), unread(engine), numbers) == ({3}, {}, [NOW])
+    (row,) = runs(engine)
+    assert (row.ended, row.stopped_at) == ("busy", None)
+    assert counts(row) == {"listed": 3, "from_garmin": 1, "waiting": 2, "added": 1}
+
+
 def test_a_good_file_waits_one_run_for_each_bad_one_ahead_of_it_and_each_bad_one_three_days(
     engine: Engine, garmin: FakeGarmin, run: Run
 ) -> None:
@@ -692,7 +722,7 @@ def test_three_failures_on_two_days_give_up_nothing(
     assert taken(engine) == {1}
 
 
-@pytest.mark.parametrize("status", [500, 503, 302, None])
+@pytest.mark.parametrize("status", [400, 403, 500, 503, 302, None])
 def test_a_file_that_garmin_fails_on_ends_the_files(
     engine: Engine, garmin: FakeGarmin, run: Run, status: int | None
 ) -> None:
@@ -706,18 +736,46 @@ def test_a_file_that_garmin_fails_on_ends_the_files(
     assert runs(engine)[0].stopped_at == 2
 
 
-@pytest.mark.parametrize(
-    ("status", "reason"), [(400, "not_answered"), (403, "not_answered"), (404, "no_file")]
-)
-def test_a_file_garmin_will_not_give_is_remembered_and_the_run_goes_on(
-    engine: Engine, garmin: FakeGarmin, run: Run, status: int, reason: Unread
+def test_a_403_at_a_file_gives_it_up_on_the_third_day_and_not_before(
+    engine: Engine, garmin: FakeGarmin, run: Run
 ) -> None:
     rides(garmin, 2, 1)
-    garmin.fail("file", status, garmin_id=2)
+    garmin.fail("file", 403, garmin_id=2)
+
+    assert run() == "unreachable"
+    assert (files(garmin), unread(engine), runs(engine)[0].stopped_at) == ([2], {}, 2)
+    assert run(NOW + DAY) == "unreachable"
+    assert (taken(engine), unread(engine)) == ({1}, {})
+    assert run(NOW + 2 * DAY) == "unreachable"
+    assert unread(engine) == {2: "not_answered"}
+
+
+def test_a_403_to_every_file_on_one_day_gives_up_nothing(
+    engine: Engine, garmin: FakeGarmin, run: Run
+) -> None:
+    rides(garmin, 3, 2, 1)
+    garmin.fail("file", 403)
+
+    # 15:00, 18:00 and 21:00 of one day, in UTC.
+    for hours in (0, 3, 6):
+        assert run(NOW + hours * HOUR) == "unreachable"
+    assert files(garmin) == [3, 2, 1]
+    assert (taken(engine), unread(engine)) == (set(), {})
+
+    garmin.fail("file", 403, times=0)
+    assert run(NOW + DAY) == "done"
+    assert taken(engine) == {3, 2, 1}
+
+
+def test_a_workout_with_no_file_is_remembered_and_the_run_goes_on(
+    engine: Engine, garmin: FakeGarmin, run: Run
+) -> None:
+    rides(garmin, 1, newest=NOW - 2 * DAY)
+    garmin.add_workout(2, NOW - DAY, LASTS, file=None)
 
     assert run() == "done"
 
-    assert (taken(engine), unread(engine)) == ({1}, {2: reason})
+    assert (taken(engine), unread(engine)) == ({1}, {2: "no_file"})
     (row,) = runs(engine)
     assert row.stopped_at is None
     assert counts(row) == {"listed": 2, "from_garmin": 1, "unread": 1, "added": 1}
@@ -776,6 +834,20 @@ def test_out_of_time_with_files_still_due_says_so(
     assert files(garmin) == [2]
     assert taken(engine) == {2}
     assert counts(runs(engine)[0]) == {"listed": 2, "from_garmin": 1, "waiting": 1, "added": 1}
+
+
+def test_three_files_with_the_time_out_too_is_done(
+    engine: Engine, garmin: FakeGarmin, run: Run
+) -> None:
+    rides(garmin, 4, 3, 2, 1)
+    garmin.slow(2, 20)
+
+    # The third begins before 75 seconds and ends after them, and a fourth is due.
+    assert run(already=60) == "done"
+
+    assert garmin.clock() > 15
+    assert files(garmin) == [4, 3, 2]
+    assert counts(runs(engine)[0]) == {"listed": 4, "from_garmin": 3, "waiting": 1, "added": 3}
 
 
 def test_out_of_time_with_no_file_due_is_done(garmin: FakeGarmin, run: Run) -> None:

@@ -196,15 +196,12 @@ def _take_the_files(
         except GarminError as error:
             if error.kind == "rate_limited" or error.kind == "unauthorized":
                 return error.kind, added
-            if error.kind == "too_large":
-                with Session(run.engine) as session, session.begin():
-                    remember_unread(session, run.athlete_id, garmin_id, "too_large", now=run.now)
-            elif error.status_code is not None and 400 <= error.status_code <= 499:
-                with Session(run.engine) as session, session.begin():
-                    remember_unread(session, run.athlete_id, garmin_id, "not_answered", now=run.now)
-            else:
+            if error.kind != "too_large":
+                # Whatever the status: a day on which Garmin refuses every file gives up none.
                 _stop_at(run, garmin_id)
                 return "unreachable", added
+            with Session(run.engine) as session, session.begin():
+                remember_unread(session, run.athlete_id, garmin_id, "too_large", now=run.now)
             continue
         taken = take_file(run.engine, run.athlete_id, garmin_id, data, now=run.now)
         if taken == "busy":
