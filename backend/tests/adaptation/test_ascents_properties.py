@@ -9,7 +9,8 @@ from itertools import pairwise
 from hypothesis import given
 from hypothesis import strategies as st
 
-from app.adaptation.ascents import MIN_GRADIENT, MIN_LENGTH_M, ascents
+from app.adaptation.ascents import MIN_GRADIENT, MIN_LENGTH_M, WINDOW_M, ascents
+from app.athlete import grade
 
 NAN = math.nan
 
@@ -85,7 +86,7 @@ def recordings(
 @given(recordings(HILLS))
 def test_climbs_are_in_order_and_never_overlap(made: Recorded) -> None:
     for one, after in pairwise(ascents(made.time, made.distance, made.altitude) or ()):
-        assert one.end_m <= after.start_m + CLOSE
+        assert one.end_m <= after.start_m
         assert one.ends_at <= after.starts_at
 
 
@@ -96,6 +97,17 @@ def test_each_meets_the_two_least_numbers(made: Recorded) -> None:
         assert one.gradient >= MIN_GRADIENT - CLOSE
         assert one.gain > 0
         assert one.seconds > 0
+
+
+@given(st.one_of(recordings(), recordings(HILLS)))
+def test_a_gain_is_the_recorded_one(made: Recorded) -> None:
+    """The altitude recorded at its top less that at its start, straight between samples."""
+    profile = grade.profile_of(grade.rises_of(made.time, made.distance, made.altitude), WINDOW_M)
+    for one in ascents(made.time, made.distance, made.altitude) or ():
+        assert profile is not None
+        start, top = (grade.height_at(*profile, point) for point in (one.start_m, one.end_m))
+        assert math.isclose(one.gain, top - start, abs_tol=1e-9)
+        assert math.isclose(one.start_height, start, abs_tol=1e-9)
 
 
 @given(st.one_of(recordings(), recordings(HILLS)))

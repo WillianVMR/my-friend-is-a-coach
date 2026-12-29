@@ -1,18 +1,10 @@
 """The climbs of a recording (`app.adaptation.ascents`), on made-up roads with each answer
 worked out by hand.
 
-A road is made of legs of one slope each, sampled at 5 m/s once a second, so a sample lies
-every 5 m and the moment of x metres is x / 5 s. Every leg starts and ends on a sample. The
-height of a grid point is the mean of 11 readings 10 m apart, so on a steady slope it is the
-road's own, and near a change of slope it is rounded off. Three cases come back below, for a
-slope g, the distances from the change being 10 + 20 + 30 + 40 + 50 = 150 m on each side:
-
-- where the road starts, five readings are held at the first altitude: the height is
-  150 g / 11 above it; where it ends, as much below the last;
-- at a top between +g and -g it is 2 x 150 g / 11 below the road's; at a foot between -g and
-  +g, as much above.
-
-For g = 5% those are 0.682 m and 1.364 m.
+A road is made of legs of one slope each, from 100 m up, sampled at 5 m/s once a second, so
+a sample lies every 5 m and the moment of x metres is x / 5 s. A climb's ends and heights
+are the road's own at points 10 m apart. Only the walk, which says roughly where a climb is,
+reads a mean of 11 of them; where that decides an answer the test says how.
 """
 
 import math
@@ -61,41 +53,46 @@ def only(made: Road) -> Ascent:
 
 
 def test_one_steady_climb_between_two_flats() -> None:
-    """1 km at 5% from 1,000 to 2,000 m. The walk starts at the last lowest point, 950, whose
-    furthest reading is the foot itself, and its first 100 m rise 2.5 m, to 1,050: nothing
-    is cut off. The same turned round at the other end: the first highest point is 2,050. So
-    all 50 m, over 1,100."""
+    """1 km at 5% from 1,000 to 2,000 m: from its foot to its summit, 50 m up."""
     one = only(road((1000, 0.0), (1000, 0.05), (1000, 0.0)))
 
-    assert (one.start_m, one.end_m) == (950, 2050)
-    assert one.length == 1100
-    assert one.gain == pytest.approx(50)
-    assert one.gradient == pytest.approx(50 / 1100)
+    assert (one.start_m, one.end_m, one.length) == (1000, 2000, 1000)
     assert one.start_height == pytest.approx(100)
     assert one.top_height == pytest.approx(150)
-    # 950 / 5 and 2,050 / 5.
-    assert (one.starts_at, one.ends_at, one.seconds) == (190, 410, 220)
+    assert one.gain == pytest.approx(50)
+    assert one.gradient == pytest.approx(0.05)
+    # 1,000 / 5 and 2,000 / 5.
+    assert (one.starts_at, one.ends_at, one.seconds) == (200, 400, 200)
     assert (one.heart_rate, one.power, one.pace) == (None, None, None)
 
 
 def test_a_climb_that_is_the_whole_recording_runs_to_its_end() -> None:
-    """1 km at 5%: 50 m less 0.682 at each end."""
     one = only(road((1000, 0.05)))
 
     assert (one.start_m, one.end_m, one.starts_at, one.ends_at) == (0, 1000, 0, 200)
-    assert one.gain == pytest.approx(50 - 2 * 0.05 * 150 / 11)
+    assert one.gain == pytest.approx(50)
+
+
+def test_a_pointed_summit_has_its_own_height() -> None:
+    """Up 1 km at 5% and down at 8%: the top is the summit at 150 m, not a mean around it."""
+    one = only(road((1000, 0.05), (1000, -0.08)))
+
+    assert (one.start_m, one.end_m) == (0, 1000)
+    assert one.top_height == pytest.approx(150)
 
 
 def test_a_dip_of_less_than_a_fifth_is_part_of_the_climb() -> None:
-    """Up 1 km at 5%, down 100 m, up 1 km again. The top reads 148.636 and the foot of the
-    dip 146.364, 2.273 lower, against a fifth of 48.636 - 0.682: 9.59. The 100 m of the dip
-    and the way back up are no longer than a third of 1,000 m."""
-    assert found(road((1000, 0.05), (100, -0.05), (1000, 0.05))) == [(0, 2100)]
+    """Up 50 m, down 5 in 100 m, up 50 again: a tenth of the gain, and back at the old height
+    200 m after the first top, under a third of 1,000."""
+    one = only(road((1000, 0.05), (100, -0.05), (1000, 0.05)))
+
+    assert (one.start_m, one.end_m) == (0, 2100)
+    assert one.gain == pytest.approx(95)
 
 
 def test_a_dip_of_more_than_a_fifth_ends_the_climb() -> None:
-    """Down 400 m at 5%, 20 m: the road is more than 9.59 m under its top (148.636) some
-    220 m on. The second climb starts at the foot, 1,400 m."""
+    """Down 400 m at 5% gives back 20 m of 50. The second climb starts at the foot of the
+    dip."""
     assert found(road((1000, 0.05), (400, -0.05), (1000, 0.05))) == [(0, 1000), (1400, 2400)]
 
 
@@ -105,31 +102,30 @@ def test_what_is_left_after_a_dip_may_be_no_climb() -> None:
 
 
 def test_a_climb_after_the_last_top_is_not_lost() -> None:
-    """3 km at 10%, down 300 m at 10%, up 520 m at 5%. The top reads 400 - 2.727 = 397.273.
-    30 m down and 26 up, no new high, and the road ends 820 m on, under a third of 3 km and
-    never more than a fifth of 297 m down: only the end of the road closes the climb. The
-    520 m after the dip are walked too. Their foot, between -10% and 5%, is lowest after
-    the change, at 3,320: there three readings are before it."""
-    first, second = found(road((3000, 0.10), (300, -0.10), (520, 0.05)))
-
-    assert first == (0, 3000)
-    assert second == (3320, 3820)
+    """3 km at 10%, down 300 m at 10%, up 520 m at 5%. The dip gives back 30 m of 300 and the
+    road ends 820 m past the top, under a third of 3 km: only the end of the road closes the
+    climb. The 520 m after the dip are walked too."""
+    assert found(road((3000, 0.10), (300, -0.10), (520, 0.05))) == [(0, 3000), (3300, 3820)]
 
 
 def test_a_long_flat_approach_is_cut_off() -> None:
-    """2 km at 1%, then 1 km at 5%. The approach rises all the way, so the walk starts at 0;
-    100 m of it rise 1 m. From y metres past the change, the 100 m after it rise 2 m or more
-    once y + 100 is far enough: the height over the 1% line is 0.04 / 11 x the sum of the
-    readings past the change. At y = -80 that is, at 20, 70 + 60 + ... + 10 = 280: 1.018,
-    with 1 m of the line 2.018. At -90, 210: 0.764, in all 1.764. So from 1,920 m."""
-    assert found(road((2000, 0.01), (1000, 0.05))) == [(1920, 3000)]
+    """2 km at 1%, then 1 km at 5%. The start is where the next 100 m first rise 2 m: at 1,930
+    they rise 70 at 1% and 30 at 5%, 0.7 + 1.5 = 2.2; at 1,920, 0.8 + 1.0 = 1.8."""
+    one = only(road((2000, 0.01), (1000, 0.05)))
+
+    assert (one.start_m, one.end_m) == (1930, 3000)
+    # 170 less 100 + 19.3.
+    assert one.gain == pytest.approx(50.7)
+
+
+def test_a_long_flat_end_is_cut_off() -> None:
+    """The same turned round."""
+    assert found(road((1000, 0.05), (300, 0.01))) == [(0, 1070)]
 
 
 def test_a_plateau_longer_than_a_third_ends_the_climb() -> None:
-    """900 m at 5%, flat for 600, 900 m at 5%. The first highest point is 50 m into the
-    flat, 950; the flat goes on 500 m from there, more than 317. The next climb starts at the
-    last lowest point, 50 m before the flat ends."""
-    assert found(road((900, 0.05), (600, 0.0), (900, 0.05))) == [(0, 950), (1450, 2400)]
+    """900 m at 5%, flat for 600, 900 m at 5%."""
+    assert found(road((900, 0.05), (600, 0.0), (900, 0.05))) == [(0, 900), (1500, 2400)]
 
 
 def test_a_plateau_shorter_than_a_third_does_not() -> None:
@@ -143,40 +139,98 @@ def test_a_road_with_no_climb(legs: list[tuple[int, float]]) -> None:
     assert ascents(*road(*legs)) == ()
 
 
+# --- two climbs close together --------------------------------------------------------------------
+
+
+def test_two_climbs_either_side_of_a_short_dip() -> None:
+    """Down 18 m of 50 in 60 m: the climbs' ends are nearer than the 100 m that the two looks
+    for them span, and each is the road's own."""
+    assert found(road((1000, 0.05), (60, -0.3), (1000, 0.05))) == [(0, 1000), (1060, 2060)]
+
+
+def test_a_climb_never_starts_before_the_top_of_the_one_before() -> None:
+    """The first climb's summit is at 610 m, 100 + 18 + 4 = 122 m high; the dip's foot is at
+    650, 98 m. A faulty sample at 560 reads 116.8 - 20 = 96.8 m, lower than the foot and within
+    50 m of where the walk starts the second climb (610): but it is road of the first, so the
+    second starts at the foot."""
+    time, distance, altitude = road((600, 0.03), (10, 0.4), (40, -0.6), (20, 1.0), (700, 0.1))
+    altitude[560 // 5] -= 20
+
+    climbs = ascents(time, distance, altitude)
+
+    assert climbs is not None
+    first, second = climbs
+    assert (first.start_m, first.end_m) == (0, 610)
+    assert first.top_height == pytest.approx(122)
+    assert (second.start_m, second.end_m) == (650, 1370)
+    assert second.start_height == pytest.approx(98)
+
+
+# --- a noisy sample -------------------------------------------------------------------------------
+
+
+def test_one_noisy_sample_starts_no_climb() -> None:
+    """30 m too high for one sample of a flat road."""
+    time, distance, altitude = road((3000, 0.0))
+    altitude[300] += 30
+
+    assert ascents(time, distance, altitude) == ()
+
+
+def test_a_noisy_sample_by_an_end_is_the_road_as_recorded() -> None:
+    """2 m too low 30 m before the foot, and 2 m too high 20 m past the summit. The walk still
+    ends within 50 m of both, and the lowest and the highest recorded points there are the
+    two samples: the climb is 50 m longer and 4 m higher than the road, which nothing in the
+    recording says is wrong."""
+    time, distance, altitude = road((1000, 0.0), (1000, 0.05), (1000, 0.0))
+    altitude[970 // 5] -= 2
+    altitude[2020 // 5] += 2
+
+    one = only((time, distance, altitude))
+
+    assert (one.start_m, one.end_m) == (970, 2020)
+    assert one.start_height == pytest.approx(98)
+    assert one.top_height == pytest.approx(152)
+
+
 # --- the least length and gradient ----------------------------------------------------------------
 
 
-def slope_read_as(gradient: float) -> float:
-    """The slope of a road of 500 m that is all climb and whose grid heights rise `gradient`
-    over it: they gain 500 g less 150 g / 11 at each end, so 500 g - 300 g / 11 = 5,200 g /
-    11."""
-    return gradient * 500 * 11 / 5200
-
-
 def test_500_metres_at_3_percent_are_a_climb() -> None:
-    one = only(road((500, slope_read_as(0.03))))
+    one = only(road((500, 0.0), (500, 0.03), (500, 0.0)))
 
-    assert one.length == 500
+    assert (one.start_m, one.end_m, one.length) == (500, 1000, 500)
     assert one.gain == pytest.approx(15)
     assert one.gradient == pytest.approx(0.03)
 
 
-def test_500_metres_at_less_than_3_percent_are_not() -> None:
-    assert found(road((500, slope_read_as(0.029)))) == []
+def test_500_metres_at_2_9_percent_are_not() -> None:
+    assert found(road((500, 0.0), (500, 0.029), (500, 0.0))) == []
 
 
 def test_499_metres_at_5_percent_are_not() -> None:
-    """The last sample is at 499 m, so the grid ends at 490."""
+    """The road ends at 499 m, so its last point is at 490."""
     time, distance, altitude = road((500, 0.05))
     distance[-1] = 499.0
 
     assert ascents(time, distance, altitude) == ()
 
 
+def test_a_length_is_read_to_the_ten_metres() -> None:
+    """Between two flats, 490 m at 5% are 490; 495 m end between two points, and the first as
+    high as the summit is the next, so they read 500 m, 24.75 m up."""
+    assert found(road((500, 0.0), (490, 0.05), (510, 0.0))) == []
+
+    one = only(road((500, 0.0), (495, 0.05), (505, 0.0)))
+
+    assert (one.start_m, one.end_m) == (500, 1000)
+    assert one.gain == pytest.approx(24.75)
+
+
 def test_the_numbers_of_the_rule_can_be_varied() -> None:
-    """The dip that is no part of the climb by a fifth is one by a half: 20 m less twice
-    1.364 is 17.27, against 23.98; and its 400 m, with the way back up to a new high, are
-    longer than a third of 1,000 m but not than its whole."""
+    """The dip that gives back 20 m of 50 is part of the climb by a half; and the road is back
+    at the old height 800 m past the first top, longer than a third of 1,000 m but not than
+    its whole."""
     made = road((1000, 0.05), (400, -0.05), (1000, 0.05))
 
     climbs = ascents(*made, dip_share=0.5, flat_share=1.0)
@@ -250,7 +304,7 @@ def test_a_road_shorter_than_a_window_is_not_looked_at() -> None:
 
 def test_uneven_sampling_gives_the_same_climb() -> None:
     """Samples 1 to 6 s apart, every one at a whole ten seconds among them, which holds the
-    changes of slope (200 and 400 s) and the climb's two ends (190 and 410 s)."""
+    climb's two ends (200 and 400 s)."""
     time, distance, altitude = road((1000, 0.0), (1000, 0.05), (1000, 0.0))
     kept = [k for k in range(len(time)) if k % 10 in (0, 1, 7)]
 
@@ -264,23 +318,15 @@ def test_uneven_sampling_gives_the_same_climb() -> None:
     assert uneven.gain == pytest.approx(even.gain)
 
 
-def test_one_noisy_sample_starts_no_climb() -> None:
-    """30 m too high for one sample of a flat road: the grid reads it in 11 points, 30 / 11
-    = 2.7 m up, and the rise is under 500 m long."""
-    time, distance, altitude = road((3000, 0.0))
-    altitude[300] += 30
-
-    assert ascents(time, distance, altitude) == ()
-
-
 def test_a_climb_with_no_place_on_the_clock_is_left_out() -> None:
     time, distance, altitude = road((1000, 0.05))
     assert ascents([7.0] * len(time), distance, altitude) == ()
 
-    # Four samples, down 500 m at 100%, up 1 km at 5% and down again. Beside slopes as steep
-    # the climb reads from past its foot to short of its top, so the first sample at or
-    # beyond each of its ends is the one at the top.
-    assert ascents([0.0, 90.0, 290.0, 380.0], [0, 500, 1500, 2000], [600, 100, 150, -350]) == ()
+    # Four samples: down 503 m at 100%, up 1 km at 5% and down again at 100%. The foot, at 503,
+    # and the summit, at 1,503, lie between points: the lowest is 510 and the highest 1,500, and
+    # the first sample at or beyond each is the one at the summit.
+    four = [0.0, 90.0, 290.0, 380.0], [0.0, 503.0, 1503.0, 2003.0], [603.0, 100.0, 150.0, -350.0]
+    assert ascents(*four) == ()
 
 
 # --- what it held ---------------------------------------------------------------------------------

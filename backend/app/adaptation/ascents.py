@@ -9,24 +9,29 @@ its own, a template's levels, so a climb of the road is an `Ascent` here.) The r
    here: the altitude along the distance, a straight line between samples. Without one (no
    altitude, no distance gained, or a road shorter than `WINDOW_M`) the climbs were not
    looked for, and the answer is None. A road with no climb answers none, an empty tuple.
-2. **The grid.** The road is walked at a point every `GRID_M` metres from the profile's
-   first distance, a last partial step dropped. The height at a point is the mean of the
-   profile's altitude at the points from `WINDOW_M` / 2 before it to `WINDOW_M` / 2 after
-   it, `GRID_M` apart, each held inside the profile's two ends: one noisy sample then
-   neither starts nor ends a climb. Every rule below and every number of a row reads these
-   heights, so a row says the numbers the rule judged. They round the foot and the top of
-   a hill off, so a climb reads a little less steep than its road.
-3. **The walk** keeps a start, the lowest point while nothing was gained, and a top, the
-   highest point since. At a point that is no new high the climb ends when the road has
-   dropped more than `DIP_SHARE` of what was gained from the start to the top, or has gone
-   on from the top for more than `FLAT_SHARE` of the distance from the start to it. The end
-   of the road ends it too. It is the road from the start to the top, and the walk goes on
-   from the top: the whole road is walked, and no two climbs share any of it.
-4. **The flat ends are cut off.** While the first `WINDOW_M` metres rise less than
+2. **The grid.** The road is read at a point every `GRID_M` metres from the profile's first
+   distance, a last partial step dropped. A point has two heights: the recorded one, the
+   profile's altitude there, and a smoothed one, the mean of the profile's altitude at the
+   points from `WINDOW_M` / 2 before it to `WINDOW_M` / 2 after it, `GRID_M` apart, each held
+   inside the profile's two ends. The walk alone reads the smoothed heights; every other
+   rule, and every number of a climb, reads the recorded ones.
+3. **The walk** says roughly where a climb is: over the smoothed heights one noisy sample
+   neither starts nor ends one. It keeps a start, the lowest point while nothing was gained,
+   and a top, the highest point since. At a point that is no new high the climb ends when
+   the road has dropped more than `DIP_SHARE` of what was gained from the start to the top,
+   or has gone on from the top for more than `FLAT_SHARE` of the distance from the start to
+   it. The end of the road ends it too. The walk goes on from the top, so the whole road is
+   walked.
+4. **Its two ends are set on the road as recorded.** The start is the lowest recorded point
+   within `WINDOW_M` / 2 either side of the walk's start, the last of them when several are
+   as low, and never before the top of the climb kept just before it: no two climbs share
+   road. The top is the highest recorded point within `WINDOW_M` / 2 either side of the
+   walk's top, the first of them when several are as high. A top that is not after its start
+   is no climb.
+5. **The flat ends are cut off.** While the first `WINDOW_M` metres rise less than
    `TRIM_GRADIENT`, the start moves one point on; then the same at the end, the top moving
-   back. What gets shorter than `WINDOW_M` is no climb.
-5. **Kept** when it is at least `MIN_LENGTH_M` long and its gain over its length is at
-   least `MIN_GRADIENT`.
+   back. What gets shorter than `WINDOW_M` is no climb. It is **kept** when it is at least
+   `MIN_LENGTH_M` long and its gain over its length is at least `MIN_GRADIENT`.
 6. **On the clock**, the recording's own (`app.adaptation.thinned`, rule 2). A climb starts
    at the moment of the profile's first sample at or beyond its start, to the whole second
    before, and ends at that of the first at or beyond its top, to the whole second after: a
@@ -70,8 +75,10 @@ FLAT_SHARE = 1 / 3
 # Its two ends rise at least this much, over `WINDOW_M` metres.
 TRIM_GRADIENT = 0.02
 
-# The metres a height is averaged over: the window the grade factor reads a slope over,
-# settled there on made-up noisy runs. Nothing was measured on a bike.
+# The metres the walk averages a height over, and how far around each end it finds, half of
+# them on either side, the road's own end is looked for; the flat ends are read over as many.
+# It is the window the grade factor reads a slope over, settled there on made-up noisy runs.
+# Nothing was measured on a bike.
 WINDOW_M = grade.WINDOW_M
 # How finely the road is walked, in metres. A technical step, chosen by the checker; no
 # source gives it. `WINDOW_M` / 2 is a whole number of these.
@@ -91,7 +98,7 @@ class Ascent:
     # Along the recording's distance.
     start_m: float
     end_m: float
-    # The heights of the grid at its start and at its top.
+    # The recorded heights at its start and at its top.
     start_height: float
     top_height: float
     # Whole seconds on the recording's own clock, pauses included.
@@ -150,10 +157,11 @@ def ascents(
     if profile is None:
         return None
     at, _ = profile
-    heights = _grid(*profile)
+    heights, smoothed = _grid(*profile)
 
-    found = []
-    for start, top in _walked(heights, dip_share=dip_share, flat_share=flat_share):
+    found: list[tuple[int, int]] = []
+    for walked in _walked(smoothed, dip_share=dip_share, flat_share=flat_share):
+        start, top = _on_the_road(heights, *walked, after=found[-1][1] if found else 0)
         ends = _trimmed(heights, start, top, trim_gradient)
         if ends is None:
             continue
@@ -214,8 +222,8 @@ def ascents(
     return tuple(climbs)
 
 
-def _grid(at: Sequence[float], height: Sequence[float]) -> list[float]:
-    """The height at each point of the grid (rule 2)."""
+def _grid(at: Sequence[float], height: Sequence[float]) -> tuple[list[float], list[float]]:
+    """The recorded and the smoothed height at each point of the grid (rule 2)."""
     # A road that is a whole number of steps on paper is one here too.
     steps = math.floor((at[-1] - at[0]) / GRID_M + ON_THE_BOUND)
     # The points a mean reads are the grid's own, and those past the two ends, where
@@ -225,13 +233,30 @@ def _grid(at: Sequence[float], height: Sequence[float]) -> list[float]:
         for point in range(-_HALF_WINDOW, steps + _HALF_WINDOW + 1)
     ]
     readings = _WINDOW + 1
-    return [sum(read[point : point + readings]) / readings for point in range(steps + 1)]
+    return (
+        read[_HALF_WINDOW : _HALF_WINDOW + steps + 1],
+        [sum(read[point : point + readings]) / readings for point in range(steps + 1)],
+    )
+
+
+def _on_the_road(heights: Sequence[float], start: int, top: int, *, after: int) -> tuple[int, int]:
+    """The two ends of the walk set on the recorded heights, the start at or beyond the point
+    `after` (rule 4)."""
+    starts = range(
+        max(start - _HALF_WINDOW, after), min(start + _HALF_WINDOW, len(heights) - 1) + 1
+    )
+    tops = range(max(top - _HALF_WINDOW, 0), min(top + _HALF_WINDOW, len(heights) - 1) + 1)
+    return (
+        min(starts, key=lambda point: (heights[point], -point)),
+        max(tops, key=lambda point: (heights[point], -point)),
+    )
 
 
 def _walked(
     heights: Sequence[float], *, dip_share: float, flat_share: float
 ) -> list[tuple[int, int]]:
-    """Each start and top the walk closes, as points of the grid (rule 3)."""
+    """Each start and top the walk closes over the smoothed heights, as points of the grid
+    (rule 3)."""
     closed = []
     start = top = 0
     here = 1
@@ -261,7 +286,7 @@ def _walked(
 def _trimmed(
     heights: Sequence[float], start: int, top: int, trim_gradient: float
 ) -> tuple[int, int] | None:
-    """The climb without its flat ends, None when less than a window is left (rule 4)."""
+    """The climb without its flat ends, None when less than a window is left (rule 5)."""
     least = trim_gradient * WINDOW_M - ON_THE_BOUND
     while top - start >= _WINDOW and heights[start + _WINDOW] - heights[start] < least:
         start += 1

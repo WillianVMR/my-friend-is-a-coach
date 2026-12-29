@@ -24,8 +24,7 @@ api = test_activities.api
 athlete = test_activities.athlete
 
 # A kilometre flat, one at 5% and one flat again at 5 m/s, sampled once a second for 600 s.
-# The climb is from 950 to 2,050 m (`test_one_steady_climb_between_two_flats`): 1,100 m long,
-# 50 m up, from 190 to 410 s.
+# The climb is from 1,000 to 2,000 m, 50 m up, from 200 to 400 s.
 _SECONDS = range(601)
 HILL: dict[str, Sequence[float]] = {
     "time": [float(one) for one in _SECONDS],
@@ -33,21 +32,20 @@ HILL: dict[str, Sequence[float]] = {
     "altitude": [100.0 + 0.25 * min(max(one - 200, 0), 200) for one in _SECONDS],
     "speed": [5.0] * 601,
     # 250 W and 150 bpm on the way up, and less beside it.
-    "power": [250.0 if 190 <= one < 410 else 120.0 for one in _SECONDS],
-    "heart_rate": [150.0 if 190 <= one < 410 else 110.0 for one in _SECONDS],
+    "power": [250.0 if 200 <= one < 400 else 120.0 for one in _SECONDS],
+    "heart_rate": [150.0 if 200 <= one < 400 else 110.0 for one in _SECONDS],
 }
 FLAT = {**HILL, "altitude": [100.0] * 601}
 
 ROW = {
-    "starts_at": 190,
-    "ends_at": 410,
-    "seconds": 220,
-    "length_m": 1100,
+    "starts_at": 200,
+    "ends_at": 400,
+    "seconds": 200,
+    "length_m": 1000,
     "gain_m": 50,
-    # 50 / 1,100 = 4.545%.
-    "gradient_percent": 4.5,
-    # 50 m in 220 s: 818.18 an hour.
-    "climb_rate_m_per_h": 818,
+    "gradient_percent": 5.0,
+    # 50 m in 200 s.
+    "climb_rate_m_per_h": 900,
     "from_altitude_m": 100,
     "to_altitude_m": 150,
     "heart_rate": 150,
@@ -131,7 +129,7 @@ def test_a_flat_ride_has_an_empty_list(api: TestClient, engine: Engine, athlete:
 @pytest.mark.db
 @pytest.mark.parametrize(
     ("start", "end", "flagged"),
-    [(300.0, 300.0, True), (150.0, 190.0, True), (100.0, 189.0, False), (410.0, 420.0, False)],
+    [(300.0, 300.0, True), (150.0, 200.0, True), (100.0, 199.0, False), (400.0, 420.0, False)],
 )
 def test_a_climb_that_touches_a_flagged_stretch(
     api: TestClient, engine: Engine, athlete: Athlete, start: float, end: float, flagged: bool

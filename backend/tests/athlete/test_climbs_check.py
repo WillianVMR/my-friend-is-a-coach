@@ -76,25 +76,24 @@ def store_rides(engine: Engine) -> None:
         add(road((1500, 0.06)), "run")
 
 
-# A grid height is rounded off by 150 / 11 m times the change of slope (`test_ascents.py`).
+# The walk rounds a top or a foot off by 150 / 11 m times the change of slope: the mean of 11
+# heights 10 m apart. A climb's own numbers are the road's.
 #
-# The first ride: its first top reads 160 - 1.364 and the foot of its dip 150 + 1.364, 7.27 m
-# lower, of 57.95 gained: 12.5%, made up again 380 m on, within a third of 1,200. Two climbs
-# by a tenth; one of 2,400 m by a fifth and by 30%, at (110 - 1.364) / 2,400 = 4.5%.
+# The first ride: its first top reads 160 - 1.364 to the walk and the foot of its dip 150 +
+# 1.364, 7.27 m lower, of 57.95 gained: 12.5%, made up again 380 m on, within a third of 1,200.
+# Two climbs by a tenth; one of 2,400 m and 110 - 10 = 100 m by a fifth and by 30%, at 4.2%.
 #
 # The second: 250 - 2.455 down to 211 + 3.136, 33.4 m of 146.9 gained: 22.7%, made up again
-# within a third of the 3 km. One climb by 30%; by less, two: 3 km at 146.9 / 3,000 = 4.9%,
-# and the last 990 m, the foot being lowest one point after the change, at just under 10%.
+# within a third of the 3 km. One climb by 30%; by less, two: 3 km at 5% and 1 km at 10%.
 #
-# The third is 6 km at just under 10%, the fourth 600 m at 30% x (1 - 27.3 / 600) = 28.6%.
-# The run reads 1.5 km at 5.9%.
+# The third is 6 km at 10%, the fourth 600 m at 30%. The run is 1.5 km at 6%.
 EXPECTED = """\
 Outdoor rides that count and have a recording: 7
   with a road and its altitude: 5
   with at least one climb: 4
   climbs: 5
-    by length: 500 m to 1 km: 2, 1 to 2 km: 0, 2 to 5 km: 2, 5 km and over: 1
-    by gradient: 3 to 5%: 2, 5 to 8%: 0, 8 to 12%: 2, 12% and over: 1
+    by length: 500 m to 1 km: 1, 1 to 2 km: 1, 2 to 5 km: 2, 5 km and over: 1
+    by gradient: 3 to 5%: 1, 5 to 8%: 1, 8 to 12%: 2, 12% and over: 1
     steeper than 25%: 1
     under a minute on the clock: 1
   climbs with a dip of up to 10% of the gain: 6
