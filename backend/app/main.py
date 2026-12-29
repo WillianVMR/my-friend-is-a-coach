@@ -37,6 +37,7 @@ from app.api import (
     recording,
     stats,
     stats_weeks,
+    stats_wellness,
     sync,
 )
 from app.api import methodologies as methodology_routes
@@ -164,6 +165,7 @@ def create_app(
     app.include_router(jobs.router)
     app.include_router(stats.router)
     app.include_router(stats_weeks.router)
+    app.include_router(stats_wellness.router)
     app.include_router(calendar.router)
     app.include_router(activity_files.router)
     app.include_router(activities.router)

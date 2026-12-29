@@ -5,14 +5,16 @@ export interface Figure {
   value: string
   /** The color of this figure's line in the chart beside it, if it has one. */
   color?: string
+  /** What the chart draws it as, when that is not a line: dots alone, or a shaded range. */
+  mark?: 'dot' | 'range'
 }
 
 /**
  * A few named numbers in a row.
  *
  * Next to a chart this is both its key and its readout: each name carries a
- * stroke in the color of its line, and the values are those of the day the
- * chart shows. The text stays in the ink color; only the stroke is colored.
+ * stroke in the color of its line, or the mark it is drawn as, and the values are those of the day the
+ * chart shows. The text stays in the ink color; only the mark is colored.
  */
 export function Figures({
   label,
@@ -29,7 +31,7 @@ export function Figures({
             <dt>
               {figure.color && (
                 <span
-                  className={styles.key}
+                  className={styles[figure.mark ?? 'key']}
                   style={{ background: figure.color }}
                   aria-hidden="true"
                 />

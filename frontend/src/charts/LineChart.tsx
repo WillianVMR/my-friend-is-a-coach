@@ -1,18 +1,17 @@
 import { bisectCenter, max, min } from 'd3-array'
 import { scaleLinear, scaleLog, scaleUtc } from 'd3-scale'
-import { curveStepAfter, line } from 'd3-shape'
+import { area, curveStepAfter, line } from 'd3-shape'
 import {
   useId,
-  useLayoutEffect,
   useMemo,
   useRef,
-  useState,
   type KeyboardEvent,
   type PointerEvent,
 } from 'react'
 import { dayToDate, formatClock, formatDuration } from '../format'
 import { inEachLanguage } from '../words/intl'
 import type { ChosenBy } from './useShown'
+import { useWidth } from './useWidth'
 import styles from './LineChart.module.css'
 
 /**
@@ -53,6 +52,11 @@ export interface ChartSeries {
    * as the highest of the seconds a point stands for.
    */
   edge?: (number | null)[]
+  /**
+   * Its values as dots alone, with no line between them, such as each night's
+   * under their average. They lie under every line.
+   */
+  dotsAlone?: boolean
 }
 
 interface LineChartProps {
@@ -69,6 +73,11 @@ interface LineChartProps {
   describe: (index: number) => string
   /** A range of values to mark behind the lines, such as a tolerance. */
   band?: { low: number; high: number }
+  /**
+   * A range that changes from point to point, shaded behind the lines: one
+   * per point of the axis, null where there is none, which breaks the shade.
+   */
+  range?: ({ low: number; high: number } | null)[]
   /**
    * Hold each value until the next point and step there, instead of sloping
    * between points: for a value that holds from one day until another does.
@@ -127,9 +136,6 @@ interface LineChartProps {
   drawnOnly?: boolean
 }
 
-// Until the page has told us how wide the chart is. Also its width in tests.
-const DEFAULT_WIDTH = 640
-const MIN_WIDTH = 240
 const NARROW = 480
 
 const MARGIN = { top: 12, right: 12, bottom: 28, left: 40 }
@@ -291,6 +297,7 @@ export function LineChart({
   onChoose,
   describe,
   band,
+  range,
   steps = false,
   dots = false,
   fromZero = true,
@@ -318,6 +325,7 @@ export function LineChart({
     ticks,
     paths,
     edges,
+    shade,
     boxesDrawn,
     stretchesDrawn,
   } = useMemo(() => {
@@ -338,15 +346,30 @@ export function LineChart({
       [...one.values, ...(one.edge ?? [])].filter((value) => value !== null),
     )
     const boxed = boxesHere.flatMap((box) => [box.low, box.high])
+    const ranged = (range ?? []).flatMap((one) =>
+      one === null ? [] : [one.low, one.high],
+    )
     const zero = fromZero ? [0] : []
     const end = highEnd ?? Infinity
     const lowest = Math.min(
       end,
-      min([...values, ...boxed, ...(band ? [band.low] : zero), ...zero]) ?? 0,
+      min([
+        ...values,
+        ...boxed,
+        ...ranged,
+        ...(band ? [band.low] : zero),
+        ...zero,
+      ]) ?? 0,
     )
     const highest = Math.min(
       end,
-      max([...values, ...boxed, ...(band ? [band.high] : zero), ...zero]) ?? 0,
+      max([
+        ...values,
+        ...boxed,
+        ...ranged,
+        ...(band ? [band.high] : zero),
+        ...zero,
+      ]) ?? 0,
     )
     const top = MARGIN.top
     const bottom = height - MARGIN.bottom
@@ -408,7 +431,16 @@ export function LineChart({
       .defined((value) => value !== null)
       .x((_, index) => positions[index] ?? 0)
       .y((value) => y(value ?? 0))
-    if (steps) draw.curve(curveStepAfter)
+    const fill = area<{ low: number; high: number } | null>()
+      .defined((one) => one !== null)
+      .x((_, index) => positions[index] ?? 0)
+      .y0((one) => y(one?.low ?? 0))
+      .y1((one) => y(one?.high ?? 0))
+    if (steps) {
+      draw.curve(curveStepAfter)
+      fill.curve(curveStepAfter)
+    }
+    const shade = range && (fill(range) ?? '')
     const paths = series.map((one) => draw(one.values) ?? '')
     const edges = series.map((one) => one.edge && (draw(one.edge) ?? ''))
     return {
@@ -420,6 +452,7 @@ export function LineChart({
       ticks,
       paths,
       edges,
+      shade,
       boxesDrawn,
       stretchesDrawn,
     }
@@ -427,6 +460,7 @@ export function LineChart({
     axis,
     series,
     band,
+    range,
     width,
     height,
     steps,
@@ -501,6 +535,9 @@ export function LineChart({
             height={Math.abs(y(band.low) - y(band.high))}
           />
         )}
+        {shade !== undefined && (
+          <path data-range="" className={styles.range} d={shade} />
+        )}
         {boxesDrawn.map((box, index) => (
           <rect key={index} data-box="" className={styles.box} {...box} />
         ))}
@@ -563,19 +600,40 @@ export function LineChart({
             />
           ),
         )}
-        {series.map((one, index) => (
-          <path
-            key={one.name}
-            data-series={one.name}
-            className={styles.line}
-            stroke={one.color}
-            d={paths[index]}
-          />
-        ))}
+        {series.map((one) =>
+          !one.dotsAlone
+            ? null
+            : one.values.map((value, index) =>
+                value === null ? null : (
+                  <circle
+                    key={`${one.name} ${index}`}
+                    data-alone={one.name}
+                    className={styles.alone}
+                    cx={positions[index] ?? left}
+                    cy={y(value)}
+                    r={2.5}
+                    fill={one.color}
+                  />
+                ),
+              ),
+        )}
+        {series.map((one, index) =>
+          one.dotsAlone ? null : (
+            <path
+              key={one.name}
+              data-series={one.name}
+              className={styles.line}
+              stroke={one.color}
+              d={paths[index]}
+            />
+          ),
+        )}
         {dots !== false &&
           series.map((one) =>
             one.values.map((value, index) =>
-              value === null || (dots !== true && !dots(index)) ? null : (
+              value === null ||
+              one.dotsAlone ||
+              (dots !== true && !dots(index)) ? null : (
                 <circle
                   key={`${one.name} ${index}`}
                   data-mark={one.name}
@@ -626,30 +684,4 @@ function dayName(date: Date, spanDays: number): string {
   return date.getUTCMonth() === 0
     ? String(date.getUTCFullYear())
     : month().format(date)
-}
-
-/**
- * The width the chart has on the page.
- *
- * Measured before the first paint, so the chart is never seen at a width
- * that is not its own, and again whenever its place changes size. Where
- * nothing can be measured, as in the tests, the default stands.
- */
-function useWidth(frame: React.RefObject<HTMLDivElement | null>): number {
-  const [width, setWidth] = useState(DEFAULT_WIDTH)
-  useLayoutEffect(() => {
-    const element = frame.current
-    if (element === null) return
-    const take = (measured: number) => {
-      if (measured > 0) setWidth(Math.max(MIN_WIDTH, Math.round(measured)))
-    }
-    take(element.getBoundingClientRect().width)
-    if (typeof ResizeObserver === 'undefined') return
-    const observer = new ResizeObserver(([entry]) => {
-      if (entry) take(entry.contentRect.width)
-    })
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [frame])
-  return width
 }

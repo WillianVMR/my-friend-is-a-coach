@@ -26,3 +26,18 @@
   height: 2px;
   border-radius: 1px;
 }
+
+/* A dot, for a series drawn as dots alone. */
+.dot {
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 50%;
+}
+
+/* A patch as faint as the range it stands for, held by an outline so it is seen. */
+.range {
+  width: 0.875rem;
+  height: 0.625rem;
+  outline: 1px solid var(--ink);
+  opacity: 0.25;
+}

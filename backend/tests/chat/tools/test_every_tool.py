@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from pydantic import BaseModel, ValidationError
 from sqlalchemy import Engine
 
+from app.api.stats_wellness import BandedDay, SleepDay, WellnessTrend
 from app.chat.contract import closed_schema
 from app.chat.tools import TOOLS
 from app.methodology.loader import Installed
@@ -169,6 +170,14 @@ def field_paths(model: type[BaseModel], prefix: str) -> Iterator[str]:
             yield from field_paths(inner, path)
 
 
+def models_below(model: type[BaseModel]) -> Iterator[type[BaseModel]]:
+    """The model and every model its fields hold."""
+    yield model
+    for field in model.model_fields.values():
+        for inner in models_in(field.annotation):
+            yield from models_below(inner)
+
+
 def every_field() -> list[str]:
     paths: list[str] = []
     for name, tool in TOOLS.items():
@@ -189,6 +198,28 @@ def test_no_tool_says_where_an_activity_came_from() -> None:
         "propose_changes.draft.before.sessions.origin",
         "propose_changes.draft.after.sessions.origin",
     ]
+
+
+def test_no_tool_has_a_field_of_the_recovery_signals_over_time() -> None:
+    """Statistics answers the values of HRV, resting heart rate and sleep with their lines
+    (`GET /stats/wellness`). None of it leaves the machine: the coach is given readiness's
+    states and sentence alone (the athlete's pick 1a of step 10 of stage 4)."""
+    theirs = set(models_below(WellnessTrend))
+    assert theirs >= {BandedDay, SleepDay}
+
+    for name, tool in TOOLS.items():
+        assert not theirs & set(models_below(typing.get_type_hints(tool.run)["return"])), name
+    named = {path.rsplit(".", 1)[-1] for path in every_field()}
+    assert not named & {
+        "hrv",
+        "resting_hr",
+        "sleep",
+        "sleep_seconds",
+        "sleep_score",
+        "recent",
+        "usual",
+        "short_under",
+    }
 
 
 def unit_of(path: str) -> str | None:

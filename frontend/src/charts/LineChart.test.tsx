@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import type { ComponentProps } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { formatClock } from '../format'
+import { comesBefore } from '../test/read'
 import { LineChart } from './LineChart'
 
 /*
@@ -645,4 +646,125 @@ it('draws nothing new, at the same height, when no new option is given', () => {
       'rect, defs, pattern, [data-box], [data-stretch], [data-edge]',
     ),
   ).toHaveLength(0)
+})
+
+describe('a range that changes from point to point', () => {
+  const rangeOf = (chart: HTMLElement) =>
+    chart.querySelector('path[data-range]')
+
+  it('is shaded behind the line between its two values, and widens the axis', () => {
+    const { chart, ticks, corners } = draw([250, 255, 260], {
+      fromZero: false,
+      range: [
+        { low: 240, high: 260 },
+        { low: 245, high: 270 },
+        { low: 250, high: 280 },
+      ],
+    })
+
+    const shade = rangeOf(chart)!
+    const line = chart.querySelector('path[data-series]')!
+    expect(comesBefore(shade, line)).toBe(true)
+    expect(ticks()).toEqual(['280', '270', '260', '250', '240'])
+    // Along the high values and back along the low ones, on the points' days.
+    const drawn = [
+      ...shade.getAttribute('d')!.matchAll(/(-?[\d.]+),(-?[\d.]+)/g),
+    ].map(([, x, y]) => ({ x: Number(x), y: Number(y) }))
+    const days = corners().map((one) => one.x)
+    expect(drawn.map((one) => one.x)).toEqual([...days, ...days.toReversed()])
+    const [first] = corners()
+    expect(drawn[0]!.y).toBeLessThan(first!.y)
+    expect(drawn.at(-1)!.y).toBeGreaterThan(first!.y)
+  })
+
+  it('is broken where a point has none', () => {
+    const { chart } = draw([250, 250, 250], {
+      range: [{ low: 240, high: 260 }, null, { low: 240, high: 260 }],
+    })
+
+    expect(rangeOf(chart)!.getAttribute('d')!.match(/M/g)).toHaveLength(2)
+  })
+
+  it('draws nothing when no point has one, and stands beside no line', () => {
+    const { chart, commands } = draw([null, null, null], {
+      range: [null, null, null],
+    })
+
+    expect(rangeOf(chart)).toHaveAttribute('d', '')
+    expect(commands()).toEqual([])
+  })
+
+  it('holds until the next point where the lines do', () => {
+    const { chart, corners } = draw([240, 250, 260], {
+      steps: true,
+      range: [
+        { low: 230, high: 240 },
+        { low: 240, high: 250 },
+        { low: 250, high: 260 },
+      ],
+    })
+
+    // Its upper side is the line itself.
+    const upper = [
+      ...rangeOf(chart)!
+        .getAttribute('d')!
+        .matchAll(/(-?[\d.]+),(-?[\d.]+)/g),
+    ]
+      .map(([, x, y]) => ({ x: Number(x), y: Number(y) }))
+      .slice(0, 5)
+    expect(upper).toEqual(corners())
+  })
+})
+
+describe('a series of dots alone', () => {
+  const nights = (values: (number | null)[]) => [
+    {
+      name: 'Night',
+      color: 'var(--series-reference)',
+      values,
+      dotsAlone: true,
+    },
+    { name: 'Value', color: 'var(--series-1)', values: [250, 250, 250] },
+  ]
+  const alone = (chart: HTMLElement) =>
+    chart.querySelectorAll('circle[data-alone="Night"]')
+
+  it('is a dot at each point with a value, under the lines, with no line of its own', () => {
+    const { chart } = draw([], { series: nights([240, null, 260]) })
+
+    expect(alone(chart)).toHaveLength(2)
+    expect(chart.querySelector('path[data-series="Night"]')).toBeNull()
+    expect(
+      comesBefore(
+        alone(chart)[1]!,
+        chart.querySelector('path[data-series="Value"]')!,
+      ),
+    ).toBe(true)
+    // The point shown keeps its own dot on both.
+    expect(chart.querySelectorAll('circle:not([data-alone])')).toHaveLength(2)
+  })
+
+  it('draws nothing at the point shown when it has no value there', () => {
+    const { chart } = draw([], { series: nights([240, 250, null]) })
+
+    expect(alone(chart)).toHaveLength(2)
+    expect(chart.querySelectorAll('circle:not([data-alone])')).toHaveLength(1)
+  })
+
+  it('is not marked twice when every point is asked for', () => {
+    const { chart, marks } = draw([], {
+      series: nights([240, 250, 260]),
+      dots: true,
+    })
+
+    expect(alone(chart)).toHaveLength(3)
+    expect(chart.querySelectorAll('circle[data-mark="Night"]')).toHaveLength(0)
+    expect(marks()).toHaveLength(3)
+  })
+})
+
+it('draws no range and no dots alone unless asked', () => {
+  const { chart } = draw([240, 250, 260])
+
+  expect(chart.querySelector('[data-range], [data-alone]')).toBeNull()
 })

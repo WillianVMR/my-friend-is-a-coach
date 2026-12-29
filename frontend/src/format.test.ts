@@ -3,6 +3,7 @@ import {
   formatDayOfInstant,
   formatDurationToTheSecond,
   formatFactor,
+  formatUpToOneDecimal,
   formatKilometres,
   formatMetres,
   formatPace,
@@ -43,6 +44,14 @@ describe('a whole number', () => {
 
   it('writes a real minus sign below zero', () => {
     expect(formatWhole(-20)).toBe('−20')
+  })
+})
+
+describe('a number with a decimal only where it has one', () => {
+  it('rounds to one decimal, and leaves a zero out', () => {
+    expect(formatUpToOneDecimal(57.34)).toBe('57.3')
+    expect(formatUpToOneDecimal(61.98)).toBe('62')
+    expect(formatUpToOneDecimal(63)).toBe('63')
   })
 })
 
