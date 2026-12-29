@@ -1,4 +1,9 @@
-import { loggedIn } from './backend'
+import { screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { checksWords } from '../pages/statistics/checksWords'
+import { wordsNow } from '../words/catalog'
+import type { Language } from '../words/language'
+import { loggedIn, stubBackend } from './backend'
 import {
   complianceExample,
   curveCheckExample,
@@ -11,8 +16,8 @@ import {
   volumeExample,
   wellnessExample,
 } from './examples'
-import { accountLanguageRoutes } from './language'
-import type { Language } from '../words/language'
+import { accountLanguageRoutes, speaking } from './language'
+import { renderApp } from './render'
 
 /** What the Volume section asks as it opens: twelve weeks. */
 export const VOLUME = 'GET /api/v1/stats/volume?weeks=12'
@@ -54,3 +59,18 @@ export const statisticsRoutes = (language: Language) => ({
     Response.json(curveCheckExample),
   ...weekBarsRoutes,
 })
+
+/** Open Statistics in `language` and its data checks, and give the one with this heading. */
+export async function openCheck(
+  language: Language,
+  heading: string,
+  routes: Record<string, () => Response> = {},
+): Promise<HTMLElement> {
+  speaking(language)
+  stubBackend({ ...statisticsRoutes(language), ...routes })
+  renderApp('/statistics')
+  await userEvent
+    .setup()
+    .click(await screen.findByText(wordsNow(checksWords).fiveChecks))
+  return screen.findByRole('region', { name: heading })
+}

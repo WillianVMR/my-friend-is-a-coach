@@ -170,6 +170,10 @@ const CASES: Case[] = [
   ['formatFactor', [0.9851], '0,985', '0,985'],
   ['formatFactor', [1], '1,00', '1,00'],
 
+  ['formatAsItIs', [2], '2', '2'],
+  ['formatAsItIs', [2.5], '2,5', '2,5'],
+  ['formatAsItIs', [1200], '1200', '1200'],
+
   // The second is the tick as d3 writes it, whose decimals are kept.
   ['formatDefaultTick', [250, '250'], '250', '250'],
   ['formatDefaultTick', [250, '250.0'], '250,0', '250,0'],

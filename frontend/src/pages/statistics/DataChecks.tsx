@@ -1,4 +1,6 @@
 import { useId, useState } from 'react'
+import { useWords } from '../../words/useLanguage'
+import { checksWords } from './checksWords'
 import { DailyCheckSection } from './DailyCheckSection'
 import { GradeAdjustedPaceCheckSection } from './GradeAdjustedPaceCheckSection'
 import { HeartRateCheckSection } from './HeartRateCheckSection'
@@ -14,25 +16,23 @@ import styles from './statistics.module.css'
  * while it is closed, so closing it loses nothing.
  */
 export function DataChecks() {
+  const words = useWords(checksWords)
   const headingId = useId()
   const [opened, setOpened] = useState(false)
 
   return (
     <section aria-labelledby={headingId} className={styles.section}>
       <h2 id={headingId} className={styles.heading}>
-        Data checks
+        {words.heading}
       </h2>
-      <p className={styles.checksLede}>
-        Our numbers beside Intervals.icu&apos;s. Opening this asks Intervals.icu
-        for its power curve.
-      </p>
+      <p className={styles.checksLede}>{words.lede}</p>
       <details
         className={styles.checks}
         onToggle={(event) => {
           if (event.currentTarget.open) setOpened(true)
         }}
       >
-        <summary>The five checks</summary>
+        <summary>{words.fiveChecks}</summary>
         {opened && (
           <>
             <DailyCheckSection />

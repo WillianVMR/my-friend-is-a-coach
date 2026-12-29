@@ -51,8 +51,10 @@ const withMinus = (text: string) => text.replace('-', '\u2212')
 /** Whether two parts are joined as English joins them, instead of by the language's own pattern. */
 const inEnglish = () => currentLanguage() === 'en'
 
-/** A number with the digits it has, ungrouped, and the language's decimal mark. */
-const asItIs = (value: number) => String(value).replace('.', decimalMark())
+/** A number with the digits it has, ungrouped, and the language's decimal mark: 2, 2.5, 1200. */
+export function formatAsItIs(value: number): string {
+  return String(value).replace('.', decimalMark())
+}
 
 /** The moment a calendar day (YYYY-MM-DD) starts, in UTC, so it never shifts with the viewer's time zone. */
 export function dayToDate(day: string): Date {
@@ -137,11 +139,11 @@ export function formatHeartRate(beatsPerMinute: number): string {
 
 /** A length of time the way it is said: 45 s, 1 min 15 s, 20 min, 1 h 15 min, 3 h. */
 export function formatDuration(seconds: number): string {
-  if (seconds < 60) return `${asItIs(seconds)} s`
+  if (seconds < 60) return `${formatAsItIs(seconds)} s`
   if (seconds < 3600) {
     const rest = seconds % 60
     const minutes = `${Math.floor(seconds / 60)} min`
-    return rest === 0 ? minutes : `${minutes} ${asItIs(rest)} s`
+    return rest === 0 ? minutes : `${minutes} ${formatAsItIs(rest)} s`
   }
   const rest = Math.floor((seconds % 3600) / 60)
   const hours = `${Math.floor(seconds / 3600)} h`
@@ -163,7 +165,7 @@ export function formatDurationToTheSecond(seconds: number): string {
   ] as const
   return parts
     .filter(([count]) => count !== 0)
-    .map(([count, unit]) => `${asItIs(count)} ${unit}`)
+    .map(([count, unit]) => `${formatAsItIs(count)} ${unit}`)
     .join(' ')
 }
 
