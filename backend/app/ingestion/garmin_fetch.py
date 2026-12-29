@@ -4,8 +4,8 @@
 takes a few of the files that are not here, and brings the numbers up to date. It holds no
 database connection while Garmin is asked, sends nothing twice, and writes one row of
 `garmin_fetch`, which only this module writes. All else is stored by `app.ingestion.garmin_take`
-and `app.ingestion.garmin_days`. It erases, hides and marks nothing: what a run could not do,
-a later one finds in its own list.
+and `app.ingestion.garmin_days`. It erases and hides nothing and marks nothing as gone:
+what a run could not do, a later one finds in its own list.
 """
 
 import uuid
