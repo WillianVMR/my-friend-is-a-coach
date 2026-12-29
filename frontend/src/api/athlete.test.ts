@@ -1,5 +1,9 @@
 import { expect, it } from 'vitest'
-import { distributionExample, volumeExample } from '../test/examples'
+import {
+  distributionExample,
+  paceCurveExample,
+  volumeExample,
+} from '../test/examples'
 import { askLoadsAgain } from './athlete'
 import { createQueryClient } from './queryClient'
 
@@ -16,4 +20,14 @@ it('has the time in the zones asked for again with the loads', () => {
 
   expect(client.getQueryState(distribution)?.isInvalidated).toBe(true)
   expect(client.getQueryState(volume)?.isInvalidated).toBe(true)
+})
+
+it('has the pace curve asked for again with everything else on Statistics', () => {
+  const client = createQueryClient()
+  const paceCurve = ['stats', 'pace-curve'] as const
+  client.setQueryData(paceCurve, paceCurveExample)
+
+  askLoadsAgain(client)
+
+  expect(client.getQueryState(paceCurve)?.isInvalidated).toBe(true)
 })

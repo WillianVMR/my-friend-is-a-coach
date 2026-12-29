@@ -108,7 +108,7 @@ it.each(SAID)('draws what was recorded in $language', async (said) => {
     ...coachOffRoutes,
     [`GET /api/v1/activities/${activityExample.id}`]: () =>
       Response.json(activityExample),
-    ...besideAnActivity(activityExample.id, { recording: RECORDING }),
+    ...besideAnActivity(activityExample.id, RECORDING),
   })
   renderApp(`/calendar/activity/${activityExample.id}`)
 
@@ -210,14 +210,12 @@ it.each(REPEATS)('has the repeats in $language', async (said) => {
     [`GET /api/v1/activities/${activityExample.id}`]: () =>
       Response.json(activityExample),
     ...besideAnActivity(activityExample.id, {
-      recording: {
-        ...activityRecordingExample,
-        work: {
-          ...work,
-          repeats: work.repeats.map((row) =>
-            row.number === 3 ? { ...row, found: false, starts_at: null } : row,
-          ),
-        },
+      ...activityRecordingExample,
+      work: {
+        ...work,
+        repeats: work.repeats.map((row) =>
+          row.number === 3 ? { ...row, found: false, starts_at: null } : row,
+        ),
       },
     }),
   })

@@ -64,8 +64,8 @@ import {
  * The codes of a plan in the screen's words (spec 10.1 and 10.2). Only words:
  * the sentences of a plan are the server's, and are shown as it sends them.
  *
- * They are English, whatever language is spoken, for the pages not worded in
- * the others yet: Settings and the coach's cards. Their words are in
+ * They are English, whatever language is spoken, for the coach's cards, which
+ * are not worded in the others yet. Their words are in
  * `planWords.ts`, `sessionWords.ts`, `editorWords.ts` and `historyWords.ts`,
  * in every language: a component of a worded page reads a
  * map there with `useWords`, and calls the functions here whose names end in
@@ -103,9 +103,8 @@ export const SESSION_SPORTS: Record<PlannedSport, string> = sessionSportWords.en
 export const SPORT_NAMES: Record<PlannedSport, string> = planSportWords.en
 
 /**
- * The kinds of brick in words, in race order, as Settings offers them and the
- * plan's screens say them. After a colon they are taken in small letters:
- * "Brick: bike, then run".
+ * The kinds of brick in words, in race order. After a colon they are taken in
+ * small letters: "Brick: bike, then run".
  */
 export const BRICK_NAMES: Record<BrickKind, string> = brickWords.en
 

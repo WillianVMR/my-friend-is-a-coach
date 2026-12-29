@@ -25,7 +25,7 @@ export const profileWords = catalog({
   pt: {
     lede: 'Os esportes que você pratica e seu fuso horário.',
     importFirst:
-      'Importe primeiro o histórico, em Intervals.icu, acima: não há perfil sem atleta, e não há atleta antes de chegar algum dado.',
+      'Importe primeiro o histórico, na seção Intervals.icu, acima: não há perfil sem atleta, e não há atleta antes de chegar algum dado.',
     sports: 'Esportes que você pratica',
     generatePlans: '“Gerar” planeja os esportes marcados aqui.',
     chooseOne: 'Escolha pelo menos um esporte.',
@@ -40,7 +40,7 @@ export const profileWords = catalog({
   es: {
     lede: 'Los deportes que practicas y tu zona horaria.',
     importFirst:
-      'Importa primero el historial, en Intervals.icu, más arriba: no hay perfil sin atleta, y no hay atleta antes de que llegue algún dato.',
+      'Importa primero el historial, en la sección Intervals.icu, más arriba: no hay perfil sin atleta, y no hay atleta antes de que llegue algún dato.',
     sports: 'Deportes que practicas',
     generatePlans: '«Generar» planifica los deportes marcados aquí.',
     chooseOne: 'Elige al menos un deporte.',

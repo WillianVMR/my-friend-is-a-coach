@@ -37,8 +37,10 @@ from app.api import (
     race_day,
     recording,
     stats,
+    stats_pace_curve,
     stats_weeks,
     stats_wellness,
+    steady,
     sync,
 )
 from app.api import methodologies as methodology_routes
@@ -165,12 +167,14 @@ def create_app(
     app.include_router(sync.router)
     app.include_router(jobs.router)
     app.include_router(stats.router)
+    app.include_router(stats_pace_curve.router)
     app.include_router(stats_weeks.router)
     app.include_router(stats_wellness.router)
     app.include_router(calendar.router)
     app.include_router(activity_files.router)
     app.include_router(activities.router)
     app.include_router(recording.router)
+    app.include_router(steady.router)
     app.include_router(check_in.router)
     app.include_router(athlete.router)
     app.include_router(goals.router)

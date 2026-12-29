@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { clientIds } from '../api/coach'
 import type { ConversationDetail, ShownAbout, ShownMessage } from '../api/types'
+import { besideAnActivity } from '../test/activityPage'
 import {
   held,
   loggedIn,

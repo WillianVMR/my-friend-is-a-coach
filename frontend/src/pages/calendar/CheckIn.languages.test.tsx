@@ -55,7 +55,7 @@ it.each(SAID)('says how it went in $language', async (said) => {
     ...coachOffRoutes,
     [`GET /api/v1/activities/${activityExample.id}`]: () =>
       Response.json(activityExample),
-    ...besideAnActivity(activityExample.id, {
+    ...besideAnActivity(activityExample.id, undefined, {
       checkIn: givenWith({
         effort: 9,
         feel: 'weak',

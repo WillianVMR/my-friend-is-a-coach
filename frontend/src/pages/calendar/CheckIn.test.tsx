@@ -34,7 +34,7 @@ function open(checkIn: CheckIn, routes: Routes = {}) {
     'GET /api/v1/auth/me': loggedIn,
     ...coachOffRoutes,
     [`GET /api/v1/activities/${ID}`]: () => Response.json(activityExample),
-    ...besideAnActivity(ID, { checkIn }),
+    ...besideAnActivity(ID, undefined, { checkIn }),
     ...routes,
   })
   renderApp(`/calendar/activity/${ID}`)
@@ -224,7 +224,7 @@ describe('the form', () => {
       'GET /api/v1/auth/me': loggedIn,
       ...coachOffRoutes,
       [`GET /api/v1/activities/${ID}`]: () => Response.json(activityExample),
-      ...besideAnActivity(ID, { checkIn: asked }),
+      ...besideAnActivity(ID, undefined, { checkIn: asked }),
       [november]: () => Response.json(calendarExample),
       [SAVE]: answers(givenBadly),
     })

@@ -1,0 +1,55 @@
+/* The steady work of a ride: what was found first, then how to read it. */
+
+.found {
+  max-width: 40rem;
+  margin: 0;
+  font-weight: 600;
+}
+
+.note {
+  max-width: 40rem;
+  margin: 0.375rem 0 0;
+  color: var(--ink-soft);
+  font-size: 0.875rem;
+}
+
+/* As wide as its three columns ask for, and never wider than a phone. */
+.halves {
+  max-width: 100%;
+  margin-top: 1rem;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.halves caption {
+  padding-bottom: 0.25rem;
+  text-align: left;
+  font-weight: 600;
+}
+
+.halves th,
+.halves td {
+  padding: 0.375rem 1.5rem 0.375rem 0;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+}
+
+.halves th:last-child,
+.halves td:last-child {
+  padding-right: 0;
+}
+
+.halves th:first-child {
+  text-align: left;
+}
+
+.halves thead th {
+  color: var(--ink-soft);
+  font-size: 0.75rem;
+  vertical-align: bottom;
+}
+
+.halves tbody th {
+  font-weight: 400;
+}

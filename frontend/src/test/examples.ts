@@ -35,6 +35,7 @@ import type {
   Plan,
   PlannedSessionDetail,
   PlanWeeks,
+  PaceCurve,
   PowerCurve,
   PowerCurveCheck,
   Preferences,
@@ -45,6 +46,7 @@ import type {
   RaceDay,
   Recording,
   SessionOutside,
+  SteadyWork,
   StreamsBatch,
   SyncRun,
   SyncStatus,
@@ -62,6 +64,7 @@ import activityFile from './examples/activity-file.json'
 import activityGarmin from './examples/activity-garmin.json'
 import activityRecording from './examples/activity-recording.json'
 import activityRun from './examples/activity-run.json'
+import activitySteady from './examples/activity-steady.json'
 import activity from './examples/activity.json'
 import adaptationPlanning from './examples/adaptation-planning.json'
 import adaptationReport from './examples/adaptation-report.json'
@@ -118,6 +121,7 @@ import curveCheck from './examples/stats-data-check-power-curve.json'
 import dataCheck from './examples/stats-data-check.json'
 import distribution from './examples/stats-distribution.json'
 import load from './examples/stats-load.json'
+import paceCurve from './examples/stats-pace-curve.json'
 import powerCurve from './examples/stats-power-curve.json'
 import volume from './examples/stats-volume.json'
 import wellness from './examples/stats-wellness.json'
@@ -151,6 +155,7 @@ type AsJson<T> = T extends string
         : T
 
 const checkedLoad: AsJson<LoadSeries> = load
+const checkedPaceCurve: AsJson<PaceCurve> = paceCurve
 const checkedPowerCurve: AsJson<PowerCurve> = powerCurve
 const checkedDataCheck: AsJson<DataCheck> = dataCheck
 const checkedCurveCheck: AsJson<PowerCurveCheck> = curveCheck
@@ -171,6 +176,7 @@ const checkedActivityRun: AsJson<ActivityDetail> = activityRun
 const checkedActivityFile: AsJson<ActivityDetail> = activityFile
 const checkedActivityCheckIn: AsJson<CheckIn> = activityCheckIn
 const checkedActivityRecording: AsJson<Recording> = activityRecording
+const checkedActivitySteady: AsJson<SteadyWork> = activitySteady
 const checkedActivityGarmin: AsJson<ActivityDetail> = activityGarmin
 const checkedFileStored: AsJson<FileStored> = fileStored
 const checkedProfile: AsJson<Profile> = profile
@@ -232,6 +238,7 @@ const checkedRaceDay10k: AsJson<RaceDay> = raceDay10k
 const checkedLanguage: AsJson<AccountLanguage> = language
 
 export const loadExample = checkedLoad as LoadSeries
+export const paceCurveExample = checkedPaceCurve as PaceCurve
 export const powerCurveExample = checkedPowerCurve as PowerCurve
 export const dataCheckExample = checkedDataCheck as DataCheck
 export const curveCheckExample = checkedCurveCheck as PowerCurveCheck
@@ -266,6 +273,8 @@ export const activityRunExample = checkedActivityRun as ActivityDetail
 export const activityFileExample = checkedActivityFile as ActivityDetail
 /** The first seconds of a ride outdoors, with a stretch flagged as a power spike. */
 export const activityRecordingExample = checkedActivityRecording as Recording
+/** The steady work of a ride on the trainer, measured: power over heart rate fell. */
+export const activitySteadyExample = checkedActivitySteady as SteadyWork
 /** How a workout went, answered: an effort and a feel, and no reason. */
 export const activityCheckInExample = checkedActivityCheckIn as CheckIn
 /** An outdoor ride fetched from Garmin, which Intervals.icu has not. */
