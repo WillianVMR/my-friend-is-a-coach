@@ -28719,10 +28719,11 @@ On the frontend:
   are the real names (R695). `mock/words.ts` follows the catalog's rule on line breaks, with
   tests.
 
-**Existing tests.** None that runs in English was edited. Two expectations of tests in three
-languages changed on purpose: in `tests/api/test_calendar_in_words.py`, where a title that is a
-template's name is worded now and "Long ride", no template's name, stays; and in
-`tests/api/test_plan_marker.py`, the title of the FTP test.
+**Existing tests.** None that runs in English was edited, but for two titles in the fuel lane's
+test of the mock after the merge (below). Two expectations of tests in three languages changed on
+purpose: in `tests/api/test_calendar_in_words.py`, where a title that is a template's name is
+worded now and "Long ride", no template's name, stays; and in `tests/api/test_plan_marker.py`, the
+title of the FTP test.
 
 **Read twice by models.** Every line of the step, 130 of them, 85 of the server and 45 of the
 section, was written out in Portuguese and Spanish without the English. A second model read only
@@ -28767,7 +28768,25 @@ words of about the same length. No fault was found and no rule of the stylesheet
 
 **How it was checked**
 
-(to follow)
+Run by the checker on 2026-12-29, on the branch's head with `main` at `462a9424`, pull requests
+132 and 134 among what it held, merged in as `844d4a26`. The backend's lint, format check and type
+check; the words exported again, with `frontend/mock/words.json` unchanged; the tests of the files
+the step touched and of what reads them, which are the catalogs, the methodology files, the
+methodology routes, the routes that send a title or a name in the three languages, the examples
+and the coach's tools; the test files the step added or changed, once more with no database to
+reach; and the frontend's lint, format check, type check, whole suite and build. All passed.
+
+Not run locally: the whole backend suite. By the athlete's rule of 2026-12-29 CI on the pull
+request is that run.
+
+One fault came with the merge, and no conflict showed it. The fuel lane's test of the mock
+(`frontend/mock/fuel.test.ts`, pull request 132) finds a mock session by its title, and two of its
+lookups named titles that this step's mock had renamed to real template names. The test's two
+titles follow the mock now, and no assertion about fuel changed.
+
+The request to the model provider was not compared before and after by anyone in this step. What
+holds the coach's side is `tests/chat/tools/test_methodologies_in_english.py`, the same bytes from
+the tools under the three languages. No model was called.
 
 What it leaves:
 
