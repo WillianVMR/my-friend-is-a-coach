@@ -29947,11 +29947,29 @@ format --check`, `mypy`; `tests/chat`, `tests/api/test_examples.py` and every `t
 locally, by the repository's rule: CI on the pull request is that run. No model was called and nothing
 was sent to Intervals.icu.
 
-**The real-call check** (15.5) is owed, since the prompt and the field texts of three tools changed. It
-had not been run when this was written (2026-12-29). It is the athlete's to run before the branch is
-pushed: `python -m app.chat.check`, plain and with `--sessions`. It can show that the provider takes the
-instructions and the tools and that nothing broke. It cannot show that a title comes out in Portuguese
-or Spanish: its questions are in English, and it prints no text of the model (R821).
+**The real-call check** (15.5) was owed, since the prompt and the field texts of three tools changed. It
+was run by the athlete on 2026-12-29, after those checks and before the branch was pushed, on the prompt
+and the field texts of `48397953`, against `claude-fable-5-2`, on made-up data only: `python -m
+app.chat.check`, plain and with `--sessions`. Every question held.
+
+- **Plain.** The first question: the final text held 42. The second, with the coach's instructions and
+  the coach notes of `long_distance` (9,794 words): an answer with thinking accepted when sent back. The
+  third: 3 calls; 1 draft; `get_brief_options` read before the first draft; the arguments of the first
+  and the last draft valid; the last draft's reason held no number and had 223 characters; no tool
+  called twice in one answer.
+- **With `--sessions`.** The first question held again. The sessions question: 4 calls;
+  `propose_sessions` called; 1 draft, none refused before one stood; the draft that stood had 3 sessions
+  on 3 days, of the 3 days the made-up athlete can train; its warnings by rule: `W-LONG` 1; the reply's
+  numbers all supported; a tool called twice in one answer. The question of the week under way: 5 calls;
+  2 drafts; the last that stood is for the week under way, Friday's run in it the length asked and the
+  days before today as they were; no tool called twice in one answer; the reply's numbers not all
+  supported.
+- **Two observations that fail nothing,** each seen before this step in the same question: a tool called
+  twice in one answer, on 2026-12-12, and the numbers not all supported, on 2026-12-15 (15.5, R281). The
+  step changed nothing of `check.py`, `numbers.py` or the loop.
+- **What it shows:** the provider takes the changed instructions and the tools' new texts, and nothing
+  broke. It does not show that a title, a purpose or a reason comes out in Portuguese or Spanish: its
+  questions are in English, and it prints no text of the model (R821).
 
 What it leaves:
 
