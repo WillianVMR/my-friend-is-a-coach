@@ -9,7 +9,6 @@ import {
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
 import {
-  countOf,
   formatChange,
   formatDay,
   formatDuration,
@@ -18,6 +17,15 @@ import {
   formatWatts,
   formatWattsChange,
 } from '../../format'
+import { useWords } from '../../words/useLanguage'
+import { activityNumberWords } from '../calendar/activityPageWords'
+import { summaryWords } from '../calendar/summaryWords'
+import { outlineWords } from '../planning/outlineWords'
+import { checksWords } from './checksWords'
+import { paceCurveWords } from './paceCurveWords'
+import { powerCurveWords } from './powerCurveWords'
+import { recoveryWords } from './recoveryWords'
+import { ridesCheckWords } from './ridesCheckWords'
 import styles from './statistics.module.css'
 
 /**
@@ -31,13 +39,14 @@ import styles from './statistics.module.css'
  * Nothing here compares two numbers.
  */
 export function RidesCheckSection() {
+  const words = useWords(ridesCheckWords)
   const headingId = useId()
   const check = useDataCheck()
 
   return (
     <section aria-labelledby={headingId} className={styles.check}>
       <h3 id={headingId} className={styles.checkHeading}>
-        Data check: rides
+        {words.heading}
       </h3>
       {check.isPending ? (
         <Pending />
@@ -56,6 +65,8 @@ export function RidesCheckSection() {
 }
 
 function Rides({ check }: { check: RidesCheck }) {
+  const words = useWords(ridesCheckWords)
+  const { load, normalizedPower } = useWords(activityNumberWords)
   const [all, setAll] = useState(false)
   const outside = check.rides.filter(
     (ride) => !ride.load_agrees || !ride.normalized_watts_agrees,
@@ -64,81 +75,66 @@ function Rides({ check }: { check: RidesCheck }) {
   return (
     <>
       <p className={styles.lede}>
-        Load agrees within {formatShare(check.load_tolerance_share)} or{' '}
-        {check.load_tolerance_points} points of Intervals.icu&apos;s, whichever
-        is more, and {formatShare(check.load_required_share)} of the rides have
-        to agree. Normalized power agrees within{' '}
-        {check.normalized_power_tolerance_watts} W, with ours rounded to whole
-        watts as theirs is; it is counted, and nothing is asked of it.
+        {words.lede(
+          formatShare(check.load_tolerance_share),
+          check.load_tolerance_points,
+          formatShare(check.load_required_share),
+          check.normalized_power_tolerance_watts,
+        )}
       </p>
-      <p className={styles.note}>
-        Each load here is worked out with the FTP Intervals.icu used, so that
-        what is compared is the formula.
-      </p>
+      <p className={styles.note}>{words.whoseFtp}</p>
       {check.rides.length > 0 && (
         <p className={styles.note}>
-          {onAnotherFtp(check.rides_on_another_ftp)}
+          {words.onAnotherFtp(check.rides_on_another_ftp)}
         </p>
       )}
 
-      <div role="group" aria-label="Rides that agree with Intervals.icu">
+      <div role="group" aria-label={words.counts}>
         <dl className={styles.verdicts}>
           <div className={styles.verdict}>
-            <dt>Load</dt>
+            <dt>{load}</dt>
             <dd>
-              {check.load.agreeing} of {check.load.compared} rides{' '}
+              {words.ridesAgreeing(check.load.agreeing, check.load.compared)}{' '}
               <Met met={check.load.met} />
             </dd>
           </div>
           <div className={styles.verdict}>
-            <dt>Normalized power</dt>
+            <dt>{normalizedPower}</dt>
             <dd>
-              {check.normalized_power.agreeing} of{' '}
-              {check.normalized_power.compared} rides
+              {words.ridesAgreeing(
+                check.normalized_power.agreeing,
+                check.normalized_power.compared,
+              )}
             </dd>
           </div>
         </dl>
       </div>
 
       {check.rides.length === 0 ? (
-        <p className={styles.empty}>No ride to compare yet.</p>
+        <p className={styles.empty}>{words.noneYet}</p>
       ) : (
         <>
           {all || outside.length > 0 ? (
             <div className={styles.tableFrame}>
               <RidesTable
-                caption={
-                  all ? 'All rides compared' : 'Rides outside the tolerance'
-                }
+                caption={all ? words.all : words.outside}
                 rides={all ? check.rides : outside}
               />
             </div>
           ) : (
-            <p className={styles.note}>No ride is outside the tolerance.</p>
+            <p className={styles.note}>{words.noneOutside}</p>
           )}
           <button
             type="button"
             className={styles.quiet}
             onClick={() => setAll(!all)}
           >
-            {all
-              ? 'Show only the rides outside the tolerance'
-              : `Show all ${check.rides.length} rides`}
+            {all ? words.showOutside : words.showAll(check.rides.length)}
           </button>
         </>
       )}
     </>
   )
-}
-
-/**
- * How many of the rides compared have a load on the other screens worked out
- * with an FTP of the athlete's other than Intervals.icu's. The server counts
- * them; it is said, and judged against nothing.
- */
-function onAnotherFtp(count: number): string {
-  if (count === 0) return 'No ride compared uses another FTP of yours.'
-  return `${countOf(count, 'ride compared uses', 'rides compared use')} another FTP of yours on the other screens.`
 }
 
 /**
@@ -155,20 +151,24 @@ function RidesTable({
   caption: string
   rides: RideCheck[]
 }) {
+  const words = useWords(ridesCheckWords)
+  const { loadDifference } = useWords(checksWords)
+  const { load, normalizedPower } = useWords(activityNumberWords)
+  const { day: dayLabel } = useWords(recoveryWords)
   return (
     <table className={styles.table}>
       <caption>{caption}</caption>
       <thead>
         <tr>
-          <th scope="col">Day</th>
+          <th scope="col">{dayLabel}</th>
           <th scope="col" className={styles.name}>
-            Ride
+            {words.ride}
           </th>
-          <th scope="col">Load difference</th>
-          <th scope="col">Power difference</th>
-          <th scope="col">Load</th>
+          <th scope="col">{loadDifference}</th>
+          <th scope="col">{words.powerDifference}</th>
+          <th scope="col">{load}</th>
           <th scope="col">Intervals.icu</th>
-          <th scope="col">Normalized power</th>
+          <th scope="col">{normalizedPower}</th>
           <th scope="col">Intervals.icu</th>
         </tr>
       </thead>
@@ -202,16 +202,14 @@ function RidesTable({
 
 /** The power curve next to Intervals.icu's, which the backend has to ask it for. */
 function CurveCheck() {
+  const words = useWords(ridesCheckWords)
+  const { heading } = useWords(powerCurveWords)
   const check = usePowerCurveCheck()
 
   return (
     <div className={styles.block}>
-      <h4 className={styles.subheading}>Power curve</h4>
-      <p className={styles.lede}>
-        Each side&apos;s best power over all the rides, at the five durations
-        the check looks at. Intervals.icu is asked for its own here, so this
-        part loads by itself.
-      </p>
+      <h4 className={styles.subheading}>{heading}</h4>
+      <p className={styles.lede}>{words.curveLede}</p>
       {check.isPending ? (
         <Pending />
       ) : check.isError ? (
@@ -228,6 +226,12 @@ function CurveCheck() {
 }
 
 function Curve({ check }: { check: PowerCurveCheck }) {
+  const words = useWords(ridesCheckWords)
+  const { ours, difference, within } = useWords(checksWords)
+  const { duration: durationLabel } = useWords(paceCurveWords)
+  const { day: dayLabel } = useWords(recoveryWords)
+  const { yes, no } = useWords(outlineWords)
+  const { ofAll } = useWords(summaryWords)
   const tolerance = formatShare(check.tolerance_share)
   // One row for each value that is outside, under the ride it belongs to.
   const outside = check.rides_outside.flatMap((ride) =>
@@ -238,10 +242,10 @@ function Curve({ check }: { check: PowerCurveCheck }) {
 
   return (
     <>
-      <div role="group" aria-label="Power curve against Intervals.icu">
+      <div role="group" aria-label={words.curveVerdict}>
         <dl className={styles.verdicts}>
           <div className={styles.verdict}>
-            <dt>Within {tolerance} at every duration</dt>
+            <dt>{words.withinAtEveryDuration(tolerance)}</dt>
             <dd>
               <Met met={check.met} />
             </dd>
@@ -251,15 +255,15 @@ function Curve({ check }: { check: PowerCurveCheck }) {
 
       <div className={styles.tableFrame}>
         <table className={styles.table}>
-          <caption>Best power over all rides</caption>
+          <caption>{words.curveCaption}</caption>
           <thead>
             <tr>
-              <th scope="col">Duration</th>
-              <th scope="col">Ours</th>
+              <th scope="col">{durationLabel}</th>
+              <th scope="col">{ours}</th>
               <th scope="col">Intervals.icu</th>
-              <th scope="col">Difference</th>
-              <th scope="col">Within {tolerance}</th>
-              <th scope="col">Rides within {tolerance}</th>
+              <th scope="col">{difference}</th>
+              <th scope="col">{within(tolerance)}</th>
+              <th scope="col">{words.ridesWithin(tolerance)}</th>
             </tr>
           </thead>
           <tbody>
@@ -270,7 +274,7 @@ function Curve({ check }: { check: PowerCurveCheck }) {
                 duration.intervals === null ||
                 duration.difference === null ? (
                   <>
-                    <td>Nothing to compare</td>
+                    <td>{words.nothingToCompare}</td>
                     <td />
                     <td />
                     <td />
@@ -284,11 +288,11 @@ function Curve({ check }: { check: PowerCurveCheck }) {
                         {formatChange(duration.difference)} W
                       </Marked>
                     </td>
-                    <td>{duration.agrees ? 'Yes' : 'No'}</td>
+                    <td>{duration.agrees ? yes : no}</td>
                   </>
                 )}
                 <td>
-                  {duration.rides_agreeing} of {duration.rides_compared}
+                  {ofAll(duration.rides_agreeing, duration.rides_compared)}
                 </td>
               </tr>
             ))}
@@ -297,22 +301,20 @@ function Curve({ check }: { check: PowerCurveCheck }) {
       </div>
 
       {outside.length === 0 ? (
-        <p className={styles.note}>
-          No ride is outside the tolerance at any duration.
-        </p>
+        <p className={styles.note}>{words.noneOutsideAtAnyDuration}</p>
       ) : (
         <div className={styles.tableFrame}>
           <table className={styles.table}>
-            <caption>Values outside the tolerance</caption>
+            <caption>{words.valuesOutside}</caption>
             <thead>
               <tr>
-                <th scope="col">Day</th>
+                <th scope="col">{dayLabel}</th>
                 <th scope="col" className={styles.name}>
-                  Ride
+                  {words.ride}
                 </th>
-                <th scope="col">Duration</th>
-                <th scope="col">Difference</th>
-                <th scope="col">Ours</th>
+                <th scope="col">{durationLabel}</th>
+                <th scope="col">{difference}</th>
+                <th scope="col">{ours}</th>
                 <th scope="col">Intervals.icu</th>
               </tr>
             </thead>
@@ -349,26 +351,25 @@ function Curve({ check }: { check: PowerCurveCheck }) {
  * here with both sides, and no difference is marked: none is a fault.
  */
 function SetAside({ rides }: { rides: PowerCurveCheck['rides_set_aside'] }) {
+  const words = useWords(ridesCheckWords)
+  const { ours } = useWords(checksWords)
+  const { duration: durationLabel } = useWords(paceCurveWords)
+  const { day: dayLabel } = useWords(recoveryWords)
   if (rides.length === 0) return null
-  const one = rides.length === 1
   return (
     <div className={styles.setAside}>
-      <p className={styles.note}>
-        {countOf(rides.length, 'ride is', 'rides are')} set aside: part of{' '}
-        {one ? 'its' : 'their'} power was flagged. Our curve counts that part as
-        no power and Intervals.icu keeps it, so the two differ on purpose.
-      </p>
+      <p className={styles.note}>{words.setAside(rides.length)}</p>
       <div className={styles.tableFrame}>
         <table className={styles.table}>
-          <caption>Rides set aside</caption>
+          <caption>{words.setAsideCaption}</caption>
           <thead>
             <tr>
-              <th scope="col">Day</th>
+              <th scope="col">{dayLabel}</th>
               <th scope="col" className={styles.name}>
-                Ride
+                {words.ride}
               </th>
-              <th scope="col">Duration</th>
-              <th scope="col">Ours</th>
+              <th scope="col">{durationLabel}</th>
+              <th scope="col">{ours}</th>
               <th scope="col">Intervals.icu</th>
             </tr>
           </thead>
@@ -395,22 +396,24 @@ function SetAside({ rides }: { rides: PowerCurveCheck['rides_set_aside'] }) {
 
 /** The ride by its name, leading to the same ride at Intervals.icu. */
 function RideLink({ id, name }: { id: string; name: string | null }) {
+  const { untitledRide } = useWords(checksWords)
   return (
     <a
       href={`https://intervals.icu/activities/${encodeURIComponent(id)}`}
       target="_blank"
       rel="noreferrer"
     >
-      {name ?? 'Untitled ride'}
+      {name ?? untitledRide}
     </a>
   )
 }
 
 /** Said in words and with a mark, never by color alone. */
 function Met({ met }: { met: boolean }) {
+  const words = useWords(checksWords)
   return (
     <span className={met ? styles.met : styles.notMet}>
-      {met ? 'Met' : 'Not met'}
+      {met ? words.met : words.notMet}
     </span>
   )
 }
