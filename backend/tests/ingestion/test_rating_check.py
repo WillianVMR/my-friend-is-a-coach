@@ -366,10 +366,25 @@ def test_the_days_may_be_said(
     assert ("the newest 30 days" in out) is alone
 
 
-@pytest.mark.parametrize("days", ["0", "-3", "7.5", "a week", ""])
-def test_days_that_cannot_be_are_refused_before_anything_is_asked(check: Check, days: str) -> None:
+def test_ten_years_may_be_asked(check: Check, server: FakeIntervals) -> None:
+    server.reply(ATHLETE)
+    server.reply([])
+
+    code, _ = check.run("--days", "3650")
+
+    assert code == 0
+    # Ten years of 365 days before 2026-05-20, with 29 February of 2020 and of 2024 in them.
+    assert server.last_request.url.params["oldest"] == "2016-05-22"
+
+
+@pytest.mark.parametrize("days", ["0", "-3", "7.5", "a week", "", "3651", "9" * 40])
+def test_days_that_cannot_be_are_refused_before_anything_is_asked(
+    check: Check, capsys: pytest.CaptureFixture[str], days: str
+) -> None:
     assert check.run("--days", days) == (2, "")
+    assert "must be a whole number of days, 1 to 3650" in capsys.readouterr().err
     assert check.connected == []
+    assert check.server.requests == []
 
 
 def test_without_a_key_nothing_is_asked(check: Check, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -403,6 +418,18 @@ def test_a_read_that_fails_is_said_by_its_kind_and_status(
     server.reply(CUT, status=503)
 
     assert check.run() == (1, f"Could not read {what}: IntervalsUnavailable HTTP 503\n")
+
+
+def test_one_record_that_cannot_be_read_ends_it_with_no_count(
+    check: Check, server: FakeIntervals
+) -> None:
+    server.reply(ATHLETE)
+    server.reply([payload(icu_rpe=7), payload(moving_time="Invented words")])
+
+    assert check.run() == (
+        1,
+        "Could not read the list of activities: IntervalsUnexpectedResponse\n",
+    )
 
 
 def test_no_answer_is_said_by_its_kind_alone(check: Check, server: FakeIntervals) -> None:

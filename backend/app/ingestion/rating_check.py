@@ -7,9 +7,9 @@ activity has two fields for it: `icu_rpe`, the effort, and `feel`. Before the ch
 them (its pull request 3), this counts how many records carry them and in which form.
 
 It makes two reads, the athlete (for the time zone, so that today is the athlete's) and the
-list of activities of the last days, and asks Intervals.icu itself and not what is stored: a
-stored record is refreshed only when a stored field changes, so a rating given later would
-not be in it.
+list of activities of the last 90 days, or of as many as --days says, 3650 at most. It asks
+Intervals.icu itself and not what is stored: a stored record is refreshed only when a stored
+field changes, so a rating given later would not be in it.
 
 It needs INTERVALS_API_KEY, from the environment or from the file named with --env-file (the
 environment wins); no other line of that file is used, no other setting is read and no database
@@ -45,13 +45,15 @@ from app.publishing import probe
 
 # The days read unless --days says another number: as the check of the FIT reader's.
 DAYS = 90
+# Ten years, more than the check needs: no number typed may reach back past the first date
+# there is, which would end in a traceback.
+MOST_DAYS = 3650
 # The newest days counted alone, so that a setting turned on lately shows: the plan's choice.
 NEWEST_DAYS = 30
 
 # The two fields and the range a value is taken to have, both ends included. The ranges are the
 # plan's assumptions, still **Verify** (R612): this check is what tests them.
 RANGES = {"icu_rpe": (1, 10), "feel": (1, 5)}
-RPE, FEEL = RANGES
 
 # What the name of a field holds when it may be a rating, whatever its capitals: the plan's
 # guess, wide on purpose (`feels_like` holds `feel`), for a person to tell apart.
@@ -288,8 +290,8 @@ def run(client: IntervalsClient, *, now: probe.Clock, days: int, say: Callable[[
 
 
 def _days(text: str) -> int:
-    if not (text.isascii() and text.isdigit()) or int(text) < 1:
-        raise argparse.ArgumentTypeError("must be a whole number of days, 1 or more")
+    if not (text.isascii() and text.isdigit()) or not 1 <= int(text) <= MOST_DAYS:
+        raise argparse.ArgumentTypeError(f"must be a whole number of days, 1 to {MOST_DAYS}")
     return int(text)
 
 
@@ -301,7 +303,10 @@ def _parse(argv: Sequence[str] | None) -> argparse.Namespace:
     )
     parser.add_argument("--env-file", type=Path, help="a file that sets INTERVALS_API_KEY")
     parser.add_argument(
-        "--days", type=_days, default=DAYS, help=f"how many days back, {DAYS} unless said"
+        "--days",
+        type=_days,
+        default=DAYS,
+        help=f"how many days back, 1 to {MOST_DAYS}, {DAYS} unless said",
     )
     return parser.parse_args(argv)
 
