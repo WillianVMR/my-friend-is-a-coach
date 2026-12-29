@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from pydantic import BaseModel, ValidationError
 from sqlalchemy import Engine
 
-from app.api.check_in import CheckIn, RatingAnswer, RatingGroup
+from app.api.check_in import CheckIn, FuelAnswer, FuelGroup, RatingAnswer, RatingGroup
 from app.api.plan import FuelSaid
 from app.api.stats import CriticalPowerFit, CriticalPowerReading, PowerCurve, WindowCurve
 from app.api.stats_pace_curve import (
@@ -287,7 +287,7 @@ def test_no_tool_has_a_field_of_the_check_in() -> None:
     Calendar's word that it was answered. A stored weekly report may say, by the outcome
     `rated_hard`, that a session was rated 9 or 10: `test_check_in_rule.py` holds that."""
     theirs = set(models_below(CheckIn))
-    assert theirs == {CheckIn, RatingGroup, RatingAnswer}
+    assert theirs == {CheckIn, RatingGroup, RatingAnswer, FuelGroup, FuelAnswer, FuelSaid}
 
     for name, tool in TOOLS.items():
         assert not theirs & set(models_below(typing.get_type_hints(tool.run)["return"])), name

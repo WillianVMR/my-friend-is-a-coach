@@ -11,6 +11,7 @@ import type {
   SessionOutside,
 } from '../api/types'
 import { loggedIn, stubBackend, type RecordedCall } from '../test/backend'
+import { checkInRoute } from '../test/checkIn'
 import { coachOffRoutes } from '../test/coach'
 import { noReportRoutes } from '../test/report'
 import { nothingToOfferRoutes } from '../test/editOptions'
@@ -1027,6 +1028,7 @@ describe('the page of a planned session', () => {
     stubBackend({
       [ME]: loggedIn,
       ...coachOffRoutes,
+      ...checkInRoute(planSessionExample.done!.activity_id),
       [SESSION]: json(
         detail({
           kind: 'differs',
@@ -1056,6 +1058,7 @@ describe('the page of a planned session', () => {
     stubBackend({
       [ME]: loggedIn,
       ...coachOffRoutes,
+      ...checkInRoute(planSessionExample.done!.activity_id),
       [SESSION]: json(
         detail({
           kind: 'missing',
@@ -1083,6 +1086,7 @@ describe('the page of a planned session', () => {
     stubBackend({
       [ME]: loggedIn,
       ...coachOffRoutes,
+      ...checkInRoute(planSessionExample.done!.activity_id),
       [SESSION]: json(detail(null)),
     })
 
@@ -1099,6 +1103,7 @@ describe('the page of a planned session', () => {
     const calls = stubBackend({
       [ME]: loggedIn,
       ...coachOffRoutes,
+      ...checkInRoute(planSessionExample.done!.activity_id),
       [SESSION]: () =>
         Response.json(
           detail({

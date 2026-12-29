@@ -1,6 +1,7 @@
 import type { MissingCase } from '../../api/types'
 import type { PageSection } from '../../components/OnThisPage'
 import { wordsNow } from '../../words/catalog'
+import { offersAChoice } from '../../words/offered'
 import { sectionWords } from './sectionWords'
 
 /**
@@ -8,12 +9,13 @@ import { sectionWords } from './sectionWords'
  * is: the links under the title lead there, and so does an address that
  * names one, such as `/settings#goal`. Their names follow the language, so
  * they are not held here: a component asks `sectionName` or `namedSection` as
- * it renders.
+ * it renders. The page draws those of `shownSections`.
  */
 export const SECTIONS = [
   'intervals',
   'files',
   'profile',
+  'language',
   'thresholds',
   'goal',
   'availability',
@@ -24,6 +26,10 @@ export const SECTIONS = [
 ] as const
 
 export type SectionId = (typeof SECTIONS)[number]
+
+/** The sections there are to show: Language only where there is one to choose. */
+export const shownSections = (): readonly SectionId[] =>
+  offersAChoice() ? SECTIONS : SECTIONS.filter((id) => id !== 'language')
 
 /** The name of a section in the language spoken: its heading, and its link. */
 export const sectionName = (id: SectionId): string => wordsNow(sectionWords)[id]

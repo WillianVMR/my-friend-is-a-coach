@@ -394,6 +394,9 @@ Rules for every translator.
 | After (a set: modelled on it) | "after a set of 6 x 400 m" `B/words/catalogs/sources.yaml:113` | Com base em | A partir de | "Depois de" / "después de" would say later in time. |
 | Fuel (the part's heading) | "Fuel" `P/calendar/fuelWords.ts` | Alimentação no treino | Alimentación en el entrenamiento | **?** "Combustível" / "combustible" reads as petrol. During the session only, never the day's meals. |
 | Carbohydrate | "g of carbohydrate an hour" `P/calendar/fuelWords.ts` | Carboidrato | Carbohidrato | The plural in a sentence, "carboidratos" / "carbohidratos", as the page has it. |
+| Carbohydrate taken | "The carbohydrate taken is" `B/words/catalogs/check_in.yaml:12` | Carboidratos consumidos | Carbohidratos tomados | **?** Of a workout done, in grams over the whole of it. In the plural, as in a sentence. |
+| Gut | "How your gut felt" `B/words/catalogs/check_in.yaml:15` | Intestino | Intestino | **?** How it felt during the workout. "Estômago" / "estómago" names only a part of it. |
+| To log (what was taken) | "log what you took" `B/words/catalogs/check_in.yaml:18` | Registrar | Registrar | **?** The athlete writes it down. "Registro" alone is a recording. |
 | Grams an hour | "60 g an hour" `P/calendar/fuelWords.ts` | g por hora | g por hora | The unit stays "g", as km and min do. |
 | Mouth rinse | "a mouth rinse" `P/calendar/fuelWords.ts` | Bochecho | Enjuague bucal | **?** A carbohydrate drink held in the mouth and spat out. ES: "enjuague bucal" is also the product sold for the teeth. |
 | Glucose and fructose mix | "a mix of glucose and fructose" `P/calendar/fuelWords.ts` | Mistura de glicose e frutose | Mezcla de glucosa y fructosa |  |
@@ -732,6 +735,8 @@ Rules for every translator.
 | Settings | "Settings" `S/layout/screens.ts:20` | Configurações | Configuración | ES: "Ajustes" in Spain; "configuración" is understood in both. |
 | Coach | "Coach" `P/settings/sections.ts:16` | Treinador | Entrenador | **?** "Coach" is said in both and has no gender by itself; in Brazil it also brings the life coach to mind. The app's name stays in English. |
 | Profile / Preferences | "Preferences" `P/settings/sections.ts:14` | Perfil / Preferências | Perfil / Preferencias |  |
+| Language | "Language" `P/settings/sectionWords.ts:12` | Idioma | Idioma | **?** PT: "língua" and ES: "lengua" weighed: "idioma" is what settings screens say. |
+| English, Portuguese, Spanish (in the choice of a language) | "Português" `P/settings/languageWords.ts:31` | English, Português, Español | English, Português, Español | Each by its own name in every language. "Português (Brasil)" weighed. |
 | History | "History" `P/planning/HistoryPart.tsx:54` | Histórico | Historial |  |
 | Data check | "Data check: rides" `P/statistics/ridesCheckWords.ts:13` | Conferência dos dados (plural: conferências dos dados) | Comprobación de datos (plural: comprobaciones de datos) | **?** "Verificação" / "verificación" weighed: it is the cross-check of Settings (section 4). |
 | Generate | "Generate" `P/planning/GenerateBlock.tsx:213` | Gerar | Generar |  |
@@ -749,6 +754,7 @@ Rules for every translator.
 | Keep it (the answer that changes nothing) | "Keep it" `P/calendar/uploadWords.ts:13` | Manter | Conservar | Beside Remove or Replace. Of a week: "Manter a semana" / "Mantener la semana". |
 | Undo / Revert | "Undo" `P/planning/HistoryPart.tsx:181` | Desfazer / Reverter | Deshacer / Revertir | Two words on purpose: Undo is for the newest change. |
 | Save / Cancel / Close | "Save" `P/settings/EventForm.tsx:295` | Salvar / Cancelar / Fechar | Guardar / Cancelar / Cerrar |  |
+| The page starts again (when a language is saved) | "starts the page again" `P/settings/languageWords.ts:10` | A página recomeça | La página vuelve a empezar | **?** "Recarrega" / "se recarga" weighed: the page is not loaded again. |
 | Log in / Log out | "Log out" `S/layout/AppShell.tsx:86` | Entrar / Sair | Iniciar sesión / Cerrar sesión |  |
 | Ask the coach about this | "Ask the coach about this" `S/layout/coach/AskAboutThis.tsx:6` | Perguntar ao treinador sobre isto | Preguntar al entrenador sobre esto |  |
 | Account | "no API key is set for this account" `B/api/intervals.py:31` | Conta | Cuenta |  |
@@ -1235,3 +1241,12 @@ changed. The first four are put to the athlete first.
 93. Portuguese: "rampa" in the list of what is sent? It is question 82 again.
 94. Portuguese: "Treinos que saem da semana:" for what a draft takes away, or "Treinos removidos:"?
 95. Portuguese: "não está mais disponível" for an attached workout that is no longer there?
+
+Step 14 of the languages, the choice of a language, added these. All are open: the athlete had not
+read the step's Portuguese when it was written, and for each the wording in the catalogs stands until
+one is changed.
+
+96. Portuguese: "Idioma" for Language, or "Língua"?
+97. Portuguese: "dispositivos" for devices, or "aparelhos"?
+98. Portuguese: "a página recomeça nesse idioma", for the page that starts again once a language is
+    saved?

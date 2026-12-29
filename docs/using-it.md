@@ -361,6 +361,14 @@ metres, both empty until you set them: a workout that reaches one is
 [marked](#the-conditions-of-a-workout). They change no number of your training. Units are metric. Before anything has come in there is no
 athlete, and the section says to import the history first.
 
+## Language
+
+The application speaks English, Brazilian Portuguese and Spanish. Choose one in **Settings**, under
+**Language**, and press Save: the page starts again in it, and what you typed elsewhere and did not
+save is lost. The language belongs to your account and follows it to every device you log in on.
+Before you log in, and for as long as your account has never chosen, it is your browser's language,
+or the one that browser used here last, and English when it is none of the three.
+
 ## Thresholds
 
 The **Settings** screen keeps your thresholds, a group per sport: the bike's FTP,
