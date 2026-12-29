@@ -11,52 +11,27 @@ import {
 import { askPlanAgain } from '../../api/plan'
 import type {
   MethodologyDetail,
-  MethodologySport,
   MethodologySummary,
   MethodologyTemplate,
-  NamedTriathlonFormat,
-  PhaseName,
   ZoneShares,
 } from '../../api/types'
 import { Pending } from '../../components/Pending'
 import { Problem } from '../../components/Problem'
-import { countOf, formatDuration, formatShare } from '../../format'
+import { formatShare } from '../../format'
+import { useWords } from '../../words/useLanguage'
+import { zoneWords } from '../calendar/intensityWords'
+import { phaseWords, planSportWords } from '../planning/planWords'
+import {
+  longSessionShareWords,
+  methodologyWords,
+  phaseKeySessionsWords,
+  phaseSharesWords,
+  templateDistanceWords,
+} from './methodologyWords'
 import { useReturnFocus } from './returnFocus'
 import { sectionName, type SectionId } from './sections'
 import styles from './settings.module.css'
-
-/** The phases of a plan, in words (spec 10.2). */
-const PHASE_NAMES: Record<PhaseName, string> = {
-  base: 'Base',
-  build: 'Build',
-  peak: 'Peak',
-  taper: 'Taper',
-}
-
-/** The long session of each sport, in words. */
-const LONG_SESSION: Record<MethodologySport, string> = {
-  bike: 'The long ride',
-  run: 'The long run',
-  swim: 'The long swim',
-}
-
-/** The sport of a template, in words. */
-const SPORT_NAMES: Record<MethodologySport, string> = {
-  bike: 'Bike',
-  run: 'Run',
-  swim: 'Swim',
-}
-
-/** The distance a key template is for, in words (long distance, stage 3). */
-const DISTANCE_WORDS: Record<NamedTriathlonFormat, string> = {
-  sprint: 'For the sprint distance',
-  olympic: 'For the Olympic distance',
-  half: 'For the half distance',
-  full: 'For the full distance',
-}
-
-/** A key template that is its sport's long session, in words (long distance, stage 3). */
-const LONG_TEMPLATE = "The sport's long session"
+import { settingsWords } from './settingsWords'
 
 /**
  * The methodology the plan will follow, chosen from those installed (spec 3.4
@@ -66,6 +41,7 @@ const LONG_TEMPLATE = "The sport's long session"
  * the section repeats it, and computes nothing.
  */
 export function MethodologySection() {
+  const words = useWords(methodologyWords)
   const headingId = useId()
   const heading = useRef<HTMLHeadingElement>(null)
   const asked = useMethodologies()
@@ -79,12 +55,8 @@ export function MethodologySection() {
       <h2 ref={heading} id={headingId} className={styles.heading} tabIndex={-1}>
         {sectionName('methodology')}
       </h2>
-      <p className={styles.lede}>
-        One methodology for the plan, chosen from those installed.
-      </p>
-      <p className={styles.ledeNote}>
-        The plan generated on Planning reads the methodology.
-      </p>
+      <p className={styles.lede}>{words.lede}</p>
+      <p className={styles.ledeNote}>{words.whatReadsIt}</p>
       {asked.isPending ? (
         <Pending />
       ) : asked.isError ? (
@@ -94,10 +66,7 @@ export function MethodologySection() {
           onRetry={() => void asked.refetch()}
         />
       ) : !asked.data.athlete ? (
-        <p className={styles.note}>
-          Import the history first, under Intervals.icu above: the methodology
-          belongs to an athlete, and there is none before anything has come in.
-        </p>
+        <p className={styles.note}>{words.importFirst}</p>
       ) : (
         <Standing methodologies={asked.data} heading={heading} />
       )}
@@ -120,6 +89,8 @@ function Standing({
   /** The section's heading: where the focus goes when nothing nearer is there. */
   heading: RefObject<HTMLHeadingElement | null>
 }) {
+  const words = useWords(methodologyWords)
+  const shared = useWords(settingsWords)
   const client = useQueryClient()
   const openButton = useRef<HTMLButtonElement>(null)
   const [draft, setDraft] = useState<Draft | null>(null)
@@ -190,18 +161,19 @@ function Standing({
               )}
             </div>
           ) : methodologies.gone !== null ? (
-            <p className={styles.warning}>
-              The methodology chosen before, {methodologies.gone}, is no longer
-              installed. Choose another one.
-            </p>
+            <p className={styles.warning}>{words.gone(methodologies.gone)}</p>
           ) : (
-            <p className={styles.methodologyNone}>None chosen yet.</p>
+            <p className={styles.methodologyNone}>{words.noneChosen}</p>
           )}
           {/* The server's warning and its sentence; it refuses nothing. */}
           {chosen !== null && methodologies.not_meant_for_goal !== null && (
             <p className={styles.warning}>
-              {methodologies.not_meant_for_goal} The goal is set under{' '}
-              <a href={`#${'goal' satisfies SectionId}`}>Goal</a>.
+              {words.notMeantForGoal(
+                methodologies.not_meant_for_goal,
+                <a href={`#${'goal' satisfies SectionId}`}>
+                  {sectionName('goal')}
+                </a>,
+              )}
             </p>
           )}
           <button
@@ -210,9 +182,7 @@ function Standing({
             className={`button ${styles.methodologyButton}`}
             onClick={open}
           >
-            {chosen !== null
-              ? 'Change the methodology'
-              : 'Choose a methodology'}
+            {chosen !== null ? words.change : words.choose}
           </button>
         </>
       ) : (
@@ -230,7 +200,7 @@ function Standing({
       )}
       {/* Right after the button, and always in the page, so that it announces. */}
       <p role="status" className={styles.confirmed}>
-        {done ? 'Saved.' : null}
+        {done ? shared.saved : null}
       </p>
       {draft === null && chosen !== null && (
         <Holds key={chosen.id} chosen={chosen} />
@@ -260,6 +230,8 @@ function ChoiceForm({
   onSave: (event: FormEvent) => void
   onCancel: () => void
 }) {
+  const words = useWords(methodologyWords)
+  const shared = useWords(settingsWords)
   const name = useId()
   const ids = useId()
   // The focus starts on the one picked, or on the first when none is.
@@ -268,13 +240,13 @@ function ChoiceForm({
   return (
     <form
       key={draft.opened}
-      aria-label="Choose the methodology"
+      aria-label={words.form}
       className={styles.confirming}
       noValidate
       onSubmit={onSave}
     >
       <fieldset className={`${styles.priorities} ${styles.whole}`}>
-        <legend>Methodologies installed</legend>
+        <legend>{words.installed}</legend>
         <div className={styles.methodologyChoices}>
           {installed.map((one) => (
             <label key={one.id} className={styles.methodologyChoice}>
@@ -313,7 +285,7 @@ function ChoiceForm({
           className="button"
           disabled={sending || draft.picked === null}
         >
-          Save
+          {shared.save}
         </button>
         <button
           type="button"
@@ -321,7 +293,7 @@ function ChoiceForm({
           disabled={sending}
           onClick={onCancel}
         >
-          Cancel
+          {shared.cancel}
         </button>
       </div>
       {failure !== null && (
@@ -338,6 +310,7 @@ function ChoiceForm({
  * once the disclosure is opened, and kept from then on.
  */
 function Holds({ chosen }: { chosen: MethodologySummary }) {
+  const words = useWords(methodologyWords)
   const [opened, setOpened] = useState(false)
   const asked = useMethodology(chosen.id, opened)
 
@@ -348,7 +321,7 @@ function Holds({ chosen }: { chosen: MethodologySummary }) {
         if (event.currentTarget.open) setOpened(true)
       }}
     >
-      <summary>What {chosen.name} holds</summary>
+      <summary>{words.holds(chosen.name)}</summary>
       {!opened ? null : asked.isPending ? (
         <Pending />
       ) : asked.isError ? (
@@ -364,13 +337,13 @@ function Holds({ chosen }: { chosen: MethodologySummary }) {
   )
 }
 
-/** "1 to 2 a week", or "2 a week" when the least and the most are the same. */
-function perWeek(min: number, max: number): string {
-  return min === max ? `${min} a week` : `${min} to ${max} a week`
-}
-
 /** Everything the server says one methodology holds, as it says it. */
 function Detail({ detail }: { detail: MethodologyDetail }) {
+  const words = useWords(methodologyWords)
+  const longSessions = useWords(longSessionShareWords)
+  const phases = useWords(phaseWords)
+  const phaseShares = useWords(phaseSharesWords)
+  const phaseKeySessions = useWords(phaseKeySessionsWords)
   const ids = useId()
   const id = (part: string) => `${ids}-${part}`
   const { distribution, key_sessions: keySessions } = detail
@@ -381,46 +354,45 @@ function Detail({ detail }: { detail: MethodologyDetail }) {
     <div className={styles.methodologyDetail}>
       <div role="group" aria-labelledby={id('week')}>
         <h3 id={id('week')} className={styles.subheading}>
-          The week
+          {words.week}
         </h3>
         <SharesTable
-          caption="Shares of the week"
+          caption={words.shares}
           low={distribution.low}
           moderate={distribution.moderate}
           high={distribution.high}
         />
         <p>
-          In a week planned under{' '}
-          {formatDuration(distribution.short_week_under_seconds)}, each share
-          may miss by up to{' '}
-          {formatDuration(distribution.short_week_tolerance_seconds)}.
+          {words.shortWeek(
+            distribution.short_week_under_seconds,
+            distribution.short_week_tolerance_seconds,
+          )}
         </p>
-        <p>
-          Key sessions:{' '}
-          {perWeek(keySessions.per_week_min, keySessions.per_week_max)}.
-        </p>
+        <KeySessionsAWeek
+          least={keySessions.per_week_min}
+          most={keySessions.per_week_max}
+        />
         {keySessions.double_days !== null && (
           <p>{keySessions.double_days.sentence}</p>
         )}
         {detail.long_session.map((one) => (
           <p key={one.sport}>
-            {LONG_SESSION[one.sport]}: at most{' '}
-            {formatShare(one.max_share_of_week)} of the week.
+            {longSessions[one.sport](one.max_share_of_week)}
           </p>
         ))}
       </div>
 
       <div role="group" aria-labelledby={id('sessions')}>
         <h3 id={id('sessions')} className={styles.subheading}>
-          Sessions
+          {words.sessions}
         </h3>
-        <Templates id={id('key')} name="Key sessions" templates={key} />
-        <Templates id={id('easy')} name="Easy sessions" templates={easy} />
+        <Templates id={id('key')} name={words.keySessions} templates={key} />
+        <Templates id={id('easy')} name={words.easySessions} templates={easy} />
       </div>
 
       <div role="group" aria-labelledby={id('progression')}>
         <h3 id={id('progression')} className={styles.subheading}>
-          Progression
+          {words.progression}
         </h3>
         <p>{detail.progression}</p>
       </div>
@@ -428,7 +400,7 @@ function Detail({ detail }: { detail: MethodologyDetail }) {
       {detail.rules.length > 0 && (
         <div>
           <h3 id={id('rules')} className={styles.subheading}>
-            Rules
+            {words.rules}
           </h3>
           <ul aria-labelledby={id('rules')} className={styles.methodologyList}>
             {detail.rules.map((one) => (
@@ -441,7 +413,7 @@ function Detail({ detail }: { detail: MethodologyDetail }) {
       {detail.phases.length > 0 && (
         <div role="group" aria-labelledby={id('phases')}>
           <h3 id={id('phases')} className={styles.subheading}>
-            Phases
+            {words.phases}
           </h3>
           {detail.phases.map((phase) => (
             <div
@@ -454,20 +426,19 @@ function Detail({ detail }: { detail: MethodologyDetail }) {
                 id={id(`phase-${phase.name}`)}
                 className={styles.methodologyPhaseName}
               >
-                {PHASE_NAMES[phase.name]}
+                {phases[phase.name]}
               </h4>
               <SharesTable
-                caption={`Shares of the week in ${PHASE_NAMES[phase.name].toLowerCase()}`}
+                caption={phaseShares[phase.name]}
                 low={phase.low}
                 moderate={phase.moderate}
                 high={phase.high}
               />
-              {phase.weeks !== null && (
-                <p>Length: {countOf(phase.weeks, 'week', 'weeks')}.</p>
-              )}
-              <p>
-                Key sessions: {perWeek(phase.per_week_min, phase.per_week_max)}.
-              </p>
+              {phase.weeks !== null && <p>{words.lasts(phase.weeks)}</p>}
+              <KeySessionsAWeek
+                least={phase.per_week_min}
+                most={phase.per_week_max}
+              />
               {phase.double_days !== null && (
                 <p>{phase.double_days.sentence}</p>
               )}
@@ -476,7 +447,7 @@ function Detail({ detail }: { detail: MethodologyDetail }) {
               {phase.key_templates !== null && (
                 <Templates
                   id={id(`phase-${phase.name}-key`)}
-                  name={`Key sessions in ${PHASE_NAMES[phase.name].toLowerCase()}`}
+                  name={phaseKeySessions[phase.name]}
                   templates={phase.key_templates}
                   level="h5"
                 />
@@ -488,7 +459,7 @@ function Detail({ detail }: { detail: MethodologyDetail }) {
 
       <div>
         <h3 id={id('sources')} className={styles.subheading}>
-          Sources
+          {words.sources}
         </h3>
         <ul aria-labelledby={id('sources')} className={styles.methodologyList}>
           {detail.sources.map((one) => (
@@ -506,13 +477,25 @@ function Detail({ detail }: { detail: MethodologyDetail }) {
                 {one.year === null ? one.author : `${one.author}, ${one.year}`}
               </span>
               <span className={styles.methodologyItemLine}>
-                Backs: {one.supports}
+                {words.backs(one.supports)}
               </span>
             </li>
           ))}
         </ul>
       </div>
     </div>
+  )
+}
+
+/** How many key sessions a week holds: one number when the least is the most. */
+function KeySessionsAWeek({ least, most }: { least: number; most: number }) {
+  const words = useWords(methodologyWords)
+  return (
+    <p>
+      {least === most
+        ? words.keySessionsAWeek(most)
+        : words.keySessionsAWeekRange(least, most)}
+    </p>
   )
 }
 
@@ -533,6 +516,9 @@ function Templates({
   /** The heading's level: a phase's own key templates stand under its name. */
   level?: 'h4' | 'h5'
 }) {
+  const words = useWords(methodologyWords)
+  const sports = useWords(planSportWords)
+  const distances = useWords(templateDistanceWords)
   if (templates.length === 0) return null
   const Heading = level
   return (
@@ -545,7 +531,7 @@ function Templates({
           <li key={one.id}>
             <span className={styles.methodologyItemName}>{one.name}</span>
             <span className={styles.methodologyItemLine}>
-              {SPORT_NAMES[one.sport]}
+              {sports[one.sport]}
             </span>
             <span className={styles.methodologyItemLine}>
               {one.description}
@@ -558,12 +544,12 @@ function Templates({
             )}
             {one.distance !== null && (
               <span className={styles.methodologyItemLine}>
-                {DISTANCE_WORDS[one.distance]}
+                {distances[one.distance]}
               </span>
             )}
             {one.long && (
               <span className={styles.methodologyItemLine}>
-                {LONG_TEMPLATE}
+                {words.longTemplate}
               </span>
             )}
           </li>
@@ -585,27 +571,29 @@ function SharesTable({
   moderate: ZoneShares
   high: ZoneShares
 }) {
-  const zones: [string, ZoneShares][] = [
-    ['Low', low],
-    ['Moderate', moderate],
-    ['High', high],
-  ]
+  const words = useWords(methodologyWords)
+  const zones = useWords(zoneWords)
+  const rows = [
+    ['low', low],
+    ['moderate', moderate],
+    ['high', high],
+  ] as const
   return (
     <div className={styles.tableFrame}>
       <table className={`${styles.table} ${styles.sharesTable}`}>
         <caption>{caption}</caption>
         <thead>
           <tr>
-            <th scope="col">Zone</th>
-            <th scope="col">Aim</th>
-            <th scope="col">Least</th>
-            <th scope="col">Most</th>
+            <th scope="col">{words.zone}</th>
+            <th scope="col">{words.aim}</th>
+            <th scope="col">{words.least}</th>
+            <th scope="col">{words.most}</th>
           </tr>
         </thead>
         <tbody>
-          {zones.map(([name, shares]) => (
-            <tr key={name}>
-              <th scope="row">{name}</th>
+          {rows.map(([zone, shares]) => (
+            <tr key={zone}>
+              <th scope="row">{zones[zone]}</th>
               <td>{formatShare(shares.target)}</td>
               <td>{formatShare(shares.min)}</td>
               <td>{formatShare(shares.max)}</td>
