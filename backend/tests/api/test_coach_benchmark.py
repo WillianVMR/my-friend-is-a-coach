@@ -2,7 +2,10 @@
 
 No tool of the coach and no model of a draft changed for it: a draft made for a recovery
 week while a series runs holds the ride as one more session, in the fields a session always
-had. The coach's tools hand the store no benchmark rides and so read the file that ships
+had. Since the follow-up to step B4 the ride's `reason`, a sentence as every session's is,
+is the ride's own, in English whatever language the request asks for, and a draft stored
+before, which holds the easy rides' sentence there, still reads and is still used. The
+coach's tools hand the store no benchmark rides and so read the file that ships
 (`app.planner.store.benchmarks_read`, a ruling of the checker's), while the routes hand the
 application's: the same file, so the week generated from a draft holds the ride the draft
 showed. Only another benchmarks' file installed makes the two differ, which the last test
@@ -16,6 +19,7 @@ model is asked. Every athlete, conversation and reason is made up.
 
 import json
 import uuid
+from collections.abc import Callable
 from typing import Any
 
 import pytest
@@ -23,11 +27,14 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
+from app.chat.contract import ToolResult
 from app.chat.drafts import drafts_of, sessions_drafts_of
 from app.chat.tools.propose_brief import PROPOSE_BRIEF, ProposeResult
 from app.chat.tools.propose_sessions import PROPOSE_SESSIONS, ProposeSessionsResult
 from app.db.models import Athlete, Plan
 from app.planner import benchmarks
+from app.words.languages import LANGUAGES
+from app.words.wording import in_language, speaking
 from tests.api import test_coach_sessions_drafts as drafts
 from tests.api.coach_made_up import stored_messages
 from tests.api.test_coach_drafts import OTHER_DRAFT, from_the_card
@@ -44,6 +51,10 @@ api = drafts.api
 drafting = drafts.drafting
 
 TITLE = "Benchmark ride"
+# Why the ride is in its week, as the athlete accepted it on 2026-12-30, and what it said
+# before (follow-up to step B4).
+REASON = "The benchmark ride of your series: the same watts each time."
+EASY_RIDING = "Easy riding that brings the week to its load."
 # What a session of a drafted brief's week says, and has said since step C3 of the coach.
 BRIEF_SESSION_FIELDS = {
     "day",
@@ -100,7 +111,8 @@ def test_a_drafted_brief_of_a_recovery_week_holds_the_ride_in_the_fields_a_sessi
         "key": False,
         "level": None,
         "load": ride["load"],
-        "reason": "Easy riding that brings the week to its load.",
+        # The ride's own sentence, and no longer the easy rides' (follow-up to step B4).
+        "reason": REASON,
         "brick_kind": None,
         "brick_leg": None,
         "brick_legs": None,
@@ -156,12 +168,104 @@ def test_a_draft_of_sessions_on_a_week_not_planned_holds_the_ride_within_its_cur
         ("work", 3600, [161, 161], [70, 70]),
         ("cooldown", 300, [104, 127], [45, 55]),
     ]
+    # Why it is in its week: its own sentence, where a session of a draft says its reason.
+    assert ride["reason"] == REASON
     assert json.loads(
         ProposeSessionsResult.model_validate_json(content, strict=True).model_dump_json()
     ) == (result)
     assert "benchmark_left_out" not in content
     (found,) = sessions_drafts_of(stored_messages(engine, athlete_id, conversation))
     assert found.id == row
+
+
+# --- the ride's own reason in a draft (follow-up to step B4) ---------------------------------
+
+
+@pytest.mark.parametrize(
+    ("name", "draft", "sessions_of"),
+    [
+        (PROPOSE_BRIEF.name, OTHER_DRAFT, lambda result: result["week"]["sessions"]),
+        (PROPOSE_SESSIONS.name, drafts.A_DRAFT, lambda result: result["draft"]["sessions"]),
+    ],
+    ids=["a brief", "sessions"],
+)
+def test_a_draft_says_the_rides_own_reason_in_english_whatever_language_is_asked_for(
+    drafting: Drafting,
+    name: str,
+    draft: dict[str, Any],
+    sessions_of: Callable[[dict[str, Any]], list[dict[str, Any]]],
+) -> None:
+    """The coach reads the planner's English, never the door's words: the same bytes under
+    every language, the ride saying its own sentence and no other session saying it."""
+    given = {}
+    for language in LANGUAGES:
+        with speaking(language):
+            given[language] = drafting.result(name, draft).content
+            # The door has words for the sentence in this language, which no tool uses.
+            assert (in_language(REASON, language) == REASON) == (language == "en")
+
+    sessions = sessions_of(json.loads(given["en"]))
+    assert titled(sessions)["reason"] == REASON == benchmarks.REASON
+    assert [one["reason"] for one in sessions].count(REASON) == 1
+    assert EASY_RIDING not in [one["reason"] for one in sessions if one["title"] == TITLE]
+    assert given["pt"].encode() == given["en"].encode()
+    assert given["es"].encode() == given["en"].encode()
+
+
+def as_stored_before(content: str, sessions_of: Callable[[Any], list[Any]]) -> str:
+    """A draft's result as the tool stored it before the follow-up: the ride's reason the
+    easy rides' sentence, and nothing else of it another."""
+    result = json.loads(content)
+    titled(sessions_of(result))["reason"] = EASY_RIDING
+    return json.dumps(result)
+
+
+def test_a_drafted_brief_stored_with_the_easy_rides_sentence_still_reads_and_makes_its_week(
+    api: TestClient, drafting: Drafting, engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    """A stored draft has no version: one made before the follow-up holds the sentence the
+    ride said then. Its `reason` is text to the tool's model, so it is a draft still, read
+    exactly as written; the week generated from it says the ride's own sentence."""
+    made = drafting.result(PROPOSE_BRIEF.name, OTHER_DRAFT)
+    before = as_stored_before(made.content, lambda result: result["week"]["sessions"])
+    assert before != made.content
+    conversation = drafting.conversation()
+    (row,) = drafting.turn(
+        conversation,
+        [(PROPOSE_BRIEF.name, OTHER_DRAFT, ToolResult("unset", before, is_error=False))],
+    )
+
+    (found,) = drafts_of(stored_messages(engine, athlete_id, conversation))
+
+    assert found.id == row
+    assert json.loads(found.result.model_dump_json()) == json.loads(before)
+    assert found.result.week is not None
+    assert [one.reason for one in found.result.week.sessions if one.title == TITLE] == [EASY_RIDING]
+    response = from_the_card(api, conversation, row)
+    assert response.status_code == 200, response.text
+    assert titled(the_week(api)["sessions"])["reason"] == {"case": "fill", "sentence": REASON}
+
+
+def test_a_draft_of_sessions_stored_with_the_easy_rides_sentence_still_reads_and_is_used(
+    api: TestClient, drafting: Drafting, engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    made = drafting.result(PROPOSE_SESSIONS.name, drafts.A_DRAFT)
+    before = as_stored_before(made.content, lambda result: result["draft"]["sessions"])
+    assert before != made.content
+    conversation = drafting.conversation()
+    (row,) = drafting.turn(
+        conversation,
+        [(PROPOSE_SESSIONS.name, drafts.A_DRAFT, ToolResult("unset", before, is_error=False))],
+    )
+
+    (found,) = sessions_drafts_of(stored_messages(engine, athlete_id, conversation))
+
+    assert found.id == row
+    assert json.loads(found.result.model_dump_json()) == json.loads(before)
+    # The week reads as it did when the draft was made, so the draft is used, not refused.
+    response = use(api, conversation, row)
+    assert response.status_code == 200, response.text
+    assert titled(the_week(api)["sessions"])["reason"] == {"case": "fill", "sentence": REASON}
 
 
 # --- the week made from a draft holds the ride the draft showed ------------------------------

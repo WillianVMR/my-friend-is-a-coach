@@ -51,7 +51,7 @@ from app.db.models import (
 from app.editing.commands import SENTENCES as COMMANDS
 from app.editing.store import NOT_GENERATED
 from app.methodology.loader import Installed
-from app.planner import written
+from app.planner import benchmarks, written
 from app.planner.brief import SENTENCES as BRIEF
 from app.planner.focus import TEST_LEFT_OUT
 from app.planner.model import REASONS
@@ -75,6 +75,7 @@ from tests.chat.tools.test_propose_sessions import arguments as sessions_draft
 from tests.chat.tools.test_propose_sessions import generated
 from tests.chat.tools.world import EVENT_DAY, MONDAY, TODAY, Rows, call, refusal
 from tests.editing.test_store_marker import marker_copy
+from tests.planner.benchmark_plans import with_a_series
 from tests.strategies import shipped_threshold_tests
 
 pytestmark = pytest.mark.db
@@ -227,6 +228,53 @@ def test_the_drafts_are_read_in_english(engine: Engine, installed: Installed, ro
     the_same_in_every_language(
         partial(call, engine, installed, rows.athlete_id, PROPOSE_SESSIONS, sessions_draft()), set()
     )
+
+
+def test_a_benchmark_rides_own_reason_is_read_in_english(
+    engine: Engine, installed: Installed, api: TestClient
+) -> None:
+    """Why a benchmark ride is in its week is its own sentence since the follow-up to step
+    B4, which the door words in three languages. Every tool that says a session's reason
+    gives it in the planner's English: the two drafts of a week not planned yet, and, once
+    the week is generated, the week, the ride's page and a drafted change's two sides."""
+    athlete_id = with_a_series(engine)
+    ride_said = {benchmarks.REASON}
+    asking = partial(call, engine, installed, athlete_id)
+
+    # A brief sets at least one part: her recovery week's one key session, at its first level.
+    brief = {**NOTHING, "keys": [{"template": "bike_short_intervals", "level": 0}], "why": WHY}
+    the_same_in_every_language(partial(asking, PROPOSE_BRIEF, brief), ride_said)
+    the_same_in_every_language(partial(asking, PROPOSE_SESSIONS, sessions_draft()), ride_said)
+
+    generated(api)
+    sessions = the_week(api)["sessions"]
+    (ride,) = [one for one in sessions if one["reason"]["sentence"] == benchmarks.REASON]
+    another = next(one["id"] for one in sessions if one["id"] != ride["id"])
+    skipping = {
+        "week_start": MONDAY.isoformat(),
+        "commands": [{"type": "skip_session", "session": another}],
+        "why": WHY,
+    }
+    for tool, arguments in (
+        (GET_WEEK, {"day": ride["day"]}),
+        (GET_PLANNED_SESSION, {"session_id": ride["id"]}),
+    ):
+        the_same_in_every_language(partial(asking, tool, arguments), ride_said)
+
+    def in_a_turn() -> object:
+        # A drafted change's two sides are the routes' own models, whose sentences are
+        # worded as they are written out: in English, since a turn of the coach runs
+        # inside its own statement of English (`TurnStream._work`), as here.
+        with speaking("en"):
+            return asking(PROPOSE_CHANGES, skipping)
+
+    the_same_in_every_language(in_a_turn, ride_said)
+    # In English the ride says it once in its week, and its page says nothing else of why.
+    week = asking(GET_WEEK, {"day": ride["day"]})
+    assert [
+        one["reason"] for day in week["days"] for one in day["planned"] if one["id"] == ride["id"]
+    ] == [benchmarks.REASON]
+    assert asking(GET_PLANNED_SESSION, {"session_id": ride["id"]})["reason"] == benchmarks.REASON
 
 
 # --- the rules a week breaks (step 5 of the languages) -------------------------------------------
