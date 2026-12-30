@@ -6243,12 +6243,30 @@ Intervals.icu through Garmin Connect, or one that the watch recorded as well.
    - Copies of copies are one workout: everything that is linked forms one group.
    - A recording the athlete calls no copy (item 5) is linked to nothing, and does
      not link two others either.
-2. **Canonical choice:** prefer, in order, the file with trainer power (recorded
-   indoors with measured power), the file with heart rate, Intervals.icu's copy before
-   an uploaded one (7.7) or one from Garmin (7.8), the longer recording, the earlier arrival
-   at Intervals.icu, or here for the other two. With nothing left to tell two copies apart,
-   the one stored first.
+2. **Canonical choice:** prefer, in order, a copy that holds a recording, the file with
+   trainer power (recorded indoors with measured power), the file with heart rate,
+   Intervals.icu's copy before an uploaded one (7.7) or one from Garmin (7.8), the longer
+   recording, the earlier arrival at Intervals.icu, or here for the other two. With nothing
+   left to tell two copies apart, the one stored first.
    Before all of it comes the recording the athlete chose (item 5).
+   - **A copy without a recording** comes after every copy with one, whatever else it has and
+     wherever it is from. It is known to hold none when Intervals.icu refused its streams, or
+     when they were read and nothing is stored of them: one condition (`without_recording`,
+     `app/ingestion/streams.py`), which 7.8 reads too. A recording not fetched yet counts as
+     one. Between copies that all hold a recording, or that all hold none, the rest of the
+     order decides.
+   - The athlete decided it on 2026-12-30, as it was put to them: "If a workout came from
+     Intervals.icu and its recording was refused or came back empty, the fetch takes Garmin's
+     file for it (a recording merely not fetched yet still waits, as today). One rule of yours
+     changes with it (spec 7.3): between two copies of a workout, the one with a recording
+     counts, where today Intervals.icu's copy always wins. That also flips any past pair where
+     your upload has the recording and Intervals.icu's copy has none."
+   - So it also turns any stored pair where one copy holds the recording and Intervals.icu's
+     holds none, at the next time the copies are marked (item 4; R866). A sync marks them
+     before it fetches streams, so a refusal it meets is read at the next marking.
+   - A turned pair may lose a load (R862). The athlete was told of it on 2026-12-30 and chose to
+     go on with the two rules as accepted, with no guard: after the deploy they look at the
+     fitness line and at the days of their uploads, since nothing measures it before production.
    - Intervals.icu's copy comes before the length (step G4 of the Garmin connection), so
      that a file that ends a second later moves no total. It comes after trainer power and
      heart rate, because what a recording holds matters more than where it is from.
@@ -6659,8 +6677,9 @@ Intervals.icu. Numbers left over, when the batch was full or another was running
 out at the next sync.
 
 **Beside Intervals.icu's copy** the upload is set aside and no total moves (7.3), whichever of
-the two came first. When that copy goes away the upload counts. So a workout is only gone when
-it is deleted there and removed here (R466).
+the two came first, unless that copy is known to hold no recording: then the upload counts.
+When that copy goes away the upload counts. So a workout is only gone when it is deleted there
+and removed here (R466).
 
 - **Load.** An upload has none of Intervals.icu's to fall back on (8.5).
 - **Laps** are stored and never read for the CSS (8.4), since their times differ from
@@ -6792,10 +6811,11 @@ first, and counts what became of the others. It leaves out:
 
 - one typed by hand, one with no length, and one that starts more than 24 hours ahead;
 - one taken before, hidden or not, and one remembered as unread (below);
-- one that is **covered**: a stored activity not marked deleted, whatever its sport, either
-  shares enough time with it (7.3), or starts within 5 minutes of it and shares some time with
-  it, whatever the lengths. A stored activity's length is its elapsed time, else its moving
-  time; one with neither covers a workout that starts within 5 minutes of it.
+- one that is **covered**: a stored activity not marked deleted and not known to hold no
+  recording, whatever its sport, either shares enough time with it (7.3), or starts within 5
+  minutes of it and shares some time with it, whatever the lengths. A stored activity's length
+  is its elapsed time, else its moving time; one with neither covers a workout that starts
+  within 5 minutes of it.
 
 The first of the three, and the legs of a workout of several sports, are in no count, so "Garmin
 lists" is the workouts the other rules look at (R795).
@@ -6804,6 +6824,20 @@ The second half of that rule is the athlete's decision of 2026-12-23, on what th
 the length in Garmin's list is not always the file's. Its cost is accepted: a short recording
 that starts together with a longer one already here is not fetched (R496). A warm-up that
 starts further inside a long ride is fetched.
+
+**One that is here without its recording** is wanted, by the athlete's decision of 2026-12-30
+(7.3). A stored activity known to hold no recording, its streams refused or read and nothing
+stored of them, covers nothing.
+
+- Garmin's file is then stored beside it, and is the copy that counts.
+- A recording not asked for yet still covers: Intervals.icu keeps the first turn.
+- An upload, or a workout taken from Garmin, holds its recording and covers, unless its file
+  had no samples (7.6).
+- A refusal of any kind at one activity's streams counts, a passing one included, so a file may
+  be taken, once, that was not strictly needed (R865). A refused key, a rate limit, a fault of
+  the service or no answer is no refusal of the activity, and leaves it still to ask for (7.2).
+- The check below counts by time alone, since it opens no database, and so can say that a
+  workout is held where the fetch takes its file (R867).
 
 **A workout of several sports** is covered when every one of its legs is, and its legs are
 never downloaded by themselves, since its file holds them all. So a short run missing here is
@@ -6909,7 +6943,7 @@ Sleep's other scores, and HRV's highest five minutes and weekly average, did not
 Garmin, a workout's name, files kept as GPX or TCX (R501), a pool swim's laps for the zones and
 the CSS (R791), Sync now, which does not ask Garmin, a command on the athlete's own Mac (7.5), and
 every account but the owner's, since the key is personal by Garmin's terms. The risks of the
-fetch are R781 to R795.
+fetch are R781 to R795, and those of a workout here without its recording R861 to R867.
 
 ---
 
@@ -31061,22 +31095,22 @@ line on Settings (4.4, 16) and `GARMIN_KEY_ENDS` (5.6), all under 7.8. Risks R78
   it, where the plan said two runs at most. The status says whether its counts are known
   (`counts_known`, 16).
 - **The check of 7.8 after 2026-12-31 is still owed.** It says whether Intervals.icu still passes
-  Garmin's workouts whole (R493, R786).
+  Garmin's workouts whole (R493, R786). Only what Intervals.icu sends after that day stays
+  **Verify**.
   - The athlete decided on 2026-12-30, with the cost below before them, that the pull request
     opens without that run (a first answer, of 2026-12-29, was given on a cost said wrongly). The
     risk stays open and **Verify** until the athlete has run the check after 2026-12-31 and its
     counts are read.
-  - What it would cost meanwhile: if Intervals.icu passes a Garmin workout as a summary with no
+  - The cost put before them: if Intervals.icu passes a Garmin workout as a summary with no
     recording, that workout counts as here already, Garmin's file of it is not fetched, and it
     stays without its samples, and perhaps without a load, though Garmin has its file. Nothing is
     lost or erased, and nothing shows twice because of it.
-  - The mend does not wait for the run. By the same decision the rule of `wanted` and the
-    order of preference between copies (7.3) change next, in a pull request of their own that is
-    delivered with this one: a stored workout of Intervals.icu whose recording was refused or
-    came back empty no longer counts as here already, and a copy with a recording comes before
-    one without. Until that is merged this part is as built here. Either way the fetch brings
-    only the files of the last 14 days (`LOOK_BACK_DAYS`), and an older workout needs its file
-    uploaded by hand (7.7).
+  - The mend did not wait for the run. By the same decision it is a pull request of its own,
+    delivered with this one, and it is built: a stored workout whose recording was refused or
+    came back empty no longer counts as here already (7.8, `wanted`), and a copy with a recording
+    comes before one without (7.3, item 2). It adds no table, no new kind of request to Garmin
+    and no word on a screen. Risks R861 to R867. The fetch brings only the files of the last 14
+    days (`LOOK_BACK_DAYS`), and an older workout needs its file uploaded by hand (7.7).
 - **For the athlete:** set `GARMIN_KEY_ENDS` on Render, and `CREDENTIALS_KEY` if it is not set
   (`docs/deploy.md`), and hide what should not have come back (R790).
 - **It is done when** both sources have run side by side for two weeks; every workout Garmin listed
@@ -32703,7 +32737,7 @@ here.
 | R483 | `GET /stats/volume` reads every activity that counts of the weeks asked and the three before them, 55 weeks at the most, inside the request, a few columns of each (16, pull request A of the Statistics lane) | On the server the longest period may answer slowly | Open. Not measured on the server's size |
 | R484 | The width of a chart is measured in two places: `useWidth.ts`, which `BarChart` uses, and a copy inside `LineChart.tsx`, left alone because the work on the page of an activity changes that file (pull request A of the Statistics lane) | A fix to one may miss the other | Closed on 2026-12-28 by pull request D of the Statistics lane: `LineChart.tsx` imports `useWidth.ts`, and its own copy is gone |
 | R485 | The Portuguese and Spanish of Volume and Sessions done as planned were not read by the athlete before they were built, and Spanish has no reader (R443, pull request A of the Statistics lane) | Wrong or odd words on the two sections once the languages are offered | Open. The terms are in `docs/glossary.md`, under Statistics, the least sure marked. Both languages are offered since step 14 of the languages (17) |
-| R493 | A workout Intervals.icu passes as a summary with no recording counts as here already, and Garmin's file of it would not be fetched (7.8, step G5 of the Garmin connection) | The workout would stay without samples, and perhaps without a load, though Garmin has its file. Nothing is lost or erased, and nothing shows twice because of it | Open. **Verify** until the athlete has run the check of 7.8 after 2026-12-31 and its counts are read. Nobody knows what Intervals.icu sends once Garmin's data stops (R20). The athlete decided on 2026-12-30, with this cost before them, that the pull request opens without that run, and that the mend does not wait for it: the rule of `wanted` and the order of preference between copies (7.3) change next, in a pull request of their own delivered with this one. The fetch brings the files of the last 14 days (`LOOK_BACK_DAYS`), and a workout older than that needs its file uploaded by hand (7.7) (R786) |
+| R493 | A workout Intervals.icu passes as a summary with no recording counted as here already, and Garmin's file of it would not be fetched (7.8, step G5 of the Garmin connection) | The workout would stay without samples, and perhaps without a load, though Garmin has its file. Nothing is lost or erased, and nothing shows twice because of it | The mend is built: one known to hold no recording no longer counts as here already (7.8), and a copy with a recording counts before one without (7.3, item 2). The athlete decided on 2026-12-30, with this cost before them, that the pull request of the fetch opens without the check after 2026-12-31, and that the mend does not wait for it. **Verify**, still open: what Intervals.icu sends after 2026-12-31, until the athlete has run the check of 7.8 and its counts are read. Nobody knows what it sends once Garmin's data stops (R20). What the mend leaves is R861 to R867. The fetch brings the files of the last 14 days (`LOOK_BACK_DAYS`), and a workout older than that needs its file uploaded by hand (7.7) (R786) |
 | R494 | A workout deleted at Garmin stays here, and one deleted at Intervals.icu would come back from Garmin (7.8, step G5 of the Garmin connection) | A workout the athlete meant to be rid of still counts in the load and the fitness | Accepted by the athlete with the plan: Garmin lists no deletions, and one deleted at Intervals.icu looks like one it stopped passing on. To be rid of it, hide it on its page |
 | R495 | Whether a workout of Garmin's is here already ignores the sport (7.8, step G5 of the Garmin connection) | A strength session on the watch, during a ride that is here and covers the same time, would not be fetched | Accepted with the plan as rare. The file can be uploaded (7.7) |
 | R496 | A workout that starts within 5 minutes of a stored one, and shares some time with it, counts as here whatever the lengths (7.8, step G5 of the Garmin connection) | A short recording that starts together with a longer one already here would not be fetched | Accepted by the athlete on 2026-12-23, and a test states it. Without the rule, 4 of 93 workouts of the check would have been downloaded though they were here. The file can be uploaded (7.7) |
