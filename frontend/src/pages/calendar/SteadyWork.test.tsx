@@ -34,6 +34,10 @@ function open(
   return calls
 }
 
+const MAY_DIFFER =
+  'The app works this number out its own way, so it may differ from the decoupling Intervals.icu shows for the same ride.'
+const noMayDiffer = () => expect(screen.queryByText(MAY_DIFFER)).toBeNull()
+
 const openWith = (steady: SteadyWork) => open(steadyRoute(ID, steady))
 
 const section = () => screen.findByRole('region', { name: 'Steady work' })
@@ -61,6 +65,7 @@ describe('steady work that is measured', () => {
       'Power to heart rate fell by 3.3% from the first half to the second.',
       'Decoupling: how much the power you held for each heartbeat changed between the two halves of the steady part. A rise in heart rate at the same power shows as a fall.',
       'Measured from 0:10:00 to 1:10:00 of the recording.',
+      MAY_DIFFER,
     ])
     expect(within(steady).queryByRole('note')).toBeNull()
   })
@@ -94,6 +99,17 @@ describe('steady work that is measured', () => {
         'Power to heart rate fell by 2.0% from the first half to the second.',
       ),
     ).toBeInTheDocument()
+  })
+
+  it("says that Intervals.icu's may differ when it rose too", async () => {
+    openWith({
+      ...activitySteadyExample,
+      decoupling_percent: -1.4,
+      direction: 'rose',
+      change_percent: 1.4,
+    })
+
+    expect(within(await section()).getByText(MAY_DIFFER)).toBeVisible()
   })
 
   it('gives the average power and heart rate of the two halves, as sent', async () => {
@@ -149,6 +165,7 @@ describe('steady work that is not measured', () => {
       'Steady work',
       'A made-up reason of the server.',
     ])
+    noMayDiffer()
   })
 
   it('is not spoken of on an activity that is no ride on the trainer', async () => {
@@ -158,6 +175,7 @@ describe('steady work that is not measured', () => {
     // The recording's sentence comes by the same way, after the same wait.
     await screen.findByText('This activity has no recording.')
     noSection()
+    noMayDiffer()
   })
 })
 
@@ -172,6 +190,7 @@ describe('the read of the steady work', () => {
     await pageHasAsked(calls)
     await screen.findByRole('slider')
     noSection()
+    noMayDiffer()
     expect(screen.queryByText('Loading…')).toBeNull()
 
     answer(Response.json(activitySteadyExample))
@@ -193,6 +212,7 @@ describe('the read of the steady work', () => {
     expect(await within(steady).findByRole('alert')).toHaveTextContent(
       'The server answered with an error.',
     )
+    noMayDiffer()
     expect(
       screen.getByRole('heading', { level: 1, name: activityExample.name! }),
     ).toBeInTheDocument()

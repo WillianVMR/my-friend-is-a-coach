@@ -23,6 +23,7 @@ import { ClimbsTable } from './ClimbsTable'
 import own from './recording.module.css'
 import { climbsWords, recordingWords, repeatsWords } from './recordingWords'
 import { RepeatsTable } from './RepeatsTable'
+import { RouteLine } from './RouteLine'
 import { useWide } from './useWide'
 
 /**
@@ -38,6 +39,7 @@ import { useWide } from './useWide'
  * Of an activity that carried out a key session, the planned work stands
  * behind the chart it is read on, and its repeats are a table under them all.
  * The climbs of the road stand behind both charts of the altitude, with a table after that one.
+ * Where the server offers the route, a button asks for it and its line is drawn.
  */
 export function Recording({ id, sport }: { id: string; sport: string }) {
   const words = useWords(recordingWords)
@@ -58,7 +60,7 @@ export function Recording({ id, sport }: { id: string; sport: string }) {
           onRetry={() => void asked.refetch()}
         />
       ) : asked.data.state === 'drawn' ? (
-        <Drawn recording={asked.data} sport={sport} />
+        <Drawn id={id} recording={asked.data} sport={sport} />
       ) : (
         <p className={styles.said}>{asked.data.sentence}</p>
       )}
@@ -300,7 +302,15 @@ const climbBoxesOf = ({ climbs }: Recorded) =>
     }
   })
 
-function Drawn({ recording, sport }: { recording: Recorded; sport: string }) {
+function Drawn({
+  id,
+  recording,
+  sport,
+}: {
+  id: string
+  recording: Recorded
+  sport: string
+}) {
   const words = useWords(recordingWords)
   const { boxes: whatTheBoxesAre } = useWords(repeatsWords)
   const { boxes: whatTheClimbsAre } = useWords(climbsWords)
@@ -442,6 +452,9 @@ function Drawn({ recording, sport }: { recording: Recorded; sport: string }) {
         {tableOpen && <PointByPoint seconds={seconds} parts={parts} />}
       </div>
 
+      {recording.route_offered && (
+        <RouteLine id={id} shown={shown} onChoose={choose} />
+      )}
       {work !== null && <RepeatsTable work={work} />}
       {climbs !== null && <ClimbsTable found={climbs} />}
     </>

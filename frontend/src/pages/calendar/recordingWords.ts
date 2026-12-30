@@ -324,3 +324,54 @@ export const climbAverageWords = catalog({
     pace: 'ritmo',
   },
 })
+
+/**
+ * The route, under the charts: asked for with a button, then drawn as a line.
+ * `start` and `finish` stand on the picture, beside their marks.
+ */
+export const routeWords = catalog({
+  en: {
+    show: 'Show the route',
+    asking: 'Asking Intervals.icu for the route…',
+    route: 'Route',
+    start: 'Start',
+    finish: 'Finish',
+    /** Read out in the place of the picture: with no climb marked, and with some. */
+    picture:
+      'The shape of the route, with north at the top and the start and the finish marked.',
+    pictureWithClimbs: (climbs: number) =>
+      `The shape of the route, with north at the top and the start, the finish and ${climbs} ${plural(climbs, { one: 'climb', other: 'climbs' })} marked.`,
+    /** Under the picture. The other two only where there is a dot, or a climb. */
+    note: 'The line is the shape of the route, with north at the top. There is no map under it, and nothing here says where it is.',
+    dot: 'The dot is the moment shown in the charts.',
+    climbs: 'The thicker, darker stretches of the line are the climbs.',
+  },
+  pt: {
+    show: 'Mostrar o percurso',
+    asking: 'Pedindo o percurso ao Intervals.icu…',
+    route: 'Percurso',
+    start: 'Início',
+    finish: 'Fim',
+    picture:
+      'A forma do percurso, com o norte no alto e o início e o fim marcados.',
+    pictureWithClimbs: (climbs) =>
+      `A forma do percurso, com o norte no alto e o início, o fim e ${climbs} ${plural(climbs, { one: 'subida', other: 'subidas' })} marcados.`,
+    note: 'A linha é a forma do percurso, com o norte no alto. Não há mapa por baixo dela, e nada aqui diz onde fica.',
+    dot: 'O ponto é o momento mostrado nos gráficos.',
+    climbs: 'Os trechos mais grossos e escuros da linha são as subidas.',
+  },
+  es: {
+    show: 'Mostrar el recorrido',
+    asking: 'Pidiendo el recorrido a Intervals.icu…',
+    route: 'Recorrido',
+    start: 'Inicio',
+    finish: 'Fin',
+    picture:
+      'La forma del recorrido, con el norte arriba y el inicio y el fin marcados.',
+    pictureWithClimbs: (climbs) =>
+      `La forma del recorrido, con el norte arriba y el inicio, el fin y ${climbs} ${plural(climbs, { one: 'subida', other: 'subidas' })} marcados.`,
+    note: 'La línea es la forma del recorrido, con el norte arriba. No hay ningún mapa debajo, y nada aquí dice dónde está.',
+    dot: 'El punto es el momento mostrado en los gráficos.',
+    climbs: 'Los tramos más gruesos y oscuros de la línea son las subidas.',
+  },
+})

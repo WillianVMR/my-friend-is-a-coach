@@ -61,19 +61,20 @@ function Measured({ steady }: { steady: Steady }) {
     first,
     second,
   } = steady
+  const found =
+    direction !== null && change !== null
+      ? words[direction](formatPercentToTenth(change))
+      : null
   return (
     <>
-      {direction !== null && change !== null && (
-        <p className={own.found}>
-          {words[direction](formatPercentToTenth(change))}
-        </p>
-      )}
+      {found !== null && <p className={own.found}>{found}</p>}
       <p className={own.note}>{words.whatItIs}</p>
       {start !== null && end !== null && (
         <p className={own.note}>
           {words.measuredFrom(formatClock(start), formatClock(end))}
         </p>
       )}
+      {found !== null && <p className={own.note}>{words.mayDiffer}</p>}
       {first !== null && second !== null && (
         <table className={own.halves}>
           <caption>{words.halves}</caption>

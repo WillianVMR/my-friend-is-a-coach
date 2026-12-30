@@ -40,8 +40,8 @@ from app.planner.model import Item, PlannedSession
 from app.validation.violation import ON_THE_BOUND
 
 # How far the mean power may be from its series' watts, as a share of those watts, for the ride
-# to be compared, held through both halves of the hour: each half's own mean. A default
-# no source gives, not accepted by the athlete.
+# to be compared, held through both halves of the hour: each half's own mean. No
+# source gives it; the athlete accepted it on 2026-12-29, as built.
 HELD_WITHIN = 0.03
 
 # Why a benchmark done is left off the line, beside what the page of its ride says of a

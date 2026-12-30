@@ -225,13 +225,17 @@ _PLAIN_KEY = re.compile(r"[A-Za-z_]+[0-9]?")
 class ActivityPositions(_ApiModel):
     """What `GET /activity/{id}/streams` answers when asked for the time and the positions.
 
-    Built from the reply by `from_reply`, which takes any reply: whether positions come at
-    all, and in which shape, is not known (spec 7.1, **Verify**), and the probe
-    `check --positions` is there to say. No field that holds a coordinate is in the repr.
+    Built from the reply by `from_reply`, which takes any reply: the probe
+    `check --positions` saw two lists on every recording it asked for, all from one source
+    (spec 7.1), and another shape may come. No field that holds a coordinate is in the repr,
+    nor the times.
     """
 
     # None when the answer holds no list of times.
     time_samples: int | None
+    # The times themselves, as many as `time_samples`: seconds from the start, None for one
+    # that is no finite number. Empty without a list of them.
+    times: tuple[float | None, ...] = Field(default=(), repr=False)
     # Whether the answer holds a stream of type latlng, whatever is in it.
     has_latlng: bool
     shape: PositionShape
@@ -253,11 +257,12 @@ class ActivityPositions(_ApiModel):
                 other_types=(f"reply {_type_name(reply)}",),
                 other_keys=_keys_within(reply),
             )
-        times = next((s.get("data") for s in reply if s.get("type") == "time"), None)
-        time_samples = len(times) if isinstance(times, list) else None
+        sent = next((s.get("data") for s in reply if s.get("type") == "time"), None)
+        time_samples = len(sent) if isinstance(sent, list) else None
+        times = tuple(_finite(one) for one in sent) if isinstance(sent, list) else ()
         stream = next((s for s in reply if s.get("type") == "latlng"), None)
         if stream is None:
-            return cls(time_samples=time_samples, has_latlng=False, shape="none")
+            return cls(time_samples=time_samples, times=times, has_latlng=False, shape="none")
 
         first, second = stream.get("data"), stream.get("data2")
         shape: PositionShape = "other"
@@ -271,9 +276,16 @@ class ActivityPositions(_ApiModel):
             shape = "pairs"
             positions = tuple(None if pair is None else _position(*pair) for pair in first)
         if shape != "other":
-            return cls(time_samples=time_samples, has_latlng=True, shape=shape, positions=positions)
+            return cls(
+                time_samples=time_samples,
+                times=times,
+                has_latlng=True,
+                shape=shape,
+                positions=positions,
+            )
         return cls(
             time_samples=time_samples,
+            times=times,
             has_latlng=True,
             shape=shape,
             other_types=tuple(
