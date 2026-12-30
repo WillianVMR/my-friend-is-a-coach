@@ -64,7 +64,7 @@ def api(migrated_database: str, server: FakeIntervals) -> Iterator[TestClient]:
 
 
 def the_upload(**values: Any) -> Recording:
-    # No channel, so its moving time is the watch's.
+    # No speed among its channels, so its moving time is the watch's.
     return replace(
         the_one(run()),
         **{
@@ -73,7 +73,7 @@ def the_upload(**values: Any) -> Recording:
             "elapsed_seconds": payloads.EASY_RUN["elapsed_time"] + 1,
             "timer_seconds": 2700,
             "distance_m": 9000.0,
-            "channels": {},
+            "channels": {"time": [0.0, 1.0]},
             "laps": (),
             **values,
         },

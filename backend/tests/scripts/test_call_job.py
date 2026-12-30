@@ -35,6 +35,8 @@ CANNOT = {
     # The adaptation job never answers 409; were it to, it would get the sentence of a
     # job of any other name, which names no reason.
     "adapt": "The service cannot run the adapt job as things stand (409).",
+    # Nor does the Garmin job.
+    "garmin": "The service cannot run the garmin job as things stand (409).",
 }
 
 # What the application answers on /health, to the letter.
@@ -208,7 +210,7 @@ ANSWERS = [
 ]
 
 
-@pytest.mark.parametrize("job", ["sync", "publish", "adapt"])
+@pytest.mark.parametrize("job", ["sync", "publish", "adapt", "garmin"])
 @pytest.mark.parametrize(("status", "said"), ANSWERS)
 def test_any_answer_but_204_fails_the_run_in_a_sentence_of_its_own(
     service: Service, job: str, status: int, said: str | None
@@ -237,6 +239,14 @@ def test_the_adapt_job_says_that_it_ran(service: Service) -> None:
     assert done.returncode == 0
     assert done.stdout == "The adapt job ran.\n"
     assert service.asked == ["GET /health", f"POST {JOBS_PATH}adapt"]
+
+
+def test_the_garmin_job_says_that_it_ran(service: Service) -> None:
+    done = call(service, "garmin")
+
+    assert done.returncode == 0
+    assert done.stdout == "The garmin job ran.\n"
+    assert service.asked == ["GET /health", f"POST {JOBS_PATH}garmin"]
 
 
 def test_a_409_of_any_other_job_names_the_job_and_no_reason_of_the_sync_or_the_publish(
@@ -298,7 +308,7 @@ def test_it_has_to_be_told_which_job(service: Service) -> None:
 # --- what a public log may hold ---------------------------------------------------------------
 
 
-@pytest.mark.parametrize("job", ["sync", "publish", "adapt"])
+@pytest.mark.parametrize("job", ["sync", "publish", "adapt", "garmin"])
 @pytest.mark.parametrize("status", [204, 401, 403, 409, 502, 503, 404, 500])
 def test_nothing_it_prints_names_the_service_the_secret_or_what_the_job_said(
     service: Service, job: str, status: int
@@ -318,7 +328,7 @@ def test_nothing_it_prints_names_the_service_the_secret_or_what_the_job_said(
     assert len(done.stdout.splitlines()) == 1
 
 
-@pytest.mark.parametrize("job", ["sync", "publish", "adapt"])
+@pytest.mark.parametrize("job", ["sync", "publish", "adapt", "garmin"])
 @pytest.mark.parametrize("status", [204, 409])
 def test_every_run_takes_the_same_time_whatever_the_job_did(
     service: Service, job: str, status: int
@@ -424,6 +434,19 @@ def test_the_application_lets_the_script_in_to_the_adapt_job(
     done = call(None, "adapt", SERVICE_URL=address)
 
     assert done.stdout == "The adapt job ran.\n"
+    assert done.returncode == 0
+
+
+@pytest.mark.db
+def test_the_application_lets_the_script_in_to_the_garmin_job(
+    serve: Callable[..., str], migrated_database: str
+) -> None:
+    # No Garmin key and an empty database: nothing to throw away and nothing to ask.
+    address = serve(job_secret=SECRET, database_url=migrated_database)
+
+    done = call(None, "garmin", SERVICE_URL=address)
+
+    assert done.stdout == "The garmin job ran.\n"
     assert done.returncode == 0
 
 

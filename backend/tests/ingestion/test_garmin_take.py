@@ -4,10 +4,12 @@ Every workout, id and file is invented (`fit_files.py`).
 """
 
 import io
+import logging
 import uuid
 import zipfile
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from itertools import count
 from typing import Any, get_args
@@ -19,18 +21,22 @@ from sqlalchemy.orm import Session
 from app.athlete import thresholds
 from app.db.locks import wait_for_lock
 from app.db.models import Activity, Athlete, DailyLoad, GarminUnread
-from app.ingestion import reading
+from app.ingestion import garmin_take, reading
 from app.ingestion.dedup import mark_duplicates
 from app.ingestion.garmin import ListedActivity
 from app.ingestion.garmin_take import (
+    Sorted,
     Taken,
     Unread,
     after_taking,
     remember_unread,
+    sort_out,
     take_file,
     wanted,
 )
 from app.ingestion.origin import FILE, GARMIN, INTERVALS, Origin
+from app.ingestion.recordings import store_recording
+from app.ingestion.streams import store_channels
 from tests.chat.tools.world import every_row
 from tests.ingestion.fit_files import (
     FILE_TYPES,
@@ -44,6 +50,7 @@ from tests.ingestion.fit_files import (
     run,
     session,
 )
+from tests.ingestion.test_recordings import the_one
 
 pytestmark = pytest.mark.db
 
@@ -76,9 +83,13 @@ def add(
     seconds: int | None = HOUR,
     *,
     origin: Origin = INTERVALS,
+    samples: bool = True,
     **values: Any,
 ) -> uuid.UUID:
-    """One stored activity, an hour of riding at Intervals.icu unless told otherwise."""
+    """One stored activity, an hour of riding at Intervals.icu unless told otherwise.
+
+    It holds its recording, as little of one as there can be, unless `samples` is False.
+    """
     number = next(_numbers)
     named = {"intervals_id": f"i{number}"} if origin == INTERVALS else {"origin_id": f"{number}:1"}
     with Session(engine) as stored, stored.begin():
@@ -99,6 +110,8 @@ def add(
         )
         stored.add(row)
         stored.flush()
+        if samples:
+            store_channels(stored, row, {"time": [0.0, 1.0]})
         return row.id
 
 
@@ -382,6 +395,75 @@ def test_what_another_athlete_holds_leaves_nothing_out(
     assert sorted(ask(engine, athlete_id, *workouts)) == [900001, 900002, 900003]
 
 
+# --- a stored one without its recording ----------------------------------------------------------
+
+
+# What Intervals.icu's copy says of its streams.
+REFUSED: dict[str, Any] = {
+    "streams_error": "HTTP 404",
+    "streams_fetched_at": None,
+    "samples": False,
+}
+READ_AND_EMPTY: dict[str, Any] = {"samples": False}
+NOT_ASKED_FOR: dict[str, Any] = {"streams_fetched_at": None, "samples": False}
+HOLDS_ONE: dict[str, Any] = {}
+
+
+@pytest.mark.parametrize("theirs", [REFUSED, READ_AND_EMPTY], ids=["refused", "empty"])
+@pytest.mark.parametrize("minutes_after", [0, 6], ids=["starts with it", "shares its time"])
+def test_a_stored_one_known_to_hold_no_recording_covers_nothing(
+    engine: Engine, athlete_id: uuid.UUID, theirs: dict[str, Any], minutes_after: int
+) -> None:
+    add(engine, athlete_id, START + timedelta(minutes=minutes_after), **theirs)
+
+    with Session(engine) as stored:
+        assert sort_out(stored, athlete_id, [listed()], now=NOW) == Sorted((900001,), 0, 0, 0)
+
+
+@pytest.mark.parametrize(
+    ("origin", "theirs"),
+    [(INTERVALS, NOT_ASKED_FOR), (INTERVALS, HOLDS_ONE), (FILE, HOLDS_ONE)],
+    ids=["not asked for yet", "holds one", "an upload"],
+)
+def test_a_stored_one_that_holds_its_recording_or_may_covers_the_workout(
+    engine: Engine, athlete_id: uuid.UUID, origin: Origin, theirs: dict[str, Any]
+) -> None:
+    add(engine, athlete_id, origin=origin, **theirs)
+
+    with Session(engine) as stored:
+        assert sort_out(stored, athlete_id, [listed()], now=NOW) == Sorted((), 1, 0, 0)
+
+
+@pytest.mark.parametrize(
+    ("channels", "answer"),
+    [({}, [900001]), ({"time": [None, None]}, [900001]), ({"time": [0.0, 1.0]}, [])],
+    ids=["no channel", "no sample", "holds one"],
+)
+def test_an_upload_whose_file_had_no_samples_covers_nothing(
+    engine: Engine,
+    athlete_id: uuid.UUID,
+    channels: dict[str, list[float | None]],
+    answer: list[int],
+) -> None:
+    """Beside the same upload with its samples, so that it is their lack that is told."""
+    uploaded = replace(the_one(run()), channels=channels, elapsed_seconds=HOUR)
+    with Session(engine) as stored, stored.begin():
+        athlete = stored.get_one(Athlete, athlete_id)
+        store_recording(stored, athlete, uploaded, origin=FILE, origin_id="made-up:1", now=NOW)
+
+    assert ask(engine, athlete_id, listed(start=uploaded.start)) == answer
+
+
+def test_one_that_holds_its_recording_covers_beside_one_that_does_not(
+    engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    add(engine, athlete_id, **REFUSED)
+    add(engine, athlete_id, origin=FILE)
+
+    with Session(engine) as stored:
+        assert sort_out(stored, athlete_id, [listed()], now=NOW) == Sorted((), 1, 0, 0)
+
+
 # --- a workout of several sports -----------------------------------------------------------------
 
 
@@ -413,6 +495,16 @@ def test_a_leg_that_is_missing_brings_the_whole_workout_by_its_own_id(
     add(engine, athlete_id, seconds=3 * HOUR)
 
     assert ask(engine, athlete_id, *brick()) == [10]
+
+
+def test_a_leg_here_without_its_recording_brings_the_whole_workout(
+    engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    add(engine, athlete_id, seconds=3 * HOUR)
+    add(engine, athlete_id, RUN_STARTS, 25 * MINUTE, **REFUSED)
+
+    with Session(engine) as stored:
+        assert sort_out(stored, athlete_id, brick(), now=NOW) == Sorted((10,), 0, 0, 0)
 
 
 @pytest.mark.parametrize(("minutes_after", "answer"), [(2, []), (6, [10])])
@@ -482,6 +574,60 @@ def test_a_workout_whose_only_legs_are_transitions_is_judged_by_its_own_time(
 
 def test_a_leg_is_never_wanted_by_itself(engine: Engine, athlete_id: uuid.UUID) -> None:
     assert ask(engine, athlete_id, *brick()[1:]) == []
+
+
+# --- what was listed, counted ---------------------------------------------------------------------
+
+
+def test_what_was_listed_is_sorted_out(engine: Engine, athlete_id: uuid.UUID) -> None:
+    def ago(days: int) -> datetime:
+        return START - timedelta(days=days)
+
+    add(engine, athlete_id, ago(3))
+    add(engine, athlete_id, ago(4), origin=GARMIN, origin_id="4:1")
+    add(engine, athlete_id, ago(5), origin=GARMIN, origin_id="5:1", deleted_at=NOW)
+    # Two activities of one workout are one workout.
+    add(engine, athlete_id, ago(4) + timedelta(hours=2), origin=GARMIN, origin_id="4:2")
+    remember(engine, athlete_id, 6, "damaged")
+    remember(engine, athlete_id, 7, "not_answered")
+    remember(engine, athlete_id, 8, "reader_fault")
+    workouts = [
+        listed(2, ago(2)),
+        listed(1, ago(1)),
+        *(listed(number, ago(number)) for number in range(3, 9)),
+        # In no count at all.
+        listed(10, ago(10), manual=True),
+        listed(11, ago(11), None),
+        listed(12, NOW + timedelta(hours=24, seconds=1)),
+        listed(13, ago(1), leg_of=1),
+        listed(14, ago(14), leg_of=99),
+    ]
+
+    with Session(engine) as stored:
+        found = sort_out(stored, athlete_id, workouts, now=NOW)
+
+    assert found == Sorted(wanted=(1, 2), here_already=1, from_garmin=2, unread=3)
+    assert ask(engine, athlete_id, *workouts) == [1, 2]
+
+
+def test_with_nothing_wanted_the_rest_is_still_counted(
+    engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    remember(engine, athlete_id, 900001, "no_file")
+
+    with Session(engine) as stored:
+        assert sort_out(stored, athlete_id, [listed()], now=NOW) == Sorted((), 0, 0, 1)
+        assert sort_out(stored, athlete_id, [], now=NOW) == Sorted((), 0, 0, 0)
+
+
+def test_a_workout_taken_and_also_remembered_is_counted_once(
+    engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    add(engine, athlete_id, origin=GARMIN, origin_id="900001:1")
+    remember(engine, athlete_id, 900001, "not_answered")
+
+    with Session(engine) as stored:
+        assert sort_out(stored, athlete_id, [listed()], now=NOW) == Sorted((), 0, 1, 0)
 
 
 # --- a file taken ---------------------------------------------------------------------------------
@@ -650,6 +796,62 @@ def test_a_file_over_the_limit_is_remembered(
 
     assert take_file(engine, athlete_id, 900001, zipped(trainer_ride()), now=NOW) == "too_large"
     assert ask(engine, athlete_id, listed()) == []
+
+
+def test_a_fault_of_our_reader_is_remembered_and_logged_by_its_class_alone(
+    engine: Engine,
+    athlete_id: uuid.UUID,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    def read(data: bytes, timezone: str) -> Any:
+        raise IndexError("heart rate 141 in 900001_ACTIVITY.fit")
+
+    monkeypatch.setattr(reading, "read_file", read)
+
+    with caplog.at_level(logging.DEBUG, logger="app"):
+        taken = take_file(engine, athlete_id, 900001, zipped(run()), now=NOW)
+
+    assert taken == "reader_fault"
+    assert unread(engine) == [(athlete_id, 900001, "reader_fault", NOW)]
+    assert rows(engine, athlete_id) == []
+    assert ask(engine, athlete_id, listed()) == []
+    (record,) = caplog.records
+    assert record.getMessage() == "The file of a Garmin workout could not be read: IndexError"
+    assert record.exc_info is None
+
+
+def test_what_our_reader_said_does_not_travel_with_a_failure_to_remember_it(
+    engine: Engine, athlete_id: uuid.UUID, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def read(data: bytes, timezone: str) -> Any:
+        raise IndexError("heart rate 141")
+
+    def remember_nothing(*args: object, **kwargs: object) -> None:
+        raise RuntimeError("the database is away")
+
+    monkeypatch.setattr(reading, "read_file", read)
+    monkeypatch.setattr(garmin_take, "remember_unread", remember_nothing)
+
+    with pytest.raises(RuntimeError, match="away") as raised:
+        take_file(engine, athlete_id, 900001, zipped(run()), now=NOW)
+
+    assert raised.value.__context__ is None
+
+
+def test_running_out_of_memory_is_no_fault_of_the_file(
+    engine: Engine, athlete_id: uuid.UUID, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def read(data: bytes, timezone: str) -> Any:
+        raise MemoryError
+
+    monkeypatch.setattr(reading, "read_file", read)
+
+    with pytest.raises(MemoryError):
+        take_file(engine, athlete_id, 900001, zipped(run()), now=NOW)
+
+    assert unread(engine) == []
+    assert ask(engine, athlete_id, listed()) == [900001]
 
 
 def test_while_a_sync_runs_nothing_is_written_and_the_workout_is_still_wanted(

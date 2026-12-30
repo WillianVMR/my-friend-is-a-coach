@@ -32,20 +32,23 @@ services:
       # on Settings, as every other account does, or nothing syncs.
       - key: INTERVALS_API_KEY
         sync: false
-      # What the Intervals.icu keys saved on Settings are encrypted with (spec 5.6):
-      # a random value of 32 characters or more. Without it no key can be saved.
+      # What the Intervals.icu keys saved on Settings, and the day's Garmin token, are
+      # encrypted with (spec 5.6): a random value of 32 characters or more. Without it
+      # no key can be saved, and Garmin is fetched from once a day.
       # Changed or lost, those keys no longer open and are typed again. Not generated
       # here, so that whoever hosts the service has a copy.
       - key: CREDENTIALS_KEY
         sync: false
-      # What the scheduled sync sends to be let in (spec 5.5): the same value as
+      # What a scheduled job sends to be let in (spec 5.5): the same value as
       # the JOB_SECRET secret of the repository's Actions. Without it no job can
       # be called.
       - key: JOB_SECRET
         sync: false
-      # The owner's Garmin Personal API key (spec 7.5). With it the scheduled sync
-      # asks Garmin once a day whether it lets this server in, and Settings says so.
+      # The owner's Garmin Personal API key (spec 7.5). With it the scheduled Garmin
+      # job asks for a token once a day and fetches what is not here (spec 7.8).
       # Set for this service and nowhere else (backend/tests/test_settings.py).
+      # GARMIN_KEY_ENDS, the last day of that key, is typed into the Environment page
+      # beside it and is not listed here. Without it nothing warns that the key ends.
       - key: GARMIN_API_KEY
         sync: false
       # Render generates a random 256-bit value once and keeps it.

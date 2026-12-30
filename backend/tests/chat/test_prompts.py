@@ -14,6 +14,7 @@ from app.api.coach import NEWER_DRAFT, NO_SUCH_DRAFT
 from app.api.commands import EditedSession, SessionCommandSent
 from app.api.plan import NOT_A_BRIEF, WHY_TOO_LONG
 from app.api.planned import EditViolation
+from app.athlete.check_in import FEELS
 from app.chat import prompts
 from app.chat.numbers import holds_a_number, support_of
 from app.chat.prompts import COACH, NOTES_HEADING, instructions
@@ -21,7 +22,7 @@ from app.chat.sentences import ONE_BRIEF
 from app.chat.shown import about_line
 from app.chat.store import About, AboutKind
 from app.chat.tools import TOOLS
-from app.chat.tools.activity import ActivityResult
+from app.chat.tools.activity import ActivityResult, CheckInSaid
 from app.chat.tools.activity import Planned as ActivityPlanned
 from app.chat.tools.adaptation_report import (
     AdaptationReportResult,
@@ -439,6 +440,13 @@ def test_the_prompt_says_how_to_read_double_threshold_days() -> None:
         # Step A6 of stage 5: the run's and the swim's proposals, parts of the changes.
         ("run_proposal", []),
         ("swim_proposal", []),
+        # What the athlete said of a workout (pull request 4 of the check-in).
+        ("check_in", [ActivityResult]),
+        ("effort", [CheckInSaid]),
+        ("effort_min", [CheckInSaid]),
+        ("effort_max", [CheckInSaid]),
+        ("feel", [CheckInSaid]),
+        ("reasons", [CheckInSaid]),
     ],
 )
 def test_a_field_the_prompt_names_is_one_its_tool_sends(
@@ -488,12 +496,13 @@ def test_the_prompt_says_the_two_ways_to_shape_a_week() -> None:
     assert "change the coming week" not in COACH
     # Both tools' why is refused with a number, as propose_brief's (contract section 4).
     assert "Each draft takes a reason, why, so keep it short and plain, without numbers" in COACH
-    # Step C4, a correction of the checker's: only a brief's reason is stored with the
-    # week; a draft of sessions' reason is read on its card.
+    # A brief's reason is stored with the week. Since stage 4 a used draft's reason, of
+    # sessions or of a change, is stored with its change and the week's History shows it; the
+    # prompt says so since pull request 4 of the check-in (2026-12-29, the languages' R826).
     assert (
         "The reason of a brief is stored with the week and shown on Planning as yours; the"
-        " reason of a draft of sessions or of a change is read on its card and is not stored"
-        " with the change."
+        " reason of a draft of sessions or of a change is read on its card and, once the"
+        " athlete uses the draft, stored with the change and shown in the week's History."
     ) in COACH
     assert "stored with the week or the change" not in COACH
     assert "The tools refuse a number written in digits" in COACH
@@ -572,6 +581,26 @@ def test_the_prompt_quotes_the_fixed_words_of_a_line_that_points_at_a_workout(
 
     assert fixed.startswith("The athlete points at the ")
     assert f'"{fixed}"' in COACH
+
+
+def test_the_prompt_says_how_to_read_what_the_athlete_said_of_a_workout() -> None:
+    # Pull request 4 of the check-in: get_activity gives it, and the coach takes it as the
+    # athlete's word, never as a measurement nor as a sign of an illness or an injury.
+    paragraphs = COACH.split("\n\n")
+    (where,) = [at for at, one in enumerate(paragraphs) if "check_in" in one]
+    paragraph = paragraphs[where]
+    assert paragraphs[where - 1].startswith("The application's lines may open a user message,")
+    assert "get_activity gives it as check_in, null when they said nothing" in paragraph
+    feels = [re.search(rf"\b{one}\b", paragraph) for one in FEELS]
+    assert all(feels), feels
+    assert (
+        "effort, how hard it was, a whole number from effort_min, the easiest, to effort_max,"
+        " the hardest;"
+    ) in paragraph
+    # The scale's ends come from the result: a digit here would support itself in any reply.
+    assert not re.search(r"\d", paragraph)
+    assert "not a measurement" in paragraph
+    assert "Never read an illness or an injury out of it." in paragraph
 
 
 def test_the_prompt_quotes_the_editors_sentence_as_planning_shows_it() -> None:

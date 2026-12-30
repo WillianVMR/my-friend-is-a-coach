@@ -1,7 +1,7 @@
 """When Garmin's door is tried, and what came of each try (spec 7.5).
 
-At most one request in 23 hours: Garmin limits how often a key may ask, and one answer a
-day is what the test needs. So a try is written down before it is made. One that the host
+At most one request in 23 hours: Garmin limits how often a key may ask, and the token it
+gives lasts a day. So a try is written down before it is made. One that the host
 cut short stays without an outcome, and still counts as having asked.
 """
 
@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.db.locks import try_lock
 from app.db.models import GarminTry
-from app.ingestion.garmin import Answer
+from app.ingestion.garmin import Answer, Token
 
 # An hour short of a day, so that a daily run a little early is not left for the next one.
 BETWEEN_TRIES = timedelta(hours=23)
@@ -28,23 +28,25 @@ def try_once(
     key: SecretStr,
     *,
     now: datetime,
-    ask: Callable[[SecretStr], Answer],
-) -> None:
+    ask: Callable[[SecretStr], tuple[Answer, Token | None]],
+) -> Token | None:
     """Ask Garmin and keep what came of it, unless the last try is too recent or one is starting.
 
-    Nothing of the database is held while Garmin is asked. What `ask` raises leaves here,
-    and the try stays without an outcome.
+    Answers the token, which is not kept here: None when none was asked for, none was granted,
+    or its end cannot be read. Nothing of the database is held while Garmin is asked. What
+    `ask` raises leaves here, and the try stays without an outcome.
     """
     try_id = _begin(engine, account_id, now)
     if try_id is None:
-        return
-    answer = ask(key)
+        return None
+    answer, token = ask(key)
     with Session(engine) as session, session.begin():
         session.execute(
             update(GarminTry)
             .where(GarminTry.id == try_id)
             .values(outcome=answer.outcome, status_code=answer.status_code)
         )
+    return token
 
 
 def _begin(engine: Engine, account_id: uuid.UUID, now: datetime) -> uuid.UUID | None:

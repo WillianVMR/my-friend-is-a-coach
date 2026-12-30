@@ -81,6 +81,7 @@ import type {
   TriathlonLegs,
   FlagKind,
   GarminDoor,
+  GarminFetchShown,
   GarminTryShown,
   Goal,
   LoadSource,
@@ -1831,19 +1832,32 @@ const anythingIn = (sync: SyncState) =>
   sync.lastSucceededAt !== null || sync.backfill !== null
 
 /**
- * Scenes of the tries at Garmin's door, the last block of the Intervals.icu
+ * Scenes of Garmin's door and of the last fetch, the last block of the Intervals.icu
  * section. Open Settings with one in the address, `/settings?garmin=tries`; it
  * is read like `rides=` and goes with any of the other scenes.
  *
- *   (none)      no key is set: nothing of Garmin is shown
- *   waiting     a key is set and nothing has been tried yet
- *   tries       14 tries, one a day: 10 of the 13 that count were let in, two
- *               were refused, one got an unexpected answer (404), and one was
- *               cut before its answer
- *   wrong-key   two tries, both with a key Garmin does not accept, so none
- *               counts
+ *   (none)         no key is set: nothing of Garmin is shown
+ *   waiting        a key is set and nothing has been tried yet
+ *   tries          14 tries, one a day: 10 of the 13 that count were let in, two
+ *                  were refused, one got an unexpected answer (404), and one
+ *                  was cut before its answer; nothing was fetched yet
+ *   wrong-key      two tries, both with a key Garmin does not accept, so none
+ *                  counts
+ *   fetched        the last fetch went well: 9 workouts listed, 7 here already,
+ *                  1 from Garmin and 1 waiting
+ *   fetch-stopped  the last fetch was refused at its list, for too many
+ *                  requests, so its counts say nothing
+ *   key-ends       as fetched, with a key that ends in 10 days
  */
-const GARMIN_SCENES = ['none', 'waiting', 'tries', 'wrong-key'] as const
+const GARMIN_SCENES = [
+  'none',
+  'waiting',
+  'tries',
+  'wrong-key',
+  'fetched',
+  'fetch-stopped',
+  'key-ends',
+] as const
 type GarminScene = (typeof GARMIN_SCENES)[number]
 
 function garminSceneOf(referer: string | undefined): GarminScene {
@@ -1883,15 +1897,54 @@ const GARMIN_ANSWERS: Record<Exclude<GarminScene, 'none'>, GarminAnswer[]> = {
     LET_IN,
   ],
   'wrong-key': [WRONG_KEY, WRONG_KEY],
+  fetched: [LET_IN],
+  'fetch-stopped': [LET_IN],
+  'key-ends': [LET_IN],
 }
 
-/** One try a day, the last three hours ago, counted as the server counts. */
+const WENT_WELL: Omit<GarminFetchShown, 'at'> = {
+  ended: 'done',
+  counts_known: true,
+  listed: 9,
+  here_already: 7,
+  from_garmin: 1,
+  unread: 0,
+  waiting: 1,
+  added: 1,
+  days_filled: 2,
+}
+
+/** The last fetch of the scenes that have one. */
+const GARMIN_FETCHES: Partial<
+  Record<GarminScene, Omit<GarminFetchShown, 'at'>>
+> = {
+  fetched: WENT_WELL,
+  'fetch-stopped': {
+    ended: 'rate_limited',
+    counts_known: false,
+    listed: 0,
+    here_already: 0,
+    from_garmin: 0,
+    unread: 0,
+    waiting: 0,
+    added: 0,
+    days_filled: 0,
+  },
+  'key-ends': WENT_WELL,
+}
+
+/**
+ * One try a day, the last three hours ago, counted as the server counts, and
+ * the last fetch two hours ago.
+ */
 function garminDoor(scene: GarminScene): GarminDoor | null {
   if (scene === 'none') return null
   const tries = GARMIN_ANSWERS[scene].map((one, back) => ({
     at: new Date(Date.now() - 3 * 3_600_000 - back * 86_400_000).toISOString(),
     ...one,
   }))
+  const fetch = GARMIN_FETCHES[scene]
+  const endsSoon = scene === 'key-ends'
   return {
     granted: tries.filter((one) => one.outcome === 'granted').length,
     // Neither a wrong key nor a cut try says whether the server is let in.
@@ -1899,6 +1952,17 @@ function garminDoor(scene: GarminScene): GarminDoor | null {
       (one) => one.outcome !== null && one.outcome !== 'wrong_key',
     ).length,
     tries,
+    fetch:
+      fetch === undefined
+        ? null
+        : {
+            at: new Date(Date.now() - 2 * 3_600_000).toISOString(),
+            ...fetch,
+          },
+    key_ends: endsSoon
+      ? new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10)
+      : null,
+    key_warning: endsSoon ? 'soon' : null,
   }
 }
 
@@ -17351,7 +17415,7 @@ const SENT_TO_PROVIDER = [
   "When it reads a week: the planned sessions with their titles, times, lengths and loads, the activities done with their names, lengths, distances and loads, the week's sums, whether a generated week was changed by hand and the rules it breaks, each planned session's place in a double threshold day, who made it as it stands and whether the coach wrote it, each planned session's class and the activity that carried it out, each activity's session or that nothing planned it, and in the week that holds today your readiness: its verdict, the day judged, its sentence and which of sleep, HRV and resting heart rate are flagged, never their values.",
   "When it reads a planned session: its title, day, steps and targets, the heart rate ceiling of a step that has one, its template and level, its place in a double threshold day, why it was planned, whether the coach wrote it and the purpose it gave, the thresholds it was made with, the run's LTHR among them when the plan read it, and what was done against it: the activity that carried it out with its name, length and load, its time and load against the session's and its class, and for a key session how much of its work was in, below and above its target range and whether your heart rate went over its ceiling, or that it was missed.",
   "When it reads your plan: its phases, each week's kind and target load, your event's name and day, the other events it read and those of its generated week with their days, priorities and lighter days, what the plan was made from, your own split if it was made with one, whether your event changed since, the brief its generated week was made with, who filled it and the reason given, the double threshold days you wished of that week that it does not hold, the sport of a marker goal's focus on a phase and on that week, whether it is the goal's test week with the test planned or left out, and whether the week Generate makes now is planned and changed by hand.",
-  'When it reads an activity: its name, device, lengths, distance, average heart rate and power, its loads and the thresholds behind them, its copies, and the planned session it carried out with its title, length, load and class, or that nothing planned it.',
+  'When it reads an activity: its name, device, lengths, distance, average heart rate and power, its loads and the thresholds behind them, its copies, what you said of the workout in its check-in (the effort, how it felt and the reasons you ticked), and the planned session it carried out with its title, length, load and class, or that nothing planned it.',
   "When it reads a weekly adaptation report: the week judged, its load against its target, each planned session with its title, length, load and class and the activity that carried it out, the activities nothing planned, the changes for the next week each with its rule's sentence, the FTP, threshold pace and CSS proposals that stand, and the level of each key template, with whether each session of its run counted and why, a session you rated 9 or 10 for effort among them, and never the effort, how it felt or the reasons themselves.",
   'When it reads your training load: the daily load, fitness, fatigue, form and ramp of a period of at most 180 days.',
   "When it reads the methodology: the chosen methodology's file, with what it is meant for, its phases, distribution, templates with the distance each is for and whether it is its sport's long session, double threshold days, rules and sources.",
@@ -17362,6 +17426,7 @@ const SENT_TO_PROVIDER = [
   "When it drafts a change of a week through the editor: the commands it chose with its reason, and the week before and after them, with each session's day, time, title, length and load, the week's sums, fitness, fatigue and form, and the rules it breaks. Nothing is stored until you apply the change.",
   "Never sent: activity streams, GPS positions, your name, Intervals.icu's ids, your password or your Intervals.icu API key.",
   'Never sent: the values of your sleep, HRV and resting heart rate; only the readiness verdict worked out from them, and which of them are flagged, is sent.',
+  'Never sent: what you logged as taken during a workout and how your gut felt, and when you answered its check-in.',
   'Not read at all yet: your heart-rate weighting.',
 ]
 

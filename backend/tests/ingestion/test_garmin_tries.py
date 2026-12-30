@@ -14,7 +14,7 @@ from sqlalchemy.pool import QueuePool
 
 from app.db.locks import try_lock, wait_for_lock
 from app.db.models import Account, GarminTry
-from app.ingestion.garmin import Answer
+from app.ingestion.garmin import Answer, Token
 from app.ingestion.garmin_tries import TRIES_SHOWN, last_tries, try_once
 
 pytestmark = pytest.mark.db
@@ -22,6 +22,7 @@ pytestmark = pytest.mark.db
 NOW = datetime(2026, 12, 24, 9, 0, tzinfo=UTC)
 KEY = SecretStr("made-up-garmin-key")
 GRANTED = Answer("granted", 200)
+TOKEN = Token(SecretStr("made-up-token"), NOW + timedelta(days=1))
 
 type Kept = tuple[datetime, str | None, int | None]
 
@@ -29,15 +30,16 @@ type Kept = tuple[datetime, str | None, int | None]
 class Garmin:
     """Stands for the request: answers one thing, and counts how often it was asked."""
 
-    def __init__(self, answer: Answer | Exception = GRANTED) -> None:
+    def __init__(self, answer: Answer | Exception = GRANTED, *, token: Token | None = None) -> None:
         self.answer = answer
+        self.token = token
         self.keys: list[SecretStr] = []
 
-    def __call__(self, key: SecretStr) -> Answer:
+    def __call__(self, key: SecretStr) -> tuple[Answer, Token | None]:
         self.keys.append(key)
         if isinstance(self.answer, Exception):
             raise self.answer
-        return self.answer
+        return self.answer, self.token
 
 
 def an_account(engine: Engine, name: str = "owner") -> uuid.UUID:
@@ -67,6 +69,18 @@ def test_a_first_try_is_kept_with_what_came_of_it(engine: Engine, account_id: uu
 
     assert garmin.keys == [KEY]
     assert kept(engine) == [(NOW, "granted", 200)]
+
+
+@pytest.mark.parametrize("token", [TOKEN, None])
+def test_the_token_is_handed_back_or_none_when_its_end_cannot_be_read(
+    engine: Engine, account_id: uuid.UUID, token: Token | None
+) -> None:
+    assert try_once(engine, account_id, KEY, now=NOW, ask=Garmin(token=token)) == token
+    assert kept(engine) == [(NOW, "granted", 200)]
+
+    # Nothing is handed back while the next one waits.
+    soon = NOW + timedelta(hours=1)
+    assert try_once(engine, account_id, KEY, now=soon, ask=Garmin(token=TOKEN)) is None
 
 
 def test_a_try_that_nothing_answered_has_no_status(engine: Engine, account_id: uuid.UUID) -> None:
@@ -115,13 +129,13 @@ def test_a_try_cut_before_its_answer_counts_as_one(engine: Engine, account_id: u
 def test_nothing_is_held_open_while_garmin_is_asked(engine: Engine, account_id: uuid.UUID) -> None:
     seen: list[list[Kept]] = []
 
-    def ask(_: SecretStr) -> Answer:
+    def ask(_: SecretStr) -> tuple[Answer, Token | None]:
         assert isinstance(engine.pool, QueuePool)
         assert engine.pool.checkedout() == 0
         with engine.connect() as other:
             assert try_lock(other, "garmin-try", account_id)
         seen.append(kept(engine))
-        return GRANTED
+        return GRANTED, None
 
     try_once(engine, account_id, KEY, now=NOW, ask=ask)
 

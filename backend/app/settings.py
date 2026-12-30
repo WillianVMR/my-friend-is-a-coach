@@ -6,6 +6,7 @@ win over it.
 """
 
 import re
+from datetime import date
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal, Self, get_args
@@ -83,13 +84,17 @@ class Settings(BaseSettings):
     # Personal API key for Intervals.icu (spec 7.1). Optional: the application
     # starts without it, and what needs it says that it is missing.
     intervals_api_key: SecretStr | None = None
-    # What the Intervals.icu keys typed on Settings are encrypted with (spec 5.6).
-    # Optional: until it is set the server stores no key, and everything else works.
-    # Changed or lost, the stored keys no longer open and are typed again.
+    # What the Intervals.icu keys typed on Settings, and the day's Garmin token, are
+    # encrypted with (spec 5.6). Optional: until it is set the server stores neither, and
+    # everything else works. Changed or lost, the stored keys no longer open and are typed
+    # again.
     credentials_key: SecretStr | None = Field(default=None, min_length=32)
     # The owner's Garmin Personal API key (spec 7.5). Optional: with it, the scheduled
-    # sync asks Garmin for a token once a day, to learn whether Garmin lets this server in.
+    # Garmin job asks for a token once a day and fetches with it (spec 7.8).
     garmin_api_key: SecretStr | None = None
+    # The last day of that key, as Garmin gave it. Optional: without it nothing says when
+    # the key ends.
+    garmin_key_ends: date | None = None
     # Writes to Intervals.icu (events on the athlete's calendar, spec 14.2) are
     # refused unless this is true. It is off by default so that nothing but
     # production can put anything on the athlete's calendar. Nothing sets it yet:
@@ -167,10 +172,10 @@ class Settings(BaseSettings):
     def _empty_means_not_set(cls, value: object) -> object:
         return None if value == "" else value
 
-    @field_validator("garmin_api_key", mode="before")
+    @field_validator("garmin_api_key", "garmin_key_ends", mode="before")
     @classmethod
     def _stripped_and_empty_means_not_set(cls, value: object) -> object:
-        """The key is pasted by hand, and may bring a space or a line break along."""
+        """Both are pasted by hand, and may bring a space or a line break along."""
         return value.strip() or None if isinstance(value, str) else value
 
     @field_validator("password_hash")
