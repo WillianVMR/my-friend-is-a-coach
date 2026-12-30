@@ -1804,6 +1804,10 @@ panel over the month, and the Calendar stays marked in the navigation.
     recording.", on its own clock, pauses included; and a table, "The two halves of the
     steady part", with the average power and the average heart rate of the first and the
     second. It is not judged: no limit, no color, no word of good or bad (8.10).
+  - **Beside a number**, and only there, one fixed sentence of the page's own stands before the
+    table: "The app works this number out its own way, so it may differ from the decoupling
+    Intervals.icu shows for the same ride." It compares nothing, and Intervals.icu's number is
+    not shown (8.10, R680).
   - **Not measured**, it is the heading and the server's one sentence of why (16).
   - **Of a ride that carried out a benchmark**, the steady part is the benchmark's steady hour
     where the recording holds it whole (8.10), so the page and Statistics (4.3) say one number.
@@ -8147,8 +8151,11 @@ The command says how many records hold both, prints neither value, and works wit
 
 **It was run for the first time on 2026-12-29**, with parts 1 to 4 alone. Parts 5 and 6 were
 added after that run and because of it, and the athlete ran the command with them later that
-day. Part 7 was added after that second run and because of it, and has not been run on real
-training. The counts of both runs, and what they settle, are in 8.10.
+day. Part 7 was added after that second run and because of it. The athlete ran the command with
+it on 2026-12-29 too, the third run, from the code of `development` at commit `0df7193b`: of 132
+rides asked, 6 were measured, 3 of them within 1 point of Intervals.icu's number, none over 1 to
+2, 2 over 2 to 5 and 1 over 5, and 2 of the 6 of opposite signs. The counts of the three runs,
+and what they settle, are in 8.10.
 
 **Measured on 2026-11-30**, on the local copy of a year of trainer rides:
 
@@ -8403,7 +8410,7 @@ within it.
 
 **No source gives any of the limits.** The cool-down of 0 leaves nothing out. The other five
 are defaults until the athlete accepts each of them, which has not happened (R666). The counts
-of the two runs, below, settle none of them.
+of the three runs, below, settle none of them.
 
 - **Plain mean power**, not normalized power. It is how Intervals.icu describes its own, so
   ours can be held against theirs; TrainingPeaks uses normalized power. On a stretch this
@@ -8428,7 +8435,8 @@ and not from the 600th second to the end of the ride. The other limits are the d
   does not measure another stretch in its place.
 - **Any other activity is as before**, a benchmark whose hour is not whole included, whose page may
   then give the number of the usual stretch while Statistics says it was cut short.
-- This is a ruling of the checker's, which the athlete has not reviewed (R836).
+- This is a ruling of the checker's, which the athlete accepted on 2026-12-29, as built. It can be
+  changed if real rides show it is wrong (R836).
 
 **The first run of the check.** The command of 8.8 was run on 2026-12-29 by another working
 session of this project, called lane A, and not by the athlete. It read the local development
@@ -8519,8 +8527,40 @@ What they do not settle:
   and it is not shown to be theirs.
 - **The value of any limit.**
 
-Part 7 of the command (8.8) is there for the comparison that matters to a benchmark, the steady
-rides. It needs a third run, which is the athlete's.
+Part 7 of the command (8.8) was added for the comparison that matters to a benchmark, the steady
+rides.
+
+**The third run.** The athlete ran the command themselves on 2026-12-29, with part 7 in it, from
+the code of `development` at commit `0df7193b`. Only part 7's counts are recorded here. What the
+other parts printed in that run is not recorded, so nothing is said of whether it changed.
+
+Part 7 asks every ride with a time, a power and a heart-rate stream whose record names both
+lengths. A ride is measured when it passes our default limits with the record's two lengths left
+out in place of our ten minutes. Rides asked: 132. Measured: 6. Ours against theirs on those, in
+points whatever the sign of the difference:
+
+| Compared | Within 1 | Over 1 to 2 | Over 2 to 5 | Over 5 | Of opposite signs |
+|---|---|---|---|---|---|
+| 6 | 3 | 0 | 2 | 1 | 2 |
+
+What follows is the checker's reading of these counts, not the athlete's:
+
+- **Six rides are too few to conclude anything.** As far as they go, they are not agreement:
+  half of them differ by more than 2 points and two have opposite signs. So the difference is
+  not confined to rides that are not steady (R680).
+- **Whether our formula is Intervals.icu's is still open.** Ours follows the definition written
+  above. It is not shown to be wrong, and it is not shown to be Intervals.icu's number.
+- **None of the five limits is settled**: `WARM_UP_SECONDS`, `KEPT_SECONDS_MIN`,
+  `MISSING_SHARE_MAX`, `HALVES_APART_MAX` and `VARIABILITY_MAX` stay defaults the athlete has
+  not accepted (R666). The checker proposes that they stay as they are.
+- **No part of the command measures a benchmark's steady hour.** The page of an activity that
+  carried out a benchmark does, since step B3 (above, and 10.8), so these counts say nothing of
+  that number.
+
+One question was asked of the athlete: whether the page of an activity should say, in one fixed
+sentence under Steady work, that its decoupling may differ from the number Intervals.icu shows.
+The checker recommended adding it, and the athlete answered on 2026-12-29: add it. The page says
+it since that step (4.1, 17). Our formula is still not verified against theirs (R680).
 
 ---
 
@@ -13647,7 +13687,8 @@ good or bad.
   athlete's series on the FTP and at the watts of the steady part the session was stored with
   (`steady_part`, which the page of the session reads too), it is the one started latest on or
   before the session's day. A series that has ended still takes one. With no such series the
-  benchmark belongs to none and is listed apart (R834).
+  benchmark belongs to none and is listed apart. The athlete accepted this on 2026-12-29, as built
+  (R834).
 - **Where the steady hour lies** (`steady_hour`). It is the session's one work step as the measuring
   of a key session places it on a recording (`measure` in `app/adaptation/measured.py`, 13.1): the
   stretch of the step's length with the greatest sum of power, the earliest of equal ones, on
@@ -13657,8 +13698,9 @@ good or bad.
 - **On the line** (`ridden`): the hour is whole and measured, and the mean power of each of its two
   halves is within `HELD_WITHIN`, 3%, of the session's stored watts, both ends inside, compared
   before any rounding. Both halves, and not the hour's mean alone, so that an hour that takes in
-  part of the warm-up or of the cool-down is more often told. **No source gives the 3%, and the
-  athlete has not accepted it** (R833).
+  part of the warm-up or of the cool-down is more often told. **No source gives the 3%.** The
+  athlete accepted it on 2026-12-29, as built, and it can be changed if real rides show it is wrong
+  (R833).
 - **Off the line otherwise**, with one sentence, the first of these that holds:
 
   | When | Name | Sentence |
@@ -13677,7 +13719,7 @@ good or bad.
   alone. In a longer one a steady part that ended early still has an hour placed, which takes in
   some of the warm-up or of the cool-down. A half off its watts, or a power not steady, then tells
   most such rides, with the sentence of that and not "cut short". One short by a few minutes can
-  still be on the line (R835).
+  still be on the line. The athlete accepted this on 2026-12-29, as built (R835).
 
 Tested on made-up rides with each value worked out by hand: each case, the order pair by pair, the 3%
 on both sides and on the bound, the choice of the series, and an hour moved by a stop before it.
@@ -31516,6 +31558,22 @@ its part 7 (8.8), which holds the two together on the rides that are steady by o
 over the lengths each record names. Nothing an athlete sees changed, and no limit is settled
 (R666). The next run is the athlete's.
 
+**The third run of the check.** Recorded on `benchmarks/third-run`, in the documents alone. The
+athlete ran the command with part 7 in it on 2026-12-29, and that part's counts are recorded in
+8.10: 6 of the 132 rides asked were measured, too few to conclude anything, and as far as they go
+they are not agreement. No limit is settled (R666). Whether the page of an activity should say
+that its decoupling may differ from the number Intervals.icu shows was asked of the athlete,
+who answered the same day: add it (R680, the next step).
+
+**The sentence that the two may differ.** Built on 2026-12-29 on
+`benchmarks/decoupling-sentence`, in the frontend alone. Where Steady work
+shows a number, the page says in one fixed sentence that it may differ from the decoupling
+Intervals.icu shows for the same ride (4.1), in the three languages. The athlete approved that
+there be a sentence; its wording is the checker's. The server, the rule and its limits are as
+they were, and our formula is still not verified against theirs (R680). The same branch
+records that the athlete accepted four rulings of step B3 that day (R833 to R836, below), with no
+change of code for them.
+
 ### The benchmark rides
 
 The rest of the lane that began with Steady work (above): the same easy ride every few weeks at
@@ -31574,9 +31632,11 @@ of the coach gains a field. Risks R833 to R840, in
 - **In the mock**, `/statistics?benchmark=` takes the scenes of Settings' series: `none` and `no-ftp`
   have no series; `running` one, with a ride off the line for its watts; `moved` two to choose from,
   and a ride of no series; `changed` one whose rides are all off the line.
-- **Rulings of the checker**, which the athlete has not reviewed: that the page of a benchmark's
-  activity measures the steady hour (R836); that each half must hold the watts, and not the hour's mean
-  alone; and what ties a ride to its series (R834).
+- **Rulings of the checker**, which the athlete accepted on 2026-12-29, as built: that the page of a
+  benchmark's activity measures the steady hour (R836); that each half must hold the watts within 3%,
+  and not the hour's mean alone (R833); what ties a ride to its series (R834); and that "cut short" is
+  said only of a recording shorter than the steady part (R835). Each can be changed if real rides show
+  it is wrong.
 
 **Not done:**
 
@@ -31585,10 +31645,8 @@ of the coach gains a field. Risks R833 to R840, in
 
 **What stays the athlete's:**
 
-- **Every number.** The 3% (R833), those of the file (9.10, R681) and the limits of decoupling (8.10,
-  R666). None is accepted by being built.
-- **Whether the page should say that Intervals.icu's own decoupling may differ** (R680), asked and not
-  answered.
+- **The numbers of the file** (9.10, R681) and the limits of decoupling (8.10, R666). None is accepted
+  by being built.
 - **The wording** in the three languages, the sentence on effort included (R838, R839).
 
 ### Fuelling
