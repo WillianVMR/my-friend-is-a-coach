@@ -13439,7 +13439,8 @@ plan on 2026-12-30 with four picks, each as recommended: every recovery week (pi
 latest day that fits, with no key session the day before (pick 2); a week with no day for it is
 built without it, and one fixed sentence says so (pick 3); and the easy rides' least is not
 applied to it (pick 4, R770). A point marked "ruling A" to "ruling F" is the checker's, made
-after a measurement on made-up athletes, and **the athlete has not reviewed it**. Every rule of
+after a measurement on made-up athletes, and **the athlete has not reviewed it, but for ruling C and
+the weeks of ruling F's athlete**, both settled by them on 2026-12-30 (11.3). Every rule of
 the ride for the planner is `app/planner/benchmarks.py`, pure, which the week builder and the
 plan ask; none writes one again.
 
@@ -13489,7 +13490,7 @@ How it is done:
   `LEFT_OUT`, one for every cause (R859): "This recovery week has no room for the benchmark ride,
   so it is planned without it."
 
-The checker's rulings, none reviewed by the athlete:
+The checker's rulings, not reviewed by the athlete but where one says so:
 
 - **A: the ride never costs a key session.** The plan approved it in place of easy riding, and the
   builder left to itself sometimes dropped a key session to make room. The rule decides often, and
@@ -13499,7 +13500,9 @@ The checker's rulings, none reviewed by the athlete:
   (`place_keys`' `closed_days`) and none of its windows is an easy slot (R852).
 - **C: only key sessions are kept off the day before.** That day is closed to them in the search
   too, so a week is not lost because the search happened to put one there. A long ride or any other
-  easy session may stand there, and the day is made lighter in no other way (R856).
+  easy session may stand there, and the day is made lighter in no other way. Kept as built by the
+  athlete's choice of 2026-12-30, with the other option before them, "Keep the long ride off the day
+  before" (11.3, R856).
 - **D: the ride may be the longest ride of its week, and is never called long.** Beside one other
   easy ride it is that ride that is called long, even a short one, and `W-LONG` then applies its
   share where the week without the benchmark had one ride. The latest day may be the day of the
@@ -13510,7 +13513,7 @@ The checker's rulings, none reviewed by the athlete:
   about 97 in her first recovery week, whose key session is a swim, and about 136 in her second,
   whose key session is a ride; for a usual week of the bike alone, about 140 (R855).
 - **F: the reference athlete's small week is an honest one**: no rule is bent to have a week that
-  leaves the ride out (11.3, R858).
+  leaves the ride out. The athlete accepted her weeks on 2026-12-30 (11.3, R858).
 
 What it does not hold:
 
@@ -15729,7 +15732,12 @@ as a plan does.
   the ride where it stands or that it was left out. Her fixture changes only when what the builder
   makes of the benchmark ride, or of the triathlete, is meant to change, and the athlete then reviews
   her weeks again.
-- **The athlete has not read her weeks yet.** Nothing of the step is merged before.
+- **Accepted by the athlete** on 2026-12-30, as built: "Yes, they read right". Before them were both of
+  her recovery weeks, and what the same athlete's week is at the triathlete's own load, with the long
+  ride of 120 minutes on the Saturday before the benchmark and only key sessions kept off that day.
+  The other options were "Keep the long ride off the day before" and "Something else is wrong". So
+  ruling C stands by their choice too (R856). The answer covers nothing else: rulings A, B, D and E
+  were not put to them.
 
 ### 11.4 Conformance in the product
 
@@ -32425,8 +32433,10 @@ was, and no tool of the coach gains a field. Risks R851 to R860, in
   answer: the builder at times dropped a key session to make room, the ride's day at times held
   another session, and the ride is often the longest of its week. It does not settle how often a real
   athlete's recovery week has room.
-- **Rulings of the checker**, A to F (10.2), which the athlete has not reviewed (R851 to R853, R855,
-  R856, R858).
+- **Rulings of the checker**, A to F (10.2). The athlete has not reviewed A, B, D and E (R851 to R853,
+  R855); C and the weeks of F's athlete are settled (next point).
+- **The sixteenth athlete's weeks**, accepted by the athlete on 2026-12-30 as built, "Yes, they read
+  right", with keeping the long ride off the day before as the option not taken (11.3, R856, R858).
 - **Proved.** With no benchmark asked, the weeks and plans drawn by the strategies of before, built
   by the code of `origin/development` and by this one, are the same byte for byte, and so are the
   fifteen reference fixtures of before. Properties hold that a week is never refused because of the
@@ -32447,10 +32457,8 @@ was, and no tool of the coach gains a field. Risks R851 to R860, in
 
 **What stays the athlete's:**
 
-- **To read the sixteenth reference athlete's weeks** (11.3, R858). Nothing of the step is merged
-  before.
-- **The rulings above**, and whether a small week should go above its target for the ride, the other
-  answer to pick 3 (R855).
+- **The rulings above not reviewed**, A, B, D and E, and whether a small week should go above its
+  target for the ride, the other answer to pick 3 (R855).
 
 **Step B4, part 2: Generate reads the series.** Built on 2026-12-30 on `benchmarks/generate`, cut
 from part 1's branch, under the plan the athlete approved that day. While a series runs, Generate
@@ -32491,7 +32499,8 @@ of the coach's package (`app/chat`) changed. Risks R871 to R878, and R859 and R8
 **What stays the athlete's:**
 
 - **The sentence in the three languages** (R875), and Planning's screen in the mock.
-- **The four rulings above**, and those of part 1 (R851 to R853, R855 to R860).
+- **The four rulings above**, and those of part 1 not reviewed (R851 to R853, R855), with what
+  R857, R859 and R860 leave open.
 - **Whether a second ride in one week should be refused or warned** (R878).
 - **The numbers of the benchmarks' file**, still a proposal (9.10, R681), and the Verify of its text at
   the first publish of a ride (14.3, R682).
