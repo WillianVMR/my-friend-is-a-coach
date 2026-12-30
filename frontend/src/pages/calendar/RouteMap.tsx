@@ -5,6 +5,7 @@ import {
   latLngBounds,
   map as leafletMap,
   marker,
+  point,
   polyline,
   svg,
   tileLayer,
@@ -68,9 +69,7 @@ export function RouteMap({
     if (element === null) return
     const made = drawOn(element, route, places, words)
     setMap(made)
-    return () => {
-      made.remove()
-    }
+    return () => removeForGood(made)
   }, [places, route, words])
 
   useEffect(() => {
@@ -107,18 +106,18 @@ export function RouteMap({
     }
     const move = (event: PointerEvent) => {
       if (event.pointerType !== 'mouse' || event.buttons !== 0) return
-      const point = nearest(event)
-      if (point === null) return letGo()
+      const index = nearest(event)
+      if (index === null) return letGo()
       chosen.current = true
-      onChoose(point, 'mouse')
+      onChoose(index, 'mouse')
     }
     const leave = (event: PointerEvent) => {
       if (event.pointerType === 'mouse') letGo()
     }
     // The map's own click, which a drag and the buttons on it do not make.
     const tap = ({ originalEvent }: { originalEvent: MouseEvent }) => {
-      const point = byMouse.current ? null : nearest(originalEvent)
-      if (point !== null) onChoose(point, 'touch')
+      const index = byMouse.current ? null : nearest(originalEvent)
+      if (index !== null) onChoose(index, 'touch')
     }
     element.addEventListener('pointerdown', down)
     element.addEventListener('pointermove', move)
@@ -225,8 +224,8 @@ function drawOn(
   draw(places, styles.line!, 'route')
   for (const climb of climbs) draw(climb, styles.climb!, 'climb')
 
-  const placeOf = (point: number | null) =>
-    point === null ? null : (places[point] ?? null)
+  const placeOf = (index: number | null) =>
+    index === null ? null : (places[index] ?? null)
   const start = placeOf(route.first_point)
   const finish = placeOf(route.last_point)
   // One name goes above its mark and the other below, so they never meet.
@@ -242,6 +241,25 @@ function drawOn(
     map.on('unload', () => observer.disconnect())
   }
   return map
+}
+
+/**
+ * Removes a map so that nothing it had still to do throws.
+ *
+ * Leaflet 1.9.4 leaves some of its timers and frames running: the turn of the
+ * wheel it takes 40 ms later, the end of a zoom, the start of a glide after a
+ * drag, and the last frame of a pinch. Each then moves a map whose pane is gone.
+ * So a removed map takes a move and does nothing. `_resetView` and `_getMapPanePos` are private
+ * to Leaflet: the tests of a page left while the map moves hold them.
+ */
+function removeForGood(map: LeafletMap) {
+  map.remove()
+  const still = () => map
+  Object.assign(map, {
+    panBy: still,
+    _resetView: still,
+    _getMapPanePos: () => point(0, 0),
+  })
 }
 
 /** On a loop all three stand on one place: each fits inside the one under it. */
