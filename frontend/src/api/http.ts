@@ -39,13 +39,15 @@ export class NetworkError extends Error {
  * it, which fails it as no answer at all (`NetworkError`): the caller that
  * aborted knows why. Every request says which language the screen is in, so
  * the server can word its answer in it. A body is sent as JSON, except a
- * file's bytes, which go as they are.
+ * file's bytes, which go as they are. `cache` says how the browser's own cache
+ * is used, where its usual way will not do.
  */
 export async function request(
   method: 'GET' | 'POST' | 'PUT' | 'DELETE',
   path: string,
   body?: unknown,
   signal?: AbortSignal,
+  cache?: RequestCache,
 ): Promise<Response> {
   const bytes = body instanceof Blob
   let response: Response
@@ -65,6 +67,7 @@ export async function request(
       },
       body: bytes || body === undefined ? body : JSON.stringify(body),
       signal,
+      cache,
     })
   } catch {
     throw new NetworkError()

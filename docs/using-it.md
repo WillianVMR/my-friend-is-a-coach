@@ -386,6 +386,11 @@ here. An account that has never saved one keeps English names there, whatever th
 you save another language, the coming sessions whose names change are sent again at the next publish,
 the daily one included, over anything you edited by hand on them in Intervals.icu.
 
+## A new version
+
+When a newer version of the application is out, a tab left open says so above the title of the screen the
+next time you come back to it: press **Reload** when nothing you typed is still unsaved.
+
 ## Thresholds
 
 The **Settings** screen keeps your thresholds, a group per sport: the bike's FTP,

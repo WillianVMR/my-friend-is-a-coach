@@ -1,0 +1,53 @@
+/*
+ * One line, as tall as the space a page keeps above its title (.main in
+ * AppShell.module.css): nothing is under it and nothing makes room for it.
+ */
+.notice {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  height: var(--space-above);
+  padding: 0 1.25rem;
+  font-size: 0.8125rem;
+  white-space: nowrap;
+}
+
+.notice::before {
+  content: '';
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--buoy);
+}
+
+.reload {
+  align-self: stretch;
+  padding: 0 0.5rem;
+  border: 0;
+  background: none;
+  color: var(--lane);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+.reload:hover {
+  color: var(--lane-deep);
+}
+
+/* The band is no taller than the line: a ring outside would run into the title. */
+.reload:focus-visible {
+  outline-offset: -2px;
+}
+
+@media (min-width: 48rem) {
+  .notice {
+    padding: 0 2rem;
+    font-size: 0.875rem;
+  }
+}
