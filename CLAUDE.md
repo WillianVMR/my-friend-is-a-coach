@@ -151,8 +151,8 @@ both sides on every push.
   window), and a refused sync is remembered as the last failed attempt, in words
   (`last_error`) and as data (`last_refusal`). Do not give the sync a way to accept
   deletions: that is the history import's.
-- Garmin is reached only through `app/ingestion/garmin.py` (spec 7.5, 7.8). The server so
-  far asks for a token and throws it away, to learn whether Garmin lets it in.
+- Garmin is reached only through `app/ingestion/garmin.py` (spec 7.5, 7.8). The Garmin job
+  asks for the day's token and fetches with it.
   - Garmin's data is read only through `GarminReads`: the fields it names and nothing else
     of an answer, one request a second, never sent again.
   - `app/ingestion/garmin_tries.py` alone writes `garmin_try`: at most one request in 23
@@ -162,8 +162,20 @@ both sides on every push.
   - `python -m app.ingestion.garmin_check` reads the key from the owner's Mac keychain
     (`app/ingestion/keychain.py`) and from nowhere else. It asks for real training: a person
     runs it, never a test, CI or you.
-  - The try ends the sync job and never changes its answer. A test that sets the key and
-    calls the job must replace `app.state.ask_garmin`.
+  - The Garmin job answers 204 whatever Garmin answered, and 500 for a fault of ours. The
+    sync job asks Garmin nothing.
+  - Only `app/ingestion/garmin_token.py` reads or writes `garmin_connection`: the day's
+    token, sealed under its own purpose (`garmin_token`).
+  - Only `app/ingestion/garmin_fetch.py` writes `garmin_fetch`, and a run erases and hides
+    nothing and marks nothing as gone. But for a file too large, or one that came and cannot
+    be read, no workout is given up on Garmin's first answer, whatever it was: only once runs
+    stopped at it on three different UTC dates and at least 48 hours from the first to the
+    last. A fault of our own storing never counts toward it.
+  - The kept token is thrown away the moment Garmin answers with a limit or a refusal, before
+    anything else of the run, and nothing asks Garmin before the next day's request.
+  - A test that calls the Garmin job replaces `app.state.ask_garmin` and
+    `app.state.open_garmin` with a stand-in (`tests/ingestion/fake_garmin.py`); without that
+    the call, and then the test, fails.
 - FIT files are read only through `app/ingestion/fit.py` (spec 7.6), the one module that
   imports `fitdecode`.
   - Positions are never read from a file.
@@ -181,13 +193,19 @@ both sides on every push.
   - Only an upload can be erased, by `DELETE /activities/{id}`. An activity of
     Intervals.icu never is.
   - A Garmin workout is stored only through `garmin_take.take_file`, and only one `wanted`
-    answered: a workout that stored training already covers is never downloaded.
+    answered: a workout that stored training already covers is never downloaded. Training
+    known to hold no recording covers nothing.
   - A Garmin workout is hidden, never erased, so a fetch does not bring it back. A stored
     activity marked deleted covers nothing: a workout deleted at Intervals.icu comes back
     from Garmin.
-  - Whether stored training covers a Garmin workout is `garmin_take.wanted`'s alone: it
-    shares enough time (`dedup.share_enough`), or starts within 5 minutes and shares some.
-    Change the rule for copies and you change what is downloaded.
+  - Whether stored training covers a Garmin workout is `garmin_take.sort_out`'s alone: it is
+    not known to hold no recording, and it shares enough time (`dedup.share_enough`) or starts
+    within 5 minutes and shares some. Change the rule for copies and you change what is
+    downloaded.
+  - "Known to hold no recording" is `streams.without_recording` alone: its streams were
+    refused, or were read and none is stored. A recording not asked for yet is not known to
+    hold none. What is downloaded from Garmin and which copy counts both read it, so
+    whatever writes `streams_error`, `streams_fetched_at` or a channel changes both.
   - A file is read, for an upload and for a fetch, through `reading.read_file`
     (`app/ingestion/reading.py`), under its one lock and limit.
 - `wellness_day.from_garmin` says which values Garmin filled. Only `garmin_days.fill_days`
@@ -224,7 +242,10 @@ both sides on every push.
   that differ replace the swim's rows whole. The CSS proposed from laps reads them (`app/athlete/css_laps.py`).
 - Copies of one workout (`app/ingestion/dedup.py`, spec 7.3): the rules are a pure
   function of stored fields, applied to the athlete's whole history at the end of
-  every reconciliation, and they write only what differs. Anything that sums or
+  every reconciliation, and they write only what differs.
+  After the athlete's choice, a copy that holds a recording comes before one known to hold
+  none (`streams.without_recording`); one not asked for yet ranks as holding one.
+  Anything that sums or
   ranks activities filters on `Activity.counts` (canonical and not deleted), never on
   `deleted_at` alone.
 - The athlete's choices about copies (`dedup_choice`) are an input to those rules,
@@ -1904,8 +1925,9 @@ both sides on every push.
 - A read or a write by an id from the caller is held to the session's athlete, and
   another athlete's row answers "not found", as one never stored does. Test it with
   two accounts: `tests/accounts.py` (the fixtures `two` and `make_two`).
-- What has no session: a job walks the accounts (`app/api/jobs.py`), and a command works
-  for the owner's athlete (`app.auth.accounts.owner_athlete_id`), which no route uses.
+- What has no session: a job walks the accounts (`app/api/jobs.py`), but for the Garmin job,
+  which works for the owner's alone, and a command works for the owner's athlete
+  (`app.auth.accounts.owner_athlete_id`), which no route uses.
   Below the routes nothing finds an athlete: it is handed one.
 - Locks are an athlete's own: take them through `app/db/locks.py`, with the work's
   name and the athlete's id, never by an advisory lock of your own.
@@ -2022,7 +2044,8 @@ both sides on every push.
 - Job routes (`app/api/jobs.py`, spec 5.5) depend on
   `app.auth.job.require_job_secret` instead, never on the session, and the job
   secret opens nothing else. A job works inside the request and answers with a
-  status and no body, on failure too: its caller's log is public. It walks the declared
+  status and no body, on failure too: its caller's log is public. The Garmin job walks no
+  accounts and works for the owner's alone. Any other job walks the declared
   accounts one after the other, the one synced longest ago first, and starts no further
   one after `WALK_SECONDS`; one account's failure does not stop the next, and the answer
   is the first failure's status, 204 without one. Keep `WALK_SECONDS` well under
@@ -2996,8 +3019,9 @@ both sides on every push.
   scenes of the history, `/settings?history=...`, next to those of the rides, and
   the two combine in one address (the list is above `HISTORIES` in
   `frontend/mock/backend.ts`). The tries at
-  Garmin's door go by `/settings?garmin=waiting|tries|wrong-key`, which combines with the
-  others (the list is above `GARMIN_SCENES`). A recording that is not drawn goes by
+  Garmin's door and the last fetch go by
+  `/settings?garmin=waiting|tries|wrong-key|fetched|fetch-stopped|key-ends`, which combines
+  with the others (the list is above `GARMIN_SCENES`). A recording that is not drawn goes by
   `?recording=not-fetched|refused|none` on the page of an activity, as in
   `/calendar/activity/<id>?recording=refused` (the list is above `RECORDING_SCENES`).
   The goal, the availability and the preferences go
