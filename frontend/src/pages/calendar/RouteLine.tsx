@@ -4,6 +4,7 @@ import {
   useId,
   useMemo,
   useRef,
+  useState,
   type ComponentProps,
   type PointerEvent,
 } from 'react'
@@ -13,6 +14,7 @@ import { useWidth } from '../../charts/useWidth'
 import { Problem } from '../../components/Problem'
 import { useWords } from '../../words/useLanguage'
 import styles from './activity.module.css'
+import { nearestPlace, type Place } from './nearestPlace'
 import own from './recording.module.css'
 import { routeWords } from './recordingWords'
 
@@ -21,8 +23,9 @@ type Moment = Pick<ComponentProps<typeof LineChart>, 'shown' | 'onChoose'>
 
 /**
  * The route of an activity, under the charts of its recording (spec 4.1): a
- * button that asks for it, then its line, or the server's sentence of why there
- * is none. Nothing is asked before the press, nor again by itself.
+ * button that asks for it, then its line, on a map where it has a place, or the
+ * server's sentence of why there is none. Nothing is asked before the press, nor
+ * again by itself.
  */
 export function RouteLine({ id, ...moment }: { id: string } & Moment) {
   const words = useWords(routeWords)
@@ -67,10 +70,75 @@ export function RouteLine({ id, ...moment }: { id: string } & Moment) {
       {asked.isError ? (
         <Problem error={asked.error} retrying={isFetching} onRetry={ask} />
       ) : asked.data.state === 'drawn' ? (
-        <Picture route={asked.data} {...moment} />
+        asked.data.latitude_deg === null ? (
+          <Picture route={asked.data} {...moment} />
+        ) : (
+          <OnAMap route={asked.data} {...moment} />
+        )
       ) : (
         <p className={styles.said}>{asked.data.sentence}</p>
       )}
+    </div>
+  )
+}
+
+type TheMap = Pick<typeof import('./RouteMap'), 'RouteMap'>
+
+/**
+ * The line on a map. The map's code is asked for only here, so whoever asks for
+ * no route loads none of it. When it does not come, as on a page older than the
+ * last deploy, which asks for a file that is gone, the line stands alone.
+ */
+function OnAMap(props: { route: ActivityRoute } & Moment) {
+  const words = useWords(routeWords)
+  const [come, setCome] = useState<TheMap | 'not' | null>(null)
+  useEffect(() => {
+    let here = true
+    import('./RouteMap').then(
+      (found) => {
+        if (here) setCome(found)
+      },
+      () => {
+        if (here) setCome('not')
+      },
+    )
+    return () => {
+      here = false
+    }
+  }, [])
+
+  if (come === null) {
+    return (
+      <p role="status" className={own.notes}>
+        {words.mapLoading}
+      </p>
+    )
+  }
+  if (come === 'not') {
+    return (
+      <>
+        <p className={own.notes}>{words.noMap}</p>
+        <Picture {...props} />
+      </>
+    )
+  }
+  return (
+    <>
+      <come.RouteMap {...props} />
+      <Notes route={props.route} first={words.mapNote} />
+    </>
+  )
+}
+
+/** What the picture shows, in words under it, after what is said of all of it. */
+function Notes({ route, first }: { route: ActivityRoute; first: string }) {
+  const words = useWords(routeWords)
+  return (
+    <div className={own.notes}>
+      <p>{first}</p>
+      {route.virtual && <p>{words.virtual}</p>}
+      {route.shares_the_points && <p>{words.dot}</p>}
+      {(route.climbs?.length ?? 0) > 0 && <p>{words.climbs}</p>}
     </div>
   )
 }
@@ -84,19 +152,12 @@ const ROOM = { across: 16, down: 30 }
 const LEAST_SIDE = 0.25
 /** How near an edge of the picture a name starts or ends at its mark, in pixels. */
 const NEAR_AN_EDGE = 40
-/** Points this much further from the pointer than the nearest are as near as it, in pixels. */
-const AS_NEAR = 6
 
 /**
  * A square's side and two circles' radii, in pixels: each fits inside the one
  * before it, since on a loop all three stand on one place.
  */
 const MARK = { finish: 16, start: 6.5, moment: 4 }
-
-interface Place {
-  x: number
-  y: number
-}
 
 /** Where each point sits in a picture so wide: north up, a metre as long either way. */
 function layOut(route: ActivityRoute, width: number) {
@@ -136,6 +197,7 @@ function layOut(route: ActivityRoute, width: number) {
   }
 }
 
+/** The line alone, with no map: of a virtual road, or when the map did not come. */
 function Picture({
   route,
   shown,
@@ -159,21 +221,12 @@ function Picture({
 
   function chooseAt(event: PointerEvent<SVGSVGElement>) {
     const corner = event.currentTarget.getBoundingClientRect()
-    const x = event.clientX - corner.left
-    const y = event.clientY - corner.top
-    const away = places.map((place) =>
-      place === null ? Infinity : Math.hypot(place.x - x, place.y - y),
+    const nearest = nearestPlace(
+      places,
+      { x: event.clientX - corner.left, y: event.clientY - corner.top },
+      shown,
     )
-    const near = Math.min(...away) + AS_NEAR
-    if (near === Infinity) return
-    // Where the road is passed twice, the pass nearest the moment shown: the
-    // pointer follows the way it is on.
-    let nearest = -1
-    away.forEach((distance, index) => {
-      if (distance > near) return
-      if (nearest === -1 || Math.abs(index - shown) < Math.abs(nearest - shown))
-        nearest = index
-    })
+    if (nearest === null) return
     onChoose(nearest, event.pointerType === 'mouse' ? 'mouse' : 'touch')
   }
 
@@ -249,12 +302,7 @@ function Picture({
           )}
         </svg>
       </div>
-      <div className={own.notes}>
-        <p>{words.note}</p>
-        {route.virtual && <p>{words.virtual}</p>}
-        {shared && <p>{words.dot}</p>}
-        {climbs.length > 0 && <p>{words.climbs}</p>}
-      </div>
+      <Notes route={route} first={words.note} />
     </>
   )
 }

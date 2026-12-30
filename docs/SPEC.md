@@ -1794,32 +1794,52 @@ panel over the month, and the Calendar stays marked in the navigation.
       time."; and "The gradient at a point is read over a stretch of 100 m of road with the
       point in its middle." The metres are the server's. Near the two ends of the road the point
       is not in the middle (13.1, R630).
-  - **The route** (step P4b of the page of an activity, 17; 2026-12-29; D26) is a line of the
-    workout's own shape, under "Show as table" and before the repeats. Nothing of it is asked
+  - **The route** (step P4b of the page of an activity, 17; 2026-12-29; D26) is the line of the
+    workout, on a map since 2026-12-30, under "Show as table" and before the repeats. Nothing of it is asked
     for until the athlete presses **"Show the route"**, which stands only where the server
     offers it (`route_offered`, 16): a drawn recording that came from Intervals.icu, outdoors
     and not in a pool, or on a virtual road such as Zwift's, with a distance. Whether the
     workout has positions is not known before the press.
     - **While it is asked** the button says "Asking Intervals.icu for the route…". Then the
       heading "Route" stands in the button's place, with the focus on it, over what came.
-    - **The picture** is one line in one color, with north at the top and a metre as long to
-      the east as to the north. It breaks where the route has no position, and is not joined
-      across. The start is a ring and the finish a square, each with its name beside it; the
-      climbs are thicker, darker stretches of the line. There is no map behind it, and no
-      coordinate reaches the browser.
+    - **The map** (since 2026-12-30) is under the line of a workout outdoors: OpenStreetMap's,
+      with north at the top, and the whole route in the frame at first. The line is in one color
+      with a light edge. It breaks where the route has no position, and is not joined across. The
+      start is a ring and the finish a square, each with its name beside it; the climbs are
+      thicker, darker stretches of the line. "© OpenStreetMap contributors" stands on the map,
+      a link to <https://www.openstreetmap.org/copyright>.
+    - **It moves**: it zooms by its two buttons, "Zoom in" and "Zoom out", by a pinch and by a
+      double click, and is dragged with the mouse or a finger. The page still scrolls past it: the
+      wheel zooms only after a click on the map, until the mouse leaves it, and on a phone the map
+      leaves a strip beside it. From the keyboard, with the focus on it, the arrows move it and
+      + and - zoom it.
+    - **When the map's code cannot come**, as on a page older than the last deploy, which asks for
+      a file that is gone, the line stands alone under one sentence: "The map could not be loaded,
+      so this is the line alone; reloading the page may bring it." When only OpenStreetMap's
+      pictures do not come, the line stands on the empty frame. While the code is on its way the
+      page says "Loading the map…".
+    - **The line alone** is the picture of a virtual road, whose world has no map here, and of a
+      map that could not come: one line in one color, with north at the top and a metre as long to
+      the east as to the north, with the same marks, and nothing that says where it is.
     - **A dot is the moment shown in the charts**, both ways: it follows the charts, and a
-      mouse or a finger on the picture chooses the moment nearest to it. Where the road is
+      mouse or a finger on the line alone chooses the moment nearest to it. On the map, where the
+      pointer also drags, a mouse chooses as it passes within 40 pixels of the line with no
+      button down, and a finger chooses with a tap there; a drag moves the map and chooses
+      nothing. The keyboard chooses on the charts. Where the road is
       passed twice it takes the pass nearest the moment already shown, so the pointer stays on
       the way it is on. The dot and the climbs are there only when the server says that the
       line is on the charts' points (`shares_the_points`, 16); without that the line stands
       alone.
-    - **The notes** under it: "The line is the shape of the route, with north at the top.
-      There is no map under it, and nothing here says where it is."; on a virtual road
+    - **The notes** under the map: "The map's pictures come from OpenStreetMap, which sees the area
+      shown. Your positions are not kept." Under the line alone, in its place: "The line is the
+      shape of the route, with north at the top. There is no map under it, and nothing here says
+      where it is."; on a virtual road
       (`virtual`, 16), since 2026-12-30, "The road is a virtual one, such as Zwift's, so it is
       not where you were."; with a dot, "The dot is the moment shown in the charts."; and with a
       climb, "The thicker, darker stretches of the line are the climbs." A screen reader
-      has the picture said as one sentence: that it is the shape of the route, north at the
-      top, with what is marked.
+      has the line alone said as one sentence: that it is the shape of the route, north at the
+      top, with what is marked. The map is a group with a name of the same kind, "The route on a
+      map, with the start, the finish and 1 climb marked."
     - **With no positions** the server's sentence stands under the heading: "This recording
       holds no positions, so there is no route to draw." When Intervals.icu fails, its fixed
       sentence stands there with "Try again". The rest of the page is as it was, and nothing
@@ -4834,7 +4854,7 @@ flowchart LR
 | Backend | Python 3.14, FastAPI on uvicorn, Pydantic and pydantic-settings, SQLAlchemy 2 (synchronous) with psycopg 3, Alembic, argon2-cffi, cryptography, httpx2, PyYAML, anthropic, fitdecode |
 | Backend tooling | uv, Ruff (lint and format), mypy (strict) with types-PyYAML |
 | Tests | pytest, Hypothesis (property-based tests); database tests run against a real PostgreSQL |
-| Frontend | TypeScript, React, Vite, React Router; data fetching with TanStack Query; charts drawn as our own SVG with d3-scale, d3-shape and d3-array |
+| Frontend | TypeScript, React, Vite, React Router; data fetching with TanStack Query; charts drawn as our own SVG with d3-scale, d3-shape and d3-array; the map of a route with Leaflet |
 | Frontend tooling | pnpm, oxlint, Prettier, tsc, Vitest with Testing Library |
 | Database | PostgreSQL |
 | Local development | Docker Compose: PostgreSQL, backend with reload, frontend dev server |
@@ -4929,6 +4949,29 @@ chart of lines can also run over the metres of a road, off unless asked too: its
 whose caller gives no `formatTick` keeps d3's own ticks in English, and writes them with the same
 decimals and the language's marks in Portuguese and Spanish (`formatDefaultTick` in
 `frontend/src/format.ts`, 17).
+
+**The map** (chosen by the athlete on 2026-12-30, D26). The route of a workout outdoors is drawn
+on OpenStreetMap's tiles by Leaflet 1.9.4, its newest stable release, with `@types/leaflet` as a
+development dependency (MIT), which brings `@types/geojson` (MIT). Leaflet has the BSD 2-Clause
+licence and needs no other package. It does what our own code would be long at: tiles, a drag, a
+pinch and a zoom, on a mouse, a finger and a keyboard. The map is free and asks for no key.
+
+- **Only at the press.** `src/pages/calendar/RouteMap.tsx` alone imports Leaflet, and is itself
+  loaded by `import()` once there is a route to put on a map. By `pnpm build` it is a file of
+  44.9 kB and styles of 6.8 kB, gzipped, that nobody else downloads. The application's own
+  file went from 294.4 to 296.1 kB, gzipped.
+- **OpenStreetMap's tile policy** (<https://operations.osmfoundation.org/policies/tiles/>, read on
+  2026-12-30): the one address `https://tile.openstreetmap.org/{z}/{x}/{y}.png`, in one constant
+  (`src/pages/calendar/tiles.ts`); the credit always on the map; no tile asked for but those on
+  the screen; the browser's cache left alone; no server of ours between. It refuses a request
+  with no `Referer`: the application sends no `Referrer-Policy` header, and each tile asks for the
+  browsers' own default by name, `strict-origin-when-cross-origin`, which tells OpenStreetMap the
+  application's origin and never the activity's address.
+- **Never from a test or the mock**: in those two modes the tiles are our own, a plain grid
+  (`tilesIn`).
+- **The licences' notices.** The built files carry no comment, so since the same day the build
+  writes the notice of every library in it to `licenses.md`, served beside them. Leaflet's
+  licence, as the others', asks that its notice go with each copy (R283).
 
 ### 5.3 Repository layout
 
@@ -21215,6 +21258,10 @@ set aside is found, and drawn.
 - `east_m` and `north_m`: one a point, whole metres east and north of the route's own most
   western and most southern place, so never below 0; both null at a point with no fix. A point
   takes the last fix inside it. Both are empty unless drawn.
+- `latitude_deg` and `longitude_deg` (since 2026-12-30, D26): the same fix of each point in
+  degrees, to 5 decimals, about a metre, for the line on a map; both null at the same points. A
+  longitude goes past 180 on a route across that meridian, so that the line stays in one piece.
+  The two lists are null on a virtual road, whose world has no map here, and unless drawn.
 - `width_m` and `height_m`: whole metres from side to side and from bottom to top.
 - `first_point` and `last_point`: the first and the last point that hold a place, the start and
   the finish. These four are null unless drawn.
@@ -21259,10 +21306,6 @@ answers 404 with the detail's sentence wherever the detail does; a copy set asid
   | The recording is still to be fetched, or due again because the ride changed, and then the old one is not read | `WORK_UNMEASURED["not_fetched"]`, 13.1's | "The activity's recording is not fetched yet." |
   | No time or no power is stored, or the two are not as long as each other | `NO_RECORDING`, the recording's | "This activity has no recording." |
   | No heart rate is stored as long as the time, or none of it is 30 or more | `NO_HEART_RATE` | "This ride has no heart rate, so its steady work is not measured." |
-- `latitude_deg` and `longitude_deg` (since 2026-12-30, D26): the same fix of each point in
-  degrees, to 5 decimals, about a metre, for the line on a map; both null at the same points. A
-  longitude goes past 180 on a route across that meridian, so that the line stays in one piece.
-  The two lists are null on a virtual road, whose world has no map here, and unless drawn.
   | Holes (8.10) | `HOLES` | "Too much of this ride's recording is missing or flagged to measure its steady work." |
   | Too short | `TOO_SHORT` | "The steady part of this ride is too short to measure." |
   | Not steady | `NOT_STEADY` | "The power of this ride was not steady enough to measure." |
@@ -32325,6 +32368,29 @@ holds as it was. Risks R883 to R885, and R806 brought up to date.
   and at phone width.
 - **Not seen:** the route of a real Zwift ride (R883).
 
+**The map under the route.** Built on 2026-12-30 on `route/map`, cut from the branch of the virtual
+road, on the athlete's choice of that day between maps: one that can be moved, OpenStreetMap's, free
+and with no key. It changes D26 and picks 9.2 and 9.3 above: the route's points reach the athlete's
+own browser as coordinates, and OpenStreetMap sees the area looked at, only after the press. Still
+nothing is stored or logged, and the coach is given none of it. The answer gained `latitude_deg`
+and `longitude_deg` (16); the page draws them on a map (`src/pages/calendar/RouteMap.tsx`, 4.1); and
+the line alone stays for a virtual road and for a map that cannot come. One new library, Leaflet,
+with its types (5.2). No migration. Risks R891 to R900, and R797, R802 and R809 brought up to date.
+
+- **Defaults of the builder**, not the athlete's decisions: the map's height, the strip beside it on
+  a phone, the closest a short route starts at, how near the line a pointer chooses, that the wheel
+  is let go when the mouse leaves, and that the map does not follow the dot (R897, R898).
+- **Tests hold** that the degrees are of the same fix as the metres; that a virtual road has none;
+  that no table and no log keeps them, and no tool of the coach has a field of them; that the
+  application sends no `Referrer-Policy`; the address of the tiles, and that no test asks
+  OpenStreetMap for one; the credit; the dot both ways; that a drag chooses nothing; that the wheel is
+  the page's until a click; and the line alone when the map's code does not come.
+- **The mock** has the route in a made-up place in the open sea, on a grid it draws itself, and
+  `?route=no-tiles` for a map whose pictures do not come. Looked at there at 1280 and 375 pixels,
+  zoomed and dragged, and at 375 in the three languages: nothing went to another host.
+- **Seen so far:** the athlete saw one real route, of a run, as a line alone on 2026-12-30. No real
+  route has been seen on the map, nor a tile of OpenStreetMap's (R894).
+
 **Not built and not planned in detail:** the table for a session that is not key; and a link to
 the repeats from the page of the planned session.
 
@@ -33199,7 +33265,7 @@ here.
 | R280 | The chip in the box shows what the page showed when the workout was attached, and the server stores what it reads when the message is sent (4.6, 16). Found by the writer of the documents in attach a workout | A workout renamed or moved between the attach and the send shows one title or day in the box, and the message the running turn shows, and another once the stored turn replaces it | Open, harmless: the stored message is the truth, as the panel holds |
 | R281 | In the one real run of the check's question of the week under way, on 2026-12-15, the reply held a number the application did not give (15.5); which one is not known, since the check prints only yes or no. The number skips from R272: R273 to R280 are held by the next step's branch, built on this one. Found by the athlete's real-call run when the coach may change the week under way | The coach may state a number of its own when it changes a session, which the athlete sees with a warning beside the reply (15.4) | Open: the check printing the unsupported numbers' count or forms (they are the model's own text about made-up data), or the athlete's first real turns, would settle it |
 | R282 | The licence, PolyForm Noncommercial 1.0.0, is not an open-source licence (the README as the product's page, 17). Found when the licence was added | The code cannot be taken into open-source projects, nor into anything used for financial gain; the terms that some hosts and tools offer to "open source" projects do not apply to this repository; someone who reads "public" as "open source" may expect rights it does not give | By the athlete's choice (17). The README and `LICENSE.md` say "source available, free for noncommercial use", and nothing in the repository calls it open source. Open: whether a free tier this project uses (5.4) or a tool of its CI asks for an open-source licence was not looked at |
-| R283 | **Verify:** whether every dependency's licence allows shipping the project under PolyForm Noncommercial 1.0.0 was not checked (the README as the product's page, 17). The production image (5.4) bundles the backend's and the frontend's dependencies. Found when the licence was added | A dependency under terms that do not allow it, or that ask for a notice the image does not carry, would make a copy of the image shared by someone else break those terms | Open: list the licences of the backend's and the frontend's dependencies, and of what the image copies, and compare each with the licence and its notices |
+| R283 | **Verify:** whether every dependency's licence allows shipping the project under PolyForm Noncommercial 1.0.0 was not checked (the README as the product's page, 17). The production image (5.4) bundles the backend's and the frontend's dependencies. Found when the licence was added | A dependency under terms that do not allow it, or that ask for a notice the image does not carry, would make a copy of the image shared by someone else break those terms | Open. Since 2026-12-30 the frontend's build carries its libraries' notices in `licenses.md` (5.2); the backend's do not. Still to do: list the licences of the backend's and the frontend's dependencies, and of what the image copies, and compare each with the licence and its notices |
 | R284 | The README states what the application does and shows screenshots of it, and no test holds either to the application (the README as the product's page, 17). The application's own sentence "as the README explains" (4.4) depends on the page naming the coach's connection. Found when the page was written | A screen or a behaviour changes and the page or a screenshot goes on saying the old thing; the sentence of 4.4 points at a page that no longer explains it | Every claim of the page was taken from this document when it was written. The seven screenshots come from the mock by `frontend/scripts/screenshots.mjs` (`pnpm screenshots`), so they can be made again when a screen changes; they show the day they were made, since the mock follows the clock. The image of the methodology on Settings was left out, since the mock's methodologies have made-up names. Open: nothing reminds a step that changes a screen or a behaviour to look at the page |
 | R285 | Matching (13.1, step 1 of stage 4) is tested on made-up rides only, since the development copy of the data holds no planned session | A pair or a class that real recordings would get wrong is not seen by any test | Open: the first real evidence is the athlete's look at the Calendar once step 2 of stage 4 shows the pairs |
 | R286 | **Verify:** how a multisport recording reaches Intervals.icu, as one activity or as one per leg (13.1, step 1 of stage 4) | If one activity, of another type than the legs' sports, a brick's legs find nothing of their sport and read as missed | Open: look at a real brick recorded as one multisport activity once one is synced |

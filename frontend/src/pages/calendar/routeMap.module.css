@@ -1,0 +1,129 @@
+/* The route on a map: Leaflet's own styles come first, and these after them. */
+
+.frame {
+  margin-top: 0.75rem;
+}
+
+.map {
+  height: 26rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  /* What Leaflet stacks on the map stays under the header of the page. */
+  isolation: isolate;
+  background: var(--paper);
+  font: inherit;
+  font-size: 0.75rem;
+}
+
+/* A finger on the map moves the map: the page scrolls by the strip beside it. */
+@media (max-width: 47.99rem), (pointer: coarse) {
+  .frame {
+    padding-right: 2.5rem;
+  }
+
+  .map {
+    height: 20rem;
+  }
+}
+
+.map :global(.leaflet-control-attribution) a {
+  color: var(--lane-deep);
+}
+
+.map :global(.leaflet-bar) a {
+  width: 2.25rem;
+  height: 2.25rem;
+  color: var(--ink);
+  line-height: 2.25rem;
+}
+
+.map :global(.leaflet-bar) a:global(.leaflet-disabled) {
+  color: var(--line-strong);
+}
+
+/* --- the line --------------------------------------------------------------- */
+
+.edge,
+.climbEdge,
+.line,
+.climb {
+  fill: none;
+  stroke-opacity: 1;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.edge {
+  stroke: var(--surface);
+  stroke-width: 7;
+}
+
+.climbEdge {
+  stroke: var(--surface);
+  stroke-width: 10;
+}
+
+.line {
+  stroke: var(--lane);
+  stroke-width: 3;
+}
+
+.climb {
+  stroke: var(--lane-deep);
+  stroke-width: 6;
+}
+
+/* --- the marks, as on the line alone: a square, a ring and a dot ------------- */
+
+.start,
+.finish,
+.moment,
+.nameAbove,
+.nameBelow {
+  position: absolute;
+  transform: translate(-50%, -50%);
+}
+
+.finish {
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--surface);
+  background: var(--lane-deep);
+}
+
+.start {
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--lane-deep);
+  border-radius: 50%;
+  background: var(--surface);
+}
+
+.moment {
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid var(--surface);
+  border-radius: 50%;
+  background: var(--ink);
+  /* A thin edge of its own, for where the dot leaves the line on the map. */
+  box-shadow: 0 0 0 1px var(--ink);
+}
+
+.nameAbove,
+.nameBelow {
+  padding: 0 0.25rem;
+  border-radius: 3px;
+  background: var(--surface);
+  color: var(--ink);
+  font-weight: 600;
+  line-height: 1.25rem;
+  white-space: nowrap;
+}
+
+.nameAbove {
+  top: -22px;
+}
+
+.nameBelow {
+  top: 22px;
+}
