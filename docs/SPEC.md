@@ -31704,9 +31704,11 @@ It has four pull requests:
   for its rating, and with it the coach's tool that reads the report says so.
 - **3.** The rating from Intervals.icu, in two halves. The first is the check the athlete runs,
   counts only (`app.ingestion.rating_check`). The second is the two columns, the sync and the
-  page, and it waits for the athlete's decision on the counts of 2026-12-29. It no longer waits
-  for the verdict on Garmin's door: the athlete took that wait away on 2026-12-29.
-- **4.** The coach. It waits for the athlete's yes and for the paid real-call check (15.5).
+  page, and it is not built: the athlete decided so on 2026-12-29, on the counts of that day
+  (below, "The athlete's decision"). They had taken away its wait for the verdict on Garmin's
+  door that same day.
+- **4.** The coach. The athlete said yes on 2026-12-29. It is not built yet, and nothing of it is
+  pushed before the athlete's paid real-call check held (15.5).
 
 **Pull request 1, the check-in recorded.** Built on 2026-12-29 on `check-in/record`: the table
 (migration 0047, 6), the rules (`app/athlete/check_in.py`), the three routes
@@ -31839,9 +31841,27 @@ What follows is the checker's reading, not the athlete's decision:
   `feels_like` names are weather, matched by their letters alone (R811).
 - **Where it stands.** The counts are none of the five cases cleanly, and nearest the first. The
   checker proposes that the second half is not built on one rating in 89. That is the athlete's
-  call, and it was not made. If the athlete wants to rate on the watch, they turn on the watch's
-  evaluation, rate about a week of workouts there and nowhere else, and run the check again over 14
-  days. The second half is built as planned if Garmin's records then carry values.
+  call, and it was made the same day (below). If the athlete wants to rate on the watch, they turn
+  on the watch's evaluation, rate about a week of workouts there and nowhere else, and run the check
+  again over 14 days. If Garmin's records then carry values, the second half is put to the athlete
+  again, and built as planned only on their yes.
+
+**The athlete's decision.** On 2026-12-29 the athlete decided that the second half is not built.
+They were asked, with their own count of a rating on 1 of 89 workouts in 90 days, whether they rate
+workouts on the watch or would start, and answered "No, don't build it".
+
+- **What it means.** The application keeps its own check-in, filled in the application. A rating
+  given on the watch or at Intervals.icu is not read, so the "read later" of pick 6 is set aside by
+  this decision. That an answer given here always wins needs nothing, since nothing else is read.
+- **Taking it up again.** It can be taken up again if the athlete starts rating on the watch. The
+  way is the one above: the watch's evaluation on, about a week rated there and nowhere else, and
+  the check run again over 14 days. It needs a new decision of the athlete's.
+- **What exists.** Nothing of the second half: no column, no migration, nothing in the sync or on
+  the page. The check stays, as a command a person runs. The numbers R817 to R820, kept for the
+  second half, stay unused.
+- **The four pull requests.** 1, 2 and the first half of 3 are built. 4, the coach, has the
+  athlete's yes of 2026-12-29 and is not built yet; it waits for the paid real-call check (15.5)
+  before its push.
 
 ---
 
@@ -32396,7 +32416,7 @@ here.
 | R609 | Whether the form asks why at once (`reason_at_once`) goes by the match of 13.1 when the page is read (pull request 1 of the check-in) | A session matched later, or a week generated again, changes whether the question is shown; reasons given under it are then dropped if the answer is changed with another feel than Poor or Weak | By design, as every verdict worked out when read. The answer stored is not changed by it |
 | R610 | The read of a check-in runs the matching for its activity, as the read of the activity already does (13.1, 16, pull request 1 of the check-in) | Opening the page makes that work twice, and each write once more | Open, small. The statements are counted by a test; nothing was timed on the server |
 | R611 | The Portuguese and Spanish of "How it went", of the card's link and of the server's four sentences were not read by the athlete, and Spanish has no reader (R443, pull request 1 of the check-in) | Wrong or odd words once the languages are offered | Open. The terms are in `docs/glossary.md`. Both languages are offered since step 14 of the languages (17) |
-| R612 | Intervals.icu's own rating (`icu_rpe`, `feel`) is not read (17, pull request 1 of the check-in) | An athlete who rates a workout on the watch or there sees no answer here, and is asked again | Open until pull request 3. **Verify**: the range of `icu_rpe`, that `feel` runs from 1, the strongest, to 5, and that the athlete's workouts carry either. The check that counts them is `app.ingestion.rating_check` (17). The athlete ran it on 2026-12-29: 1 record of 89 carries a value of each field, whole and in range, and the list names both fields on every record. The ends of the ranges and the direction of `feel` stay **Verify**. Whether the second half is built is the athlete's call, not made |
+| R612 | Intervals.icu's own rating (`icu_rpe`, `feel`) is not read (17, pull request 1 of the check-in) | An athlete who rates a workout on the watch or there sees no answer here, and is asked again | Open. **Verify**: the range of `icu_rpe`, that `feel` runs from 1, the strongest, to 5, and that the athlete's workouts carry either. The check that counts them is `app.ingestion.rating_check` (17). The athlete ran it on 2026-12-29: 1 record of 89 carries a value of each field, whole and in range, and the list names both fields on every record. The ends of the ranges and the direction of `feel` stay **Verify**. Nothing reads those fields, so the **Verify** items bind nothing until something does. The athlete decided on 2026-12-29 that the rating is not read (17, "The athlete's decision"); it can be taken up again if the athlete starts rating on the watch |
 | R613 | An answer is health data, kept in the application's database beside the training (6, pull request 1 of the check-in) | A feeling, an illness or a pain is more private than a number of a workout | No log line and no refusal holds one, tests and examples hold invented ones only, and no tool of the coach returns one or says that there is one, which a test holds, but that a stored weekly report may say so by the outcome `rated_hard` (R702). A workout whose answer has the reason heat is marked hot on its own page, a mark no tool returns, which a test of the conditions holds (R752). Open: whether the coach may read it, the athlete's decision of pull request 4 |
 | R614 | The Calendar's link names the section in its address (`#how-it-went`), and nothing moves the view or the focus there when the page opens, as Settings and Planning do (4.1, pull request 1 of the check-in) | With a keyboard or a screen reader the section has still to be found | Open, small: it stands right under the title at both widths |
 | R615 | On a phone a workout that is asked about shows the open form before its numbers, which then stand about a screen lower, more when the reasons are asked (4.1, pull request 1 of the check-in) | An athlete who opens a recent workout for its numbers scrolls past the form | Open, small. The place is the checker's ruling. Once answered the section is a few lines |
