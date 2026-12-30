@@ -32167,7 +32167,7 @@ two sentences in the three languages; and the real-call check gains `--activity`
 (`app/chat/check.py`, 15.5). No migration, no dependency, no new tool, no argument of a tool
 changed, nothing published or written to Intervals.icu, and nothing of a screen but the list on
 Settings, which is the server's. Every answer in a test, an example, the mock or the check is
-invented. Risks R841 to R849, in `docs/risks/check-in.md`.
+invented. Risks R841 to R850, in `docs/risks/check-in.md`.
 
 - **A sentence of the instructions mended** in the same pull request, on the athlete's yes of the
   same day: where the reason of a draft is stored, which step 12 of the languages found untrue (R826,
@@ -32195,9 +32195,16 @@ invented. Risks R841 to R849, in `docs/risks/check-in.md`.
   of the activity's routes (`tests/api/test_activities.py`), 1,553 passed; and on the frontend
   lint, the format check, the type check and the tests of the coach's panel and of the mock (25
   files, 419 passed). On 2026-12-30 `development` was taken in (`ba9d8a07`), with one conflict, in
-  15.3's "What no tool returns", where both sides were kept, and the checker ran the coach's
-  checks again on the merged head [checker to confirm]. The whole backend suite runs only in CI,
-  on the pull request.
+  15.3's "What no tool returns", where both sides were kept. The checker ran the checks
+  again on that merged head, the commits after it being documents, all passing: the backend's
+  lint, format check and type check; with no database, the same tests (2,761 passed); the
+  frontend's lint, format check, type check and the tests of the coach's panel and of the mock (25
+  files, 419 passed); and with a database, the same tests as before (1,557 passed). Docker's
+  PostgreSQL stopped during that last run on the checker's machine, so it was made on a throwaway
+  PostgreSQL 15, not the PostgreSQL 18 of CI and production. Three tests of
+  `tests/api/test_coach.py`, which this pull request does not change and which compare a
+  conversation's `started_at`, passed only once that database was set to UTC, as Docker's and
+  CI's are (R850). The whole backend suite runs only in CI, on the pull request.
 - **The athlete's real-call run** of `python -m app.chat.check --activity`, on 2026-12-30, on
   `6e48a278`, run by the athlete (the checker never loads the key): provider anthropic, model
   `claude-fable-5-2`. The first question held: 2 calls, the tool call arrived and its name
