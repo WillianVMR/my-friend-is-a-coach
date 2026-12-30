@@ -109,6 +109,8 @@ from app.methodology.benchmark_rides import shipped as shipped_benchmarks
 from app.methodology.loader import INSTALLED_DIR, load_file
 from app.methodology.schema import FillTemplate, KeyTemplate, Sport
 from app.planner import bricks, fuel, race
+from app.planner.benchmarks import REASON as BENCHMARK_REASON
+from app.planner.benchmarks import session_reason_sentence
 from app.planner.brief import LEAST_PERCENT, STEP_PERCENT, on_the_steps
 from app.planner.fill import STEP, planned_shares
 from app.planner.model import (
@@ -1389,7 +1391,13 @@ def test_the_benchmark_example_is_the_shipped_ride_on_its_own_ftp() -> None:
     assert example["seconds"] == session.seconds == 4_500
     assert example["load"] == pytest.approx(session.load, abs=0.05)
     assert (example["key"], example["level"]) == (session.key, session.level)
-    assert example["reason"] == {"case": "fill", "sentence": REASONS["fill"]}
+    # Its reason is `fill` still, and its sentence the ride's own (follow-up to step B4).
+    assert example["reason"] == {
+        "case": session.reason,
+        "sentence": session_reason_sentence(session.template_id, session.reason, session.sport),
+    }
+    assert example["reason"] == {"case": "fill", "sentence": BENCHMARK_REASON}
+    assert REASONS["fill"] != BENCHMARK_REASON
     # As an added session is stored: by hand, and locked.
     assert (example["origin"], example["locked"]) == ("manual", True)
 

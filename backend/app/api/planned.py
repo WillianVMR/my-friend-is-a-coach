@@ -59,8 +59,9 @@ from app.editing.commands import Held
 from app.editing.stored import StoredViolation, violation_from_json
 from app.methodology.loader import LoadedMethodology
 from app.methodology.schema import Environment, Methodology, PhaseName, Sport
+from app.planner.benchmarks import session_reason_sentence
 from app.planner.doubles import double_days
-from app.planner.model import PlannedSession, Reason, reason_sentence
+from app.planner.model import PlannedSession, Reason
 from app.planner.store import StoredDrift, row_values, session_values
 from app.publishing.decide import sent_by_a_publish
 from app.publishing.drift import Answer, Kind
@@ -330,6 +331,15 @@ def _place(
     return None
 
 
+def _reason(template_id: str | None, reason: Reason, sport: Sport) -> SessionReason:
+    """Why a session is in its week as an answer says it: its reason as its case, and the
+    sentence the planner chooses for it (`app.planner.benchmarks.session_reason_sentence`),
+    which is a benchmark ride's own for a session of a benchmark's template and the
+    reason's, said of the sport, for any other. A stored session and one made and not
+    stored are both said here, so the two cannot differ (follow-up to step B4)."""
+    return SessionReason(case=reason, sentence=session_reason_sentence(template_id, reason, sport))
+
+
 def session_fields(
     row: PlannedSessionRow,
     rows: Sequence[PlannedSessionRow],
@@ -358,8 +368,9 @@ def session_fields(
         "level": row.level,
         "load": row.planned_load,
         # A ride's sentences are `REASONS`'s; a run's and a swim's say a long run
-        # or swim and easy running or swimming (step 10 of stage 3).
-        "reason": SessionReason(case=reason, sentence=reason_sentence(reason, sport)),
+        # or swim and easy running or swimming (step 10 of stage 3). A benchmark ride
+        # says its own, its case still `fill` (follow-up to step B4).
+        "reason": _reason(row.template_id, reason, sport),
         "brick": brick_of(row, rows),
         "double": double_of(row, rows, phase),
         # The table takes only the three origins.
@@ -442,9 +453,7 @@ def made_session(
         key=session.key,
         level=session.level,
         load=session.load,
-        reason=SessionReason(
-            case=session.reason, sentence=reason_sentence(session.reason, session.sport)
-        ),
+        reason=_reason(session.template_id, session.reason, session.sport),
         brick=None
         if session.brick is None
         else _brick(

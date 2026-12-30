@@ -28,7 +28,7 @@ from app.api.plan import (
 )
 from app.api.planned import MadeSession, PlanSession
 from app.db.models import Athlete, Goal, Plan, PlanningSetting
-from app.planner.benchmarks import LEFT_OUT
+from app.planner.benchmarks import LEFT_OUT, REASON
 from app.planner.brief import KeyChoice, WeekBrief
 from app.planner.plan import BriefBy, MadePlan
 from app.planner.store import draft_week, generated_week
@@ -199,6 +199,13 @@ def test_a_week_made_with_the_benchmark_ride_holds_it_and_says_nothing_left_out(
     assert (made.benchmark_left_out, stored.benchmark_left_out) == (None, None)
     (ride,) = [one for one in made.sessions if one.title == "Benchmark ride"]
     assert (ride.day, ride.start, ride.key) == (date(2027, 1, 24), "07:00", False)
+    # A week made says the ride's own reason, as the stored week does, its case still
+    # `fill`, and no other session of either says it (follow-up to step B4).
+    (kept,) = [one for one in stored.sessions if one.title == "Benchmark ride"]
+    assert (ride.reason.case, ride.reason.sentence) == ("fill", REASON)
+    assert kept.reason == ride.reason
+    for sessions in (made.sessions, stored.sessions):
+        assert [one.reason.sentence for one in sessions].count(REASON) == 1
 
 
 def test_a_week_made_in_a_test_week_says_its_focus_and_its_test_as_stored(

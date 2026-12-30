@@ -12,7 +12,9 @@ the plan and whatever reads a made week ask it; none of them writes one again:
 - the ride itself, made as the one the athlete adds by hand (`ride_of`);
 - whether a week holds it rightly (`held`);
 - whether a week that wished it was built without it, and the one sentence that says
-  so (`left_out`, `LEFT_OUT`).
+  so (`left_out`, `LEFT_OUT`);
+- why a session is in its week, in a sentence: the ride's own for the ride, its
+  reason's for any other session (`session_reason_sentence`, `REASON`).
 
 The week builder places the ride and builds the week around it
 (`app.planner.week.weeks_by_count`, the benchmark's try). It is not a key session and
@@ -34,7 +36,14 @@ from app.methodology.benchmark_rides import Benchmark, is_benchmark
 from app.methodology.schema import PhaseName, Sport
 from app.planner import focus
 from app.planner.events import after_an_a_event
-from app.planner.model import EventDay, MarkerGoalRead, PlannedSession, Snapshot
+from app.planner.model import (
+    EventDay,
+    MarkerGoalRead,
+    PlannedSession,
+    Reason,
+    Snapshot,
+    reason_sentence,
+)
 from app.planner.outline import WeekKind
 from app.planner.sessions import benchmark_session
 
@@ -220,3 +229,28 @@ def left_out(benchmark: Asked | None, sessions: Iterable[_Placed]) -> bool:
     was asked for, as `wished` answers it (None for a week that wished none, which left
     nothing out), and `sessions` are the week's that stand. Its sentence is `LEFT_OUT`."""
     return benchmark is not None and not rides(sessions)
+
+
+# The fixed sentence of why a benchmark ride is in its week (follow-up to step B4): its
+# own, in place of the easy rides' ("Easy riding that brings the week to its load."),
+# which says nothing of what the ride is for. It holds no number and nothing of the
+# athlete's, and ends with its full stop, as the sentences of `app.planner.model.REASONS`
+# do. The wording is the athlete's acceptance of 2026-12-30.
+REASON = "The benchmark ride of your series: the same watts each time."
+
+
+def session_reason_sentence(template_id: str | None, reason: Reason, sport: Sport) -> str:
+    """The fixed sentence of why a session is in its week, as every answer says it: `REASON`
+    for a session whose template is a shipped benchmark's (`is_benchmark`), whatever its
+    reason; for every other session, one with no template included, its reason's sentence
+    said of its sport (`app.planner.model.reason_sentence`), exactly as before.
+
+    Only the sentence is chosen here, when a session is read. The ride's reason stays
+    `fill`, in the planner's value, in the table and in an answer's `case`: nothing stored
+    changes, so a ride planned before says the sentence at once (the athlete's acceptance
+    of 2026-12-30, follow-up to step B4). This is the one place that decides it: whatever
+    says a session's reason asks here and never `reason_sentence` itself.
+    """
+    if is_benchmark(template_id):
+        return REASON
+    return reason_sentence(reason, sport)

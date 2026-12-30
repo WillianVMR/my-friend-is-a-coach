@@ -66,8 +66,8 @@ uv run python -m app.ingestion.rating_check --env-file PATH  # real reads of Int
 uv run python -m app.publishing.probe # real reads of Intervals.icu: the preview of spec 14.2
 uv run python -m app.publishing.look  # real reads of Intervals.icu: our events' form, counts only
 uv run python -m app.words.export  # writes frontend/mock/words.json from the catalogs of words
-uv run python -m tests.planner.reference --show   # the fifteen athletes' reference weeks, for a person to read
-uv run python -m tests.planner.reference --write  # writes the fifteen fixtures anew (spec 11.3)
+uv run python -m tests.planner.reference --show   # the sixteen athletes' reference weeks, for a person to read
+uv run python -m tests.planner.reference --write  # writes the sixteen fixtures anew (spec 11.3)
 ```
 
 The probe writes on the athlete's own calendar when it is given `--send`, with a
@@ -592,6 +592,23 @@ both sides on every push.
     it is stored, and no tool of the coach returns it (`tests/chat/tools/test_no_climbs.py`).
   - Its example is `activity-recording.json`. On the frontend it is kept under its
     activity's key, so `forgetUpload` drops both.
+- The decoupling of a steady ride on the trainer (`app/athlete/decoupling.py`, spec 8.10) is one
+  pure function, `assess`. Its six limits stand there as `DEFAULTS` and nowhere else, and are
+  defaults no source gives, not accepted by the athlete yet (R666).
+  - It is worked out when read and stored nowhere: it needs no `MODEL_VERSION`, no pass and no
+    migration. Never add a line at 5%, a band or a verdict without the athlete's decision.
+  - It lays the recording on seconds with `measured.py`'s and `thinned.py`'s own functions, and
+    leaves out the first 600 seconds recorded, not 600 of the clock.
+  - `GET /activities/{id}/steady` (`app/api/steady.py`) answers `none`, `not_measured` with one
+    sentence, or `measured`; it alone rounds, and says the direction, so the page compares
+    nothing. Its sentences are in `steady.yaml` and `tests/words/steady.py`.
+  - Two ask `assess` with other limits than `DEFAULTS`: the check, and the steady hour of a
+    benchmark ride (`steady_hour`, below), whose warm-up and cool-down are what lies before and
+    after it. A mean over the whole stretch is `Steady.whole`: never work it out anywhere else.
+  - No tool of the coach returns it; a test holds that.
+  - `python -m app.athlete.decoupling_check` holds the limits, and Intervals.icu's own value,
+    against real rides: read-only, counts only, on columns of migration 0006. A person runs it,
+    never a test, CI or you. Intervals.icu's value is read there and nowhere else.
 - An activity's route (`GET /activities/{id}/route`, `app/api/route.py`, spec 4.1, 16, D26) is a
   shape made from positions asked of Intervals.icu at the athlete's press.
   - Its positions come through `IntervalsClient.get_activity_positions`, inside
@@ -665,6 +682,48 @@ both sides on every push.
   - A test that opens the page of an activity answers its read with `besideAnActivity`
     (`src/test/activityPage.ts`); the states are in `src/test/checkIn.ts`, and its example is
     `activity-check-in.json`.
+- How much carbohydrate a planned session takes (spec 9.9, 10.7) is a file and one pure rule.
+  - The numbers are `app/methodology/fuel/fuelling.yaml`, apart from the methodology files so that
+    no plan's hash moves (R58), and pinned by their SHA-256. They are proposed, not accepted by
+    the athlete yet (R656), and the file's header says so. A number changed is reviewed against
+    its sources, accepted by the athlete, and the day written in the header. Each says its
+    `sources`, or `our_reading`, or both: the loader refuses one with none.
+  - A range of the table never reaches above 90 g an hour, and an intake with practice
+    (`practised_up_to_g_per_hour`) never above 120. Both limits are in the code too
+    (`RANGE_MOST_G_PER_HOUR`, `PRACTISED_MOST_G_PER_HOUR`): do not raise one without the athlete's
+    decision, and do not call either a ceiling, which is the load's and the heart rate's word.
+  - The 120 is said beside a range and is no part of it or of its totals: for the `key` column
+    from 2 h 30 alone, never where the lower end is enough. No study read shows it makes anyone
+    faster than 90, and the page says so: keep the two sentences together, and name no ratio of
+    the sugars.
+  - The rule is `target` in `app/planner/fuel.py` alone. The column is the session's category, not
+    whether it is a key one; a brick is read whole, its totals by the leg's own time; a swim has
+    no target.
+  - It is worked out when the page of a planned session is read, and stored nowhere. It does not
+    follow what was done or taken.
+  - Nothing published says it: `app/publishing` imports nothing of it, and a test holds the pinned
+    event hashes. No tool of the coach returns it, though `get_planned_session` reads the same
+    read: naming it in one is the athlete's decision.
+  - The page's part (`src/pages/calendar/Fuel.tsx`, `fuelWords.ts`) chooses its sentences by the
+    server's `kind`, its two flags, the intake with practice when there is one, and `by_brick`,
+    and works out nothing. The mock's table is invented and is not the rule.
+  - What nutrition may never become here is D24's list (spec 2): read it before adding to this.
+- What the athlete took during a workout (`activity_check_in.carbs_g` and `.gut`, spec 4.1, 10.7,
+  16) is health data, stored with the check-in and written by `check_in.save` and `remove` alone.
+  - It is no answer to how the workout went. A row with neither an effort nor a feel is read as no
+    row wherever a rating is read: a new reader goes through `held_by` or `answers_of`, never
+    through the table.
+  - The rating and what was taken are chosen apart among a workout's copies (`held_by`,
+    `fuel_held_by`). A save writes the whole check-in and clears a group not sent, so whatever
+    saves a rating sends what was taken too.
+  - The grams an hour are `fuel.taken_an_hour`'s alone, over the activity's moving time, and the
+    target beside them is `fuel_said`'s (`app/api/plan.py`), which the page of the planned session
+    asks too. Nothing compares the two: do not add a verdict or a color without the athlete's
+    decision (D24).
+  - `GET /plan/sessions/{id}` and `GET /activities/{id}` never hold it, since the coach's tools
+    read them; the page of a planned session reads the check-in of the activity paired with it. A
+    test that draws that page with `done` set answers that read.
+    `tests/chat/tools/test_fuel_log.py` names what no tool may return.
 - A workout's conditions (`app/athlete/conditions.py`, spec 4.1, 6, 7.1) are its temperature, its
   mean altitude and two marks, hot and at altitude. `conditions_of` alone says what is shown: one
   temperature in whole degrees with whose it is (typed, else the weather's, else the device's), and
@@ -1049,6 +1108,52 @@ both sides on every push.
   installed methodology (`apart_from_templates`, `A_TEMPLATES_ID`), since a
   session is known as a test by its template id alone. An outdoor bike test with
   power targets is still not refused (R164, kept by ruling 9 of part 2).
+- The benchmark ride (spec 9.10, 10.8) is one fixed easy session on the trainer, ridden every few
+  weeks at the same watts.
+  - Its numbers are `app/methodology/benchmarks/benchmarks.yaml`, loaded by
+    `app/methodology/benchmark_rides.py`, apart from the methodology files so that no plan's hash
+    moves (R58). They are proposed, not accepted by the athlete yet (R681).
+  - Two hashes are pinned: the file's, and the ride's own (`ride_sha256`), which a series keeps.
+    The header and the sources may change freely; a step changed ends no series but stops it
+    taking a ride.
+  - Never remove or rename an id of the file: a stored session is known as a benchmark by its
+    template id alone (`is_benchmark`), and no column marks it (R683).
+  - `app/athlete/benchmark_series.py` alone writes `benchmark_series`: a row is added and ended,
+    never changed otherwise nor deleted. Its watts (`steady_w`) are stored once, by `start`: never
+    work them out again from the file. A changed FTP ends no series, it is only said.
+  - A benchmark is made by `sessions.benchmark_session` on the week's thresholds with the series'
+    FTP, and keeps that snapshot. Nothing reads the series again for a ride already in a week: do
+    not make anything do so.
+  - The athlete puts one in a week by hand, and Generate in a recovery week while a series runs
+    (the bullet on the benchmark ride in a recovery week, below). `read_week` fills
+    `Editing.benchmark` only when it is given `benchmarks`, which the commands' routes alone do:
+    do not pass it for the coach or the engine.
+  - "Make again" keeps one, "Apply thresholds" passes it over, and the rules inside the week never
+    replace one. A benchmark must never be in an `ApplyThreshold` change: the week's thresholds
+    are read from the first session of its `after` (`history.applied_thresholds`).
+  - Its text is in watts, every other session's as before (`app/publishing/text.py`, and its copy
+    in `look.py`). Whether Intervals.icu reads it is **Verify** (R682).
+  - No tool of the coach has a field, a model or a description of a benchmark or of a series, which
+    a test holds. It reads one in a week as any session: its title, and its reason's sentence.
+  - Settings' series (`src/pages/settings/BenchmarkSeries.tsx`) and the page's sentences say the
+    server's numbers, notes and verdicts and compare nothing.
+  - A benchmark done is compared along its series by `app/adaptation/benchmarks.py` alone, pure;
+    `app/api/stats_benchmarks.py` (`GET /stats/benchmarks`) reads, writes nothing and stores
+    nothing. Nothing is judged: add no trend, arrow, color or word of better or worse.
+  - Which are done is the matching's pair, never paired there. Its series is `series_of`'s, by the
+    stored FTP, watts and day, since no column ties the two (R834).
+  - Where the steady hour lies, and what is measured of it, is `steady_hour` alone, which the page
+    of the activity (`app/api/steady.py`) and Statistics both ask, so the two say one number. It
+    places the hour with `measured.measure` and measures it with `decoupling.assess`: write no
+    second way of either.
+  - On the line is `ridden`'s to say: each half within `HELD_WITHIN` of the session's watts, a
+    default no source gives, accepted by the athlete on 2026-12-29 as built (R833). The server
+    sends the number and the sentence; the screen compares nothing.
+  - No tool of the coach returns any of it (`tests/chat/tools/test_benchmark_points.py`).
+  - On the screen it is `BenchmarksSection.tsx`. A write that changes a benchmark's effort,
+    temperature or series asks it again: `askBenchmarksAgain`, or `askMarksAgain` for the
+    conditions (`src/api/stats.ts`). A test of another thing that opens Statistics answers its
+    read through `weekBarsRoutes` (`src/test/statistics.ts`).
 - The methodologies' routes (`app/api/methodologies.py`) read
   `request.app.state.methodologies`, never the directory. The choice is
   `planning_setting.methodology_id`, written by `app/athlete/methodology.py` alone,
@@ -1246,8 +1351,9 @@ both sides on every push.
   takes in `key_cycle`, `_first_after` and `_choose` (`week.py`); the states of
   the easy training in the walk of `_Easy`. A ride and a run never share a day
   but as legs of one brick. Sentences by sport are `reason_sentence` (`model.py`) and
-  `limited_by_sentence` (`week.py`), and the API says every reason and every
-  week's limit through them, the plan's sports read from its stored copy
+  `limited_by_sentence` (`week.py`), and the API says every week's limit through
+  them, and every reason through `benchmarks.session_reason_sentence`, which asks the
+  first (the benchmark ride's is its own), the plan's sports read from its stored copy
   (`sports_planned` in `stored.py`, the bike alone when it names none);
   `REASONS` and `LIMITED_BY` stay the bike's. Open water is never planned (spec
   R51): a swim goes to the pool alone.
@@ -1431,6 +1537,62 @@ both sides on every push.
   never long; in `weeks_by_count` the test's try comes before the double days'
   tries, and each try goes through `_with_bricks` with the long key session's L3
   and L4 (merge of part 2 of step 16 into step 20 of stage 3).
+- The benchmark ride in a recovery week (spec 10.2, "The benchmark ride in a recovery week, as
+  built (part 1)" and "(part 2)", 10.8, 12.1): every rule of it for the planner is in
+  `app/planner/benchmarks.py`, pure, which the builder and the plan ask: which weeks wish it
+  (`wished`), which days are tried and when it starts (`days_tried`, the latest first), the ride
+  itself (`ride_of`, as the editor makes it), whether a week holds it rightly (`held`) and whether
+  it was left out, with one fixed sentence (`left_out`, `LEFT_OUT`). Never write one again.
+  - `WeekInputs.benchmark` and `PlanInputs.benchmark` are the ride and the FTP of its series, none
+    by default, else a `ValueError` (never beside a `test`, never without the bike). The builder
+    takes it as given; which week is asked is `plan.benchmark_asked` alone. The ceilings read
+    none.
+  - Its try in `weeks_by_count` is outside every other: the ride's day, then the double days, the
+    bricks, each count, L4. The week without the ride is worked first and is the very answer when
+    no day has one, so Generate never refuses because of a benchmark.
+  - A day's try is the answer only within the week's target, held rightly and with no fewer key
+    sessions than the week without the ride. The ride is judged by the validator with nothing
+    excused: do not take it into the baseline, and do not loosen a check for it.
+  - Its day holds nothing else, and the day before it no key session (`place_keys`'
+    `closed_days`). It counts as an easy ride the week holds and is never called long.
+  - Rulings A, B, D and E are the checker's, not reviewed by the athlete (R851 to R853, R855).
+    That a long ride may stand the day before is the athlete's choice of 2026-12-30: do not keep
+    it off (R856).
+  - A week with the ride may come out lighter than the week without it, by the athlete's decision
+    of 2026-12-30: do not add a floor (R854).
+  - No session carries a mark or a new field: a ride is known by its template's id.
+  - A week not asked for one must stay byte for byte what it was: checked against
+    `origin/development` on drawn weeks and plans, and held by properties in
+    `test_week_benchmark_properties.py` and `test_plan_benchmark_properties.py`.
+  - Generate reads the series in one place, `store.own_benchmark` (none for a plan without the
+    bike or a series that takes no ride). The routes hand the installed rides
+    (`app.state.benchmarks`); `store.benchmarks_read` alone says that None reads the file that
+    ships, and only the coach's tools and the reads of a week for the coach or the engine hand
+    none, so that `app/chat` did not change (R871). A new caller under `app/api` hands them.
+  - The plan's copy writes `"benchmark"` (`id`, `ftp`, `ride_sha256`) only for a plan whose week
+    was asked for the ride, held or not, read back strictly by `benchmark_planned`, and it is
+    compared; `PARAMETERS_VERSION` stays 1. Whether a ride is the same one is
+    `benchmark_rides.sha256_of` alone, for a series and a copy alike.
+  - A ride left out is worked out when read, `stored.benchmark_left_out` (pure) and
+    `store.benchmark_left_out_of` (none for an edited week), and answered as `benchmark_left_out`,
+    a `Sentence`, by a generated week and a week made. Planning says it as given.
+  - What "Make again" does with the ride is `_benchmark_rebuilt` alone (`app/editing/store.py`): a
+    standing one is kept, a deleted or replaced one planned again from the copy, a skipped one
+    not. It does not read the series again, and reads the events as they are now (R872, R873).
+    Generate again drops a skip like any edit, and plans the ride anew.
+  - No rule holds a week to one ride: one may be added by hand beside the one Generate planned. Do
+    not refuse or warn of a second without the athlete's decision (R878).
+  - A benchmark ride's reason is `fill`, stored and in `reason.case`; its sentence alone is its
+    own (`REASON`), chosen when read from the template id by `benchmarks.session_reason_sentence`.
+    `_reason` (`app/api/planned.py`) alone asks it, the one place a `SessionReason` is made, for a
+    stored and a made session alike. `tests/planner/test_benchmark_reason.py` fails when another
+    module names either function or makes a `SessionReason`: take the answer's reason and never call
+    `reason_sentence` yourself. Add no value to `Reason`, and ask `is_benchmark`, never the case, to
+    know the ride (spec 10.1, R879).
+  - No tool of the coach names `benchmark_left_out`, nor anything of a series: the wall test is
+    `tests/chat/tools/test_benchmark.py`. A drafted recovery week lists the ride as any session,
+    with its own reason. Naming it in a tool or in the prompt is the athlete's decision, with
+    their real-call check (R876).
 - The plan's distance (spec 10.2, "The plan's distance as built"; step 20 of stage
   3): a named triathlon format or None, held by `PlanInputs.distance`,
   `WeekInputs.distance` and `Editing.distance` (`hold_distance` in
@@ -1541,7 +1703,7 @@ both sides on every push.
   in the order `no_ftp`, `no_lthr` (both only when the bike is planned),
   `no_threshold_pace` (runs), `no_css` (swims), each only for a template the week
   needs (`needed_templates`, by sport).
-- The reference weeks (`tests/planner/reference.py`, spec 11.3) are fifteen fixtures
+- The reference weeks (`tests/planner/reference.py`, spec 11.3) are sixteen fixtures
   that tests compare with the plans built anew. Three are planned with the
   Polarized file: the made-up cyclist's, `tests/planner/reference_weeks.json`, the
   made-up triathlete's, `tests/planner/reference_triathlon_weeks.json`, and the
@@ -1611,17 +1773,26 @@ both sides on every push.
   triathlete on the Polarized file exactly with her A event on `EVENT_DAY` and
   beside it (`Athlete.beside_event`, `event_day_of`) a marker goal for the FTP on
   Sunday 2027-02-21 with a block of 6 weeks (`MARKER_EVENT_GOAL`), its test week a
-  recovery week of her build phase; last in `ATHLETES`, after the triathlete with a
+  recovery week of her build phase; fifteenth in `ATHLETES`, after the triathlete with a
   season: `tests/planner/reference_marker_event_weeks.json`, her weeks `build` (a
   focus week), `recovery` (her test week), `after_block` (the week after the
   test week) and `event`, a week of the block writing its `focus` and the test
   week its `test`. Her targets are the triathlete's in every week. The athlete
   accepted her weeks on 2026-12-11 as built ("Accept it").
+  The sixteenth, since step B4 of the benchmark rides, is `BENCHMARK_TRIATHLETE`, the triathlete
+  on the Polarized file exactly but for a reference load of 150, with a benchmark series on her
+  own FTP (`Athlete.benchmark`, none for the others); last in `ATHLETES`:
+  `tests/planner/reference_benchmark_weeks.json`, her first recovery week (`which:
+  "first_recovery"`), which holds the ride, before the three every athlete has, whose recovery
+  week leaves it out. A week asked for the ride writes its `benchmark` (`ftp`, `held`), any other
+  nothing of it. Her weeks change only when what the builder makes of the ride, or of the
+  triathlete, is meant to change. The athlete accepted them on 2026-12-30 ("Yes, they read
+  right").
   Which file an
   athlete is planned with is `Athlete.file`, the Polarized file by default, read
   through `methodology_of`. Change them only on purpose, made anew with
   `uv run python -m tests.planner.reference --write` from `backend/`, which writes
-  all fifteen, and give the reason in the commit message; the cyclist's must come
+  all sixteen, and give the reason in the commit message; the cyclist's must come
   out unchanged unless the bike alone is meant to change, the triathlete's
   unless her weeks without a brick are, and the two on Pyramidal unless the
   Pyramidal file or what the builder makes of it is meant to change, nor the
@@ -1634,7 +1805,7 @@ both sides on every push.
   default cadence of `week_brief`: her Saturday brick is asked in weeks 2, 4, 6,
   8, 10 and 12. A change to what the builder answers for
   any of them means the athlete reviews those weeks again (`--show`, which prints
-  all fifteen, for a week that wishes double days which it holds and which it
+  all sixteen, for a week that wishes double days which it holds and which it
   left out, and for an athlete with a distance that distance and which key
   session is its sport's long one); the triathlete with events' weeks change
   only when what the
@@ -2028,6 +2199,10 @@ both sides on every push.
   `events=` the plan drawn without events, then the event and the goal, then the
   events, `"far"` falling after the event's week. Without it every value is drawn
   as before.
+  `benchmark_week_inputs` draws one of the week strategies with the bike first, then a recovery
+  week with no test asked for the shipped ride on a drawn FTP; `plan_inputs` takes `benchmark=`
+  (off by default, drawn last of all), and `edit_cases` takes it for the editor's offer. Without
+  it every value is drawn as before.
   Whether a new option leaves the old examples byte for byte is best checked by
   pickling drawn inputs and building them with the old code taken out by `git
   archive` into a directory of its own, not by drawing twice.
@@ -2372,8 +2547,9 @@ both sides on every push.
   (D21). Do not add CORS.
 - Frontend tests render the whole app with a stubbed `fetch`
   (`src/test/backend.ts`, `src/test/render.tsx`). A request the test gave no route
-  for fails that test. A test that opens the page of an activity answers its
-  recording's read with `recordingRoute` (`src/test/recording.ts`).
+  for fails that test. A test that opens the page of an activity answers the reads
+  beside its detail with `besideAnActivity` (`src/test/activityPage.ts`): a new read of
+  that page is added there.
 - The frontend formats numbers and computes none (decisions D1 and D2). A verdict,
   such as whether a day is within tolerance, comes from the API too. So does
   whether a typed value can be: a form checks nothing itself, and shows the
@@ -2966,7 +3142,9 @@ both sides on every push.
   the section an address names (`/settings#goal`) into view and focuses its
   heading once nothing is still being fetched. It acts when the page is opened,
   not when the part after `#` changes, so following a link inside Settings moves
-  no focus (spec R45, open). The last section is Destinations, the
+  no focus (spec R45, open). The series of benchmark rides, a part of Thresholds, has
+  an address too (`BENCHMARK_SERIES`, `/settings#benchmark-series`) and no link in "On
+  this page". The last section is Destinations, the
   checklist of spec 14.5 as text: it asks the server nothing and stores nothing.
 - "On this page" (`src/components/OnThisPage.tsx`) and `useArrival` are shared by
   Settings and Planning; a section they lead to has an `id` and an `h2` with
@@ -3181,6 +3359,13 @@ both sides on every push.
   The check-in goes by `?check-in=asked|given|badly|hard|aside|none|fuel|fuel-alone` on the
   page of an activity, with any other scene (the list is above `CHECK_IN_SCENES`); what is
   saved or removed is kept by scene while the mock runs.
+  The steady work of a ride on the trainer goes by
+  `?steady=measured|rose|too-short|not-steady|holes|no-heart-rate|no-power|not-fetched` on its
+  page, best at `/calendar/activity/steady-ride`, with any other scene (the list is above
+  `STEADY_SCENES`). The series of benchmark rides goes by
+  `?benchmark=none|running|moved|changed|no-ftp` on Settings, on Statistics, whose rides follow
+  it, and on Planning, where it says whether the ride is offered, as in
+  `/planning?plan=triathlon&benchmark=running` (the list is above `BENCHMARK_SCENES`).
   The goal, the availability and the preferences go
   by `/settings?inputs=set|first|earlier|none|triathlon|b-event|marker|season|marker-event`, which combines with
   both (the list is above `INPUTS`): `triathlon` holds an Olympic triathlon in
@@ -3255,7 +3440,11 @@ both sides on every push.
   `test-week` scene's goal read beside an A event of the plan's own, its test week
   a taper week that holds no test and says the server's `TEST_IN_LAST_WEEKS`, its
   outline saying the event's line and then the goal's, under which Settings'
-  goals are the `marker-event` inputs scene's, whose days are not the plan scene's
+  goals are the `marker-event` inputs scene's, whose days are not the plan scene's,
+  and `?plan=benchmark` the triathlon scene's plan with a benchmark ride the athlete added by hand
+  on Saturday, locked, on the `moved` series, and `?plan=benchmark-planned` a recovery week with
+  the benchmark ride the engine planned on Sunday, and `?plan=benchmark-left-out` one that says it
+  had no room for it, both on the `running` series
   (the list is above `PLAN_SCENES`); its Generate refuses any week but its scene's next, with the
   sentence of `NOT_THE_WEEK`. Every generated week of the scenes can be edited,
   and an apply is kept per scene while the mock runs. "Make again" is offered on a

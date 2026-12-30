@@ -7,6 +7,7 @@ is 270 W now, which the page never says.
 """
 
 import dataclasses
+import uuid
 from collections.abc import Iterator
 from datetime import date
 from typing import Any
@@ -16,11 +17,14 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
-from app.db.models import Athlete, Threshold
+from app.db.models import Athlete, PlannedSession, Threshold
 from app.editing.commands import SENTENCES, AddSession
 from app.editing.store import CommandsRefused, preview_change
 from app.main import create_app
 from app.methodology.loader import Installed
+from app.planner import benchmarks
+from app.planner.model import reason_sentence
+from tests.api.test_calendar_in_words import in_each_language
 from tests.conftest import TEST_PASSWORD, make_settings
 from tests.editing.stored_week import NOW, StoredWeek, a_stored_week, polarized
 from tests.strategies import shipped_threshold_tests
@@ -144,6 +148,103 @@ def test_one_is_added_and_its_page_says_its_own_watts(
     assert shown["text"] == ("Warm-up\n- 10m 115-138w\n\n- 1h 161w\n\nCool-down\n- 5m 104-127w")
     assert shown["snapshot"]["ftp"] == 230.0
     assert [one["percent"] for one in shown["steps"]] == [[50, 60], [70, 70], [45, 55]]
+
+
+# --- why it is in its week (follow-up to step B4) -------------------------------------------
+
+# The ride's own sentence, as the athlete accepted it on 2026-12-30, in the three languages.
+REASON = {
+    "en": "The benchmark ride of your series: the same watts each time.",
+    "pt": "O pedal de referência da sua série: sempre os mesmos watts.",
+    "es": "La sesión de referencia en bici de tu serie: siempre los mismos vatios.",
+}
+EASY_RIDING = "Easy riding that brings the week to its load."
+
+
+def asked(api: TestClient, header: str | None, path: str, **params: str) -> dict[str, Any]:
+    """What a read answers a request in the language its header asks for."""
+    headers = {} if header is None else {"Accept-Language": header}
+    return said(api.get(f"{V1}/{path}", params=params, headers=headers))
+
+
+def reasons(sessions: list[dict[str, Any]], ride: str) -> tuple[list[Any], list[Any]]:
+    """The reasons of the ride among `sessions`, and of every other session."""
+    return (
+        [one["reason"] for one in sessions if one["id"] == ride],
+        [one["reason"] for one in sessions if one["id"] != ride],
+    )
+
+
+@in_each_language
+def test_one_added_by_hand_says_its_own_reason_wherever_a_session_says_one(
+    api: TestClient, week: StoredWeek, series: None, header: str | None, language: str
+) -> None:
+    """Planning's week, the ride's page, the Calendar, the week's History and a preview's
+    two sides all describe a session through `app.api.planned`: the ride says its own
+    sentence in each, in the language asked for, and its case is still `fill`."""
+    ride = the_ride(apply(api, ADD))["id"]
+    its_own = {"case": "fill", "sentence": REASON[language]}
+    headers = {} if header is None else {"Accept-Language": header}
+
+    (planned,) = asked(api, header, "plan/weeks", **{"from": MONDAY, "to": "2027-01-24"})["weeks"]
+    shown = asked(api, header, f"plan/sessions/{ride}")
+    (calendar,) = asked(api, header, "calendar", **{"from": MONDAY, "to": "2027-01-24"})["weeks"]
+    (plan,) = asked(api, header, "changes", week_start=MONDAY)["plans"]
+    (change,) = plan["changes"]
+    moving = {"type": "move_session", "session": ride, "day": "2027-01-23", "start": "17:30"}
+    preview = said(
+        api.post(
+            f"{V1}/commands/preview",
+            json={"week_start": MONDAY, "commands": [moving]},
+            headers=headers,
+        )
+    )
+
+    lists = {
+        "Planning's week": planned["sessions"],
+        "the Calendar": [one for day in calendar["days"] for one in day["planned"]],
+        "the History": [one["after"] for one in change["sessions"]],
+        "the preview's before": preview["before"]["sessions"],
+        "the preview's after": preview["after"]["sessions"],
+    }
+    assert shown["reason"] == its_own
+    for where, sessions in lists.items():
+        of_the_ride, of_the_others = reasons(sessions, ride)
+        assert of_the_ride == [its_own], where
+        # No other session of the week says it.
+        assert all(one["sentence"] != REASON[language] for one in of_the_others), where
+    # The week's five other rides are all listed where a week is.
+    assert len(lists["Planning's week"]) == len(lists["the Calendar"]) == len(week.ids) + 1
+
+
+def test_every_other_session_of_its_week_says_its_reason_as_before(
+    api: TestClient, week: StoredWeek, series: None
+) -> None:
+    ride = the_ride(apply(api, ADD))
+
+    (planned,) = asked(api, None, "plan/weeks", **{"from": MONDAY, "to": "2027-01-24"})["weeks"]
+
+    assert ride["reason"] == {"case": "fill", "sentence": benchmarks.REASON}
+    _, others = reasons(planned["sessions"], ride["id"])
+    assert sorted(one["case"] for one in others) == ["fill", "fill", "key", "key", "long"]
+    for one in others:
+        assert one["sentence"] == reason_sentence(one["case"], "bike")
+    # An easy ride beside it still says the easy rides' sentence, and the ride does not.
+    assert EASY_RIDING in {one["sentence"] for one in others}
+    assert EASY_RIDING == reason_sentence("fill", "bike") != benchmarks.REASON
+    for one in week.ids:
+        assert page(api, str(one))["reason"]["sentence"] != benchmarks.REASON
+
+
+def test_the_stored_ride_keeps_the_reason_the_table_holds(
+    api: TestClient, engine: Engine, week: StoredWeek, series: None
+) -> None:
+    """Only the sentence is chosen when the ride is read: its row says `fill`, as before."""
+    ride = the_ride(apply(api, ADD))
+
+    with Session(engine) as session:
+        row = session.get_one(PlannedSession, uuid.UUID(ride["id"]))
+        assert (row.reason, row.template_id, row.is_key) == ("fill", "benchmark_ride", False)
 
 
 def test_any_other_session_is_none(api: TestClient, week: StoredWeek, series: None) -> None:

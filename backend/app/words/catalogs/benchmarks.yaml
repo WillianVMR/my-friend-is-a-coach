@@ -1,5 +1,6 @@
 # The benchmark ride: its series, in Settings, the page of one planned, a generated week
-# that left it out, on Planning, and those done, in Statistics.
+# that left it out, on Planning, why one planned is in its week, and those done, in
+# Statistics.
 
 # app/methodology/benchmarks/benchmarks.yaml: the ride's name
 - en: "Benchmark ride"
@@ -36,6 +37,13 @@
 - en: "This recovery week has no room for the benchmark ride, so it is planned without it."
   pt: "Esta semana de recuperação não tem espaço para o pedal de referência, por isso foi planejada sem ele."
   es: "Esta semana de recuperación no tiene espacio para la sesión de referencia en bici, por eso se planificó sin ella."
+
+# app/planner/benchmarks.py: why a benchmark ride is in its week, said wherever a session
+# says its reason, in place of the easy rides' sentence (follow-up to step B4; the three
+# accepted by the athlete on 2026-12-30)
+- en: "The benchmark ride of your series: the same watts each time."
+  pt: "O pedal de referência da sua série: sempre os mesmos watts."
+  es: "La sesión de referencia en bici de tu serie: siempre los mismos vatios."
 
 # app/adaptation/benchmarks.py: why Statistics leaves a benchmark done off the line of its
 # series; what the page of the ride says too is in steady.yaml

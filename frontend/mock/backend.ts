@@ -11009,6 +11009,28 @@ const REASONS_BY_SPORT = {
   },
 } as const
 
+/**
+ * The server's sentence of why a benchmark ride is in its week, copied from
+ * `app/planner/benchmarks.py`: the ride's own, in place of the easy rides'
+ * (follow-up to step B4).
+ */
+const BENCHMARK_REASON =
+  'The benchmark ride of your series: the same watts each time.'
+
+/**
+ * Why a session is in its week, as the server's one function says it
+ * (`session_reason_sentence`): a benchmark ride says its own sentence, its
+ * case still `fill`, and any other session its reason's, said of its sport.
+ */
+const reasonOf = (
+  sport: PlanSession['sport'],
+  reason: keyof typeof REASONS,
+  benchmark: boolean,
+): PlanSession['reason'] => ({
+  case: reason,
+  sentence: benchmark ? BENCHMARK_REASON : REASONS_BY_SPORT[sport][reason],
+})
+
 /** The server's sentences for a week of several sports, copied from `app/planner/week.py`. */
 const LIMITED_BY_WINDOWS_OF_SEVERAL =
   'No more easy training fits in your availability windows.'
@@ -11041,7 +11063,8 @@ function sportSession(
     key: reason === 'key',
     level: reason === 'key' ? 0 : null,
     load,
-    reason: { case: reason, sentence: REASONS_BY_SPORT[sport][reason] },
+    // The ride is known by its title here, as `isBenchmark` knows it.
+    reason: reasonOf(sport, reason, title === BENCHMARK.name),
     brick,
     double,
     origin: 'engine',
@@ -14011,9 +14034,11 @@ function madeOf(
   const fixed = template === BENCHMARK_TEMPLATE
   const length =
     template.key || fixed ? template.base + (level ?? 0) * 600 : seconds
+  // The ride is `fill` whatever it replaces, as the server makes it
+  // (`benchmark_session`): never a week's long ride.
   const reason = template.key
     ? 'key'
-    : one.reason.case === 'key'
+    : fixed || one.reason.case === 'key'
       ? 'fill'
       : one.reason.case
   return {
@@ -14027,10 +14052,7 @@ function madeOf(
     key: template.key,
     level: template.key && template.levels !== null ? (level ?? 0) : null,
     load: fixed ? BENCHMARK_LOAD : loadOf(length, template.key),
-    reason: {
-      case: reason,
-      sentence: REASONS_BY_SPORT[template.sport][reason],
-    },
+    reason: reasonOf(template.sport, reason, fixed),
     brick: one.brick,
     // A session made by hand is in no double day the stand-in says.
     double: null,
