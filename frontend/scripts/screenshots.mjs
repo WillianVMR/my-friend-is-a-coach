@@ -72,7 +72,7 @@ const SHOTS = [
   },
   {
     name: 'calendar-month',
-    path: '/calendar?plan=triathlon',
+    path: '/calendar?plan=under-way',
     viewport: { width: 1280, height: 900 },
     steps: [
       { wait: `document.querySelector('a[href*="/calendar/planned/"]')` },
@@ -102,6 +102,19 @@ const SHOTS = [
     },
   },
   {
+    name: 'activity-recording',
+    path: '/calendar/activity/long-ride',
+    viewport: { width: 1280, height: 900 },
+    steps: [
+      {
+        wait: `section('Recording')?.querySelectorAll('svg').length >= 4 && text('Height gained')`,
+      },
+    ],
+    // Less than the space between two parts of the page, so neither the one
+    // above nor what follows shows.
+    clip: { from: `section('Recording')`, pad: 12 },
+  },
+  {
     name: 'statistics-fitness',
     path: '/statistics?sports=confirmed',
     viewport: { width: 1280, height: 900 },
@@ -109,6 +122,13 @@ const SHOTS = [
       { wait: `section('Fitness, fatigue and form')?.querySelector('svg')` },
     ],
     clip: { from: `section('Fitness, fatigue and form')`, pad: 24 },
+  },
+  {
+    name: 'statistics-intensity',
+    path: '/statistics?sports=confirmed',
+    viewport: { width: 1280, height: 900 },
+    steps: [{ wait: `section('Intensity')?.querySelector('svg')` }],
+    clip: { from: `section('Intensity')`, pad: 24 },
   },
   {
     name: 'planning-outline',
@@ -369,7 +389,11 @@ async function shoot(page, shot) {
     })
   await metrics(height)
   const loaded = page.nextEvent('Page.loadEventFired')
-  await page.send('Page.navigate', { url: ORIGIN + shot.path })
+  // In English whatever language the machine's Chrome speaks: the words a step
+  // looks for are the English ones, and so are the images.
+  const address = new URL(shot.path, ORIGIN)
+  address.searchParams.set('language', 'en')
+  await page.send('Page.navigate', { url: address.href })
   await loaded
   await page.evaluate(HELPERS)
   for (const step of shot.steps) {
