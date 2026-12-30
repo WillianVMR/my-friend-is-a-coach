@@ -3372,7 +3372,7 @@ both sides on every push.
   The altitude profile over distance is on those two, and `steady-ride`, `key-ride` and
   `key-swim` have none.
   The route goes by `/calendar/activity/long-ride` and `/calendar/activity/key-run`, after a press
-  of "Show the route", with `?route=none|away|apart` (the same list; the scenes are
+  of "Show the route", with `?route=none|away|apart|no-tiles` (the same list; the scenes are
   `ROUTE_SCENES`).
   The check-in goes by `?check-in=asked|given|badly|hard|aside|none|fuel|fuel-alone` on the
   page of an activity, with any other scene (the list is above `CHECK_IN_SCENES`); what is
