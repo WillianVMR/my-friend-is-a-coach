@@ -2,6 +2,7 @@ import type {
   AccountLanguage,
   ActivityConditions,
   ActivityDetail,
+  ActivityRoute,
   AdaptationPlanning,
   AdaptationReport,
   AdaptationRun,
@@ -68,6 +69,7 @@ import activityConditions from './examples/activity-conditions.json'
 import activityFile from './examples/activity-file.json'
 import activityGarmin from './examples/activity-garmin.json'
 import activityRecording from './examples/activity-recording.json'
+import activityRoute from './examples/activity-route.json'
 import activityRun from './examples/activity-run.json'
 import activitySteady from './examples/activity-steady.json'
 import activity from './examples/activity.json'
@@ -187,6 +189,7 @@ const checkedActivityFile: AsJson<ActivityDetail> = activityFile
 const checkedActivityCheckIn: AsJson<CheckIn> = activityCheckIn
 const checkedActivityConditions: AsJson<ActivityConditions> = activityConditions
 const checkedActivityRecording: AsJson<Recording> = activityRecording
+const checkedActivityRoute: AsJson<ActivityRoute> = activityRoute
 const checkedActivitySteady: AsJson<SteadyWork> = activitySteady
 const checkedActivityGarmin: AsJson<ActivityDetail> = activityGarmin
 const checkedFileStored: AsJson<FileStored> = fileStored
@@ -296,6 +299,7 @@ export const activityRunExample = checkedActivityRun as ActivityDetail
 export const activityFileExample = checkedActivityFile as ActivityDetail
 /** The first seconds of a ride outdoors, with a stretch flagged as a power spike. */
 export const activityRecordingExample = checkedActivityRecording as Recording
+export const activityRouteExample = checkedActivityRoute as ActivityRoute
 /** The steady work of a ride on the trainer, measured: power over heart rate fell. */
 export const activitySteadyExample = checkedActivitySteady as SteadyWork
 /** How a workout went, answered: an effort and a feel, and no reason. */

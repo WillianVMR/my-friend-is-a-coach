@@ -224,8 +224,8 @@ class IntervalsClient:
     def get_activity_positions(self, activity_id: str) -> ActivityPositions:
         """The times and the positions of one activity, whatever shape they come in.
 
-        Whether positions come at all is not yet known (spec 7.1, **Verify**): the probe
-        `check --positions` asks, and nothing else does. The sync never asks for them.
+        Only the probe `check --positions` and the route of an activity's page
+        (`app.api.route`) ask, and nothing they are given is stored. The sync never asks.
         """
         path = f"/activity/{activity_id}/streams"
         return ActivityPositions.from_reply(self._get(path, {"types": "time,latlng"}))
