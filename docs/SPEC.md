@@ -32543,7 +32543,19 @@ dependency, no field, no new value of a reason, no screen changed, and nothing u
 reason's (4.1). Risks R879 and R880, and R767, R875 and R876 brought in line, in
 [`risks/fuel-benchmarks.md`](risks/fuel-benchmarks.md).
 
-- **Checks.** To be filled by the checker.
+- **Checks.** By the code's writer: with a local test database, the words', the coach's and the
+  publishing text's and events' tests, the API's tests of the plan, the commands, the changes, the
+  Calendar, the coach and the examples, and the benchmark files of the planner's and the editor's
+  tests passed; the test files added or changed passed once more with no database; the frontend's
+  lint, format, types, whole suite and build passed; and the mock was looked at at phone width in
+  English, Portuguese and Spanish, with nothing overflowing. By the checker, with `development` merged
+  in: the backend's lint, format and types are clean; the test files added or changed, the words'
+  tests and the API's tests of the plan, the commands and the coach's drafts passed with a local test
+  database; and the files added or changed passed once more with no database. After the last edit, a
+  comment in `PlannedSessionPage.tsx`, only the frontend's lint, format and types were run again. No
+  file under `backend/app/chat` differs from `development`. Not run locally: the rest of the backend's
+  suite, which is CI's. No real-call check of the coach's provider was run: no tool's schema or
+  description and nothing of the prompt changed.
 
 **What stays the athlete's:**
 
