@@ -4,7 +4,7 @@
 
 `docs/SPEC.md` is the source of truth. Read it before changing behavior.
 
-- Section 2 is the decision log (D1 to D23).
+- Section 2 is the decision log (D1 to D26).
 - Section 17 defines the stages and their acceptance criteria.
 - Section 18 lists risks and open items.
 
@@ -59,6 +59,7 @@ uv run alembic upgrade head        # apply migrations
 uv run alembic revision --autogenerate -m "message"   # new migration
 uv run python -m app.auth.cli      # print a PASSWORD_HASH line (NAME: an ACCOUNTS entry)
 uv run python -m app.ingestion.check  # real calls to Intervals.icu; prints no personal values
+uv run python -m app.ingestion.check --positions --env-file PATH  # real reads of Intervals.icu: whether positions come, counts only
 uv run python -m app.ingestion.fit_check --env-file PATH  # real reads of Intervals.icu: our FIT reader against it, counts only
 uv run python -m app.ingestion.garmin_check --env-file PATH  # real reads of Garmin and Intervals.icu, counts only; the owner's Mac alone
 uv run python -m app.publishing.probe # real reads of Intervals.icu: the preview of spec 14.2
@@ -82,6 +83,7 @@ docker compose exec backend python -m app.athlete.grade_check  # grade factor va
 docker compose exec backend python -m app.athlete.speed_check  # critical speed's two ways, read-only, counts
 docker compose exec backend python -m app.athlete.css_check   # the CSS from laps, read-only, counts; needs laps
 docker compose exec backend python -m app.athlete.zones_check  # the ways to count the time in each zone, read-only, counts
+docker compose exec backend python -m app.athlete.climbs_check  # what the rule of the climbs finds, read-only, counts
 docker compose exec backend python -m app.ingestion.conditions_check  # which fields hold a temperature or an altitude, read-only, counts
 ```
 
@@ -497,12 +499,15 @@ both sides on every push.
   one (`trained_session`, R265).
   The work of a key session is measured by one pure function,
   `app/adaptation/measured.py` (no database, no clock; its rules and constants,
-  `PAUSE_OVER` and `CEILING_OVER_SHARE`, are there), only when the session's page
-  is read (`session_done` in `matched.py`) and nowhere else: not on the Calendar,
-  not on the activity's page, not in a pass. Nothing of it is stored. Its channels
-  are read in one query (`reads.channels`), and only once every case before them
-  has passed. Whether and how a session is measured is decided in one place,
-  `reads.key_work`, which the page and the weekly rules both ask; the cases' fixed
+  `PAUSE_OVER` and `CEILING_OVER_SHARE`, are there), when the session's page is read
+  (`session_done` in `matched.py`) and when its activity's recording is read
+  (`recording_work`, there too), besides the weekly rules' own read: not on the
+  Calendar, not with the activity's detail, not in a pass. Nothing of it is stored. Its
+  channels are read in one query (`reads.channels`), and for the session's page only
+  once every case before them has passed. Whether and how a session is measured is
+  decided in one place, `reads._decided`, behind two doors: `key_work`, which reads the
+  channels, for the page and the weekly rules, and `key_work_laid`, which takes channels
+  already read, for the recording; the cases' fixed
   sentences live in `matched.py` (`WORK_UNMEASURED`, `CEILING_UNCHECKED`), and the
   shares are rounded there. The frontend shows the server's seconds, shares and
   verdict and works out none. Since step 10 of stage 4 `get_planned_session` copies
@@ -545,8 +550,72 @@ both sides on every push.
     `NO_RECORDING`, listed in `tests/words/recording.py`), and `not_fetched` has
     `matched.py`'s (`WORK_UNMEASURED`). A changed activity's old recording is not drawn.
   - `flagged_stretches` (`app/api/activities.py`) gives the flags to the detail and to it.
+  - `work` is the planned work of the key session it carried out, built by
+    `matched.recording_work`; null for any other. The recording's read reads the channels
+    once, for the charts, the work and the climbs, and hands them on: do not read them again.
+  - Its rows are `app/adaptation/repeats.py`'s, pure. `HR_END_SECONDS` and
+    `HR_RISE_MIN_SECONDS` were accepted by the athlete and rest on no study; tests read
+    them by name. The rise is not judged.
+  - The table is `RepeatsTable.tsx`, one order of columns at both widths. It works out
+    nothing, and compares one thing: a repeat's `seconds` with `hr_rise_min_seconds`, to
+    choose a note.
+  - Its example has no repeat with a rise (R537): cover one in each side's own tests.
+  - The climbs of a ride or a run outdoors (spec 13.1, "The climbs of a recording") are found by
+    `app/adaptation/ascents.py` alone: pure, worked out when the recording is read, stored
+    nowhere. A climb of the road is an `Ascent` there; `Climb` in `weekly.py` is a template's
+    levels.
+    - Only the walk reads the smoothed heights. Every end and every number of a climb is the
+      road's as recorded: do not work one out from a smoothed height.
+    - `DIP_SHARE`, `FLAT_SHARE` and `TRIM_GRADIENT` have no source and are defaults until the
+      athlete has run `python -m app.athlete.climbs_check` and accepted them (R616). The check is
+      read-only and prints counts only; it reads real training: a person runs it, never a test,
+      CI or you.
+    - A stop within `GRID_M` of a climb's foot or summit is outside its time; a pause further up
+      counts. What a pause is, is `measured.PAUSE_OVER` alone.
+    - The profile is `grade.py`'s (`rises_of`, `profile_of`, `height_at`, `WINDOW_M`): a change
+      there changes the climbs too.
+    - `recording_climbs` (`app/api/recording.py`) rounds each number once and takes the channels
+      the recording's read already read: give the climbs no statement of their own. Null is not
+      looked for; an empty list is a road with none.
+    - `ClimbsTable.tsx` works out nothing. It shows a column of power or of pace when a climb has
+      one, never by the sport, and says the server's two least numbers.
+    - No tool of the coach returns anything of them: `tests/chat/tools/test_no_climbs.py` says so.
+    - The mock has its own copy of the rule, `frontend/mock/climbs.ts`, for its invented roads:
+      change the rule and you change the copy (R625).
+  - The gradient of each point (`gradient_percent`, with `gradient_window_m`) is `gradients` in
+    `app/api/recording.py`, pure: `grade.py`'s own slope over `WINDOW_M` centred on the distance
+    the point reached, whole percent, held to no limit. It is answered only where the altitude
+    is drawn and there is a profile, and the page shows the altitude profile exactly when it is
+    not null. A climb's `start_distance_m` and `end_distance_m` place its box there. Nothing of
+    it is stored, and no tool of the coach returns it (`tests/chat/tools/test_no_climbs.py`).
   - Its example is `activity-recording.json`. On the frontend it is kept under its
     activity's key, so `forgetUpload` drops both.
+- An activity's route (`GET /activities/{id}/route`, `app/api/route.py`, spec 4.1, 16, D26) is a
+  shape made from positions asked of Intervals.icu at the athlete's press.
+  - Its positions come through `IntervalsClient.get_activity_positions`, inside
+    `intervals_client`, once a press: nothing asks a second time. They and the shape are never
+    stored, logged or given to a tool of the coach, and tests hold each
+    (`test_the_read_writes_nothing_and_logs_nothing_of_a_position_or_of_the_shape` in
+    `tests/api/test_activity_route.py`, and `tests/chat/tools/test_no_route.py`). Storing any of
+    it is the athlete's decision (D26).
+  - Positions become metres in `app/adaptation/route_shape.py` alone, pure, on the points of the
+    charts (`thinned.thin`). No field may say where the route is: no corner in degrees, no bounds,
+    no centre, no middle latitude and no scale. Its width and height in metres are the plane's.
+  - Which half is the latitude is `POSITION_ORDER` in `route.py` alone, unconfirmed until the
+    athlete has looked at a route they know (R797): a line mirrored or on its side means the
+    other value, there alone. A position of exactly 0 and 0 is no fix, a default the athlete has
+    not reviewed (R801).
+  - `no_route` (`app/api/recording.py`) alone decides which activity may have one, for the offer
+    and for the route's own read, and `offers_route` adds a stored distance above 0
+    (`route_offered` on the recording). The screen shows the button from that field and decides
+    nothing. A recording with no positions is still offered one, and the press answers the
+    server's sentence (`NO_ROUTE`).
+  - `shares_the_points` is the server's: only then is point k of the line point k of the charts,
+    and only then are the dot and the climbs there. The climbs are `recording_climbs`' own.
+  - The screen (`src/pages/calendar/RouteLine.tsx`) asks only on a press: `useActivityRoute` is
+    not enabled, and nothing else may ask. It is kept under its activity's key.
+  - Its example is `activity-route.json`.
+  - No test, CI run or assistant asks for the positions of real training.
 - A workout's conditions (`app/athlete/conditions.py`, spec 4.1, 6, 7.1) are its temperature, its
   mean altitude and two marks, hot and at altitude. `conditions_of` alone says what is shown: one
   temperature in whole degrees with whose it is (typed, else the weather's, else the device's), and
@@ -2073,6 +2142,18 @@ both sides on every push.
   Its errors never carry response bodies, and test payloads are made up
   (`tests/ingestion/payloads.py`): real responses are health data and are never
   committed or logged.
+- Positions (`latlng`) are asked only by `IntervalsClient.get_activity_positions`, which only the
+  probe `check --positions` and the route of an activity (`app/api/route.py`) call. The sync and
+  `ActivityStream` never ask for or keep them. Two tests in
+  `tests/ingestion/test_check_positions.py` hold it: `test_only_the_probe_asks_for_positions`,
+  that only the client, the model of its answer and the probe name the stream, and
+  `test_only_the_probe_and_the_route_ask_the_client_for_positions`. The probe prints counts
+  only, never a coordinate or anything worked out from one, not even which half is the latitude;
+  among them how many pairs are exactly 0 and 0, in all and by source (R801). It reads real
+  training: a person runs it, never a test, CI or you.
+- `python -m app.ingestion.check` takes `--env-file PATH` for the check and both probes: the key is
+  then read as the probe of spec 14.2 reads it and no setting or database URL is used. Without it
+  the command is as before.
 - Writes to Intervals.icu (spec 14.2) stop at a wall in the client: a client not
   built with `allow_writes=True` refuses every request that is not a GET before it
   is sent (`IntervalsWritesOff`). The application builds its client from
@@ -2265,6 +2346,8 @@ both sides on every push.
     entry (`decimalHintWords.ts`). A number field takes the browser's mark, not the
     language's: do not give one a decimal to show. The brief's load is the one that can hold
     one (R592, R593).
+  - `formatPercent` writes a real minus sign below 0, and a distance under a chart is
+    `formatDistanceTick`.
   - Every request carries `Accept-Language`, from `src/api/http.ts`; send none around it.
   - An account's language is saved through `useAccount().saveLanguage`, which also
     speaks it. A change mounts the tree again, and the login's query client goes with it;
@@ -2982,13 +3065,17 @@ both sides on every push.
   over lengths of time on a logarithmic axis. Each off unless asked, it can also
   hold a value until the next point and step there, mark every point (or those a
   test passes), leave 0 out of the values' axis, and turn that axis upside down with
-  ticks the caller formats. For a recording it can also run over a `clock` axis, take
+  ticks the caller formats. For a recording it can also run over a `clock` axis, or over a
+  `distance` axis, the metres of a road, where a point without a distance is not drawn and not
+  chosen and `boxes` are read in metres (`stretches` stay the clock's), take
   its `height`, its `left` edge, the `highEnd` of its values and the `tickSteps` they
-  count in, draw `boxes` behind the lines (no screen asks for them yet), hatch
+  count in, draw `boxes` behind the lines (the planned work of a recording, and its climbs
+  behind the altitude), hatch
   `stretches`, give a series a fainter `edge`, and be `drawnOnly`, a picture with no
   slider. In a stack of charts, as an activity's Recording section
   (`src/pages/calendar/Recording.tsx`), the first is the slider of them all and the
-  others are drawn only. It can also shade a `range` that changes from point to point, and draw
+  others are drawn only, the altitude profile over distance among them. It can also shade a
+  `range` that changes from point to point, and draw
   a series as `dotsAlone`. Both charts measure their width with `useWidth.ts`. A chart shows the
   numbers of one point
   as text beside it, can be stepped through from the keyboard, and has a table of
@@ -3024,6 +3111,17 @@ both sides on every push.
   with the others (the list is above `GARMIN_SCENES`). A recording that is not drawn goes by
   `?recording=not-fetched|refused|none` on the page of an activity, as in
   `/calendar/activity/<id>?recording=refused` (the list is above `RECORDING_SCENES`).
+  The planned work on a recording goes by `/calendar/activity/key-ride`, `key-run`,
+  `cut-short` (a repeat not found) and `key-swim` (not measured), and by
+  `key-ride?recording=short|flagged` (the same list).
+  The climbs of a recording go by `/calendar/activity/long-ride`, a ride's long climb, with
+  `?recording=flagged` (the climb flagged), `?recording=flat` (a road with none) or
+  `?sports=confirmed` (no power), and by `/calendar/activity/key-run`, a run's (the same list).
+  The altitude profile over distance is on those two, and `steady-ride`, `key-ride` and
+  `key-swim` have none.
+  The route goes by `/calendar/activity/long-ride` and `/calendar/activity/key-run`, after a press
+  of "Show the route", with `?route=none|away|apart` (the same list; the scenes are
+  `ROUTE_SCENES`).
   The goal, the availability and the preferences go
   by `/settings?inputs=set|first|earlier|none|triathlon|b-event|marker|season|marker-event`, which combines with
   both (the list is above `INPUTS`): `triathlon` holds an Olympic triathlon in
