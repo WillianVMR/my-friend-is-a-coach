@@ -10830,7 +10830,12 @@ what its caller gives it (`WeekInputs`), and reads no table:
   lean to and the threshold test the week holds (9.7), none by default: a focus
   among the week's sports, a test of one of them and, with a focus, of the focus,
   else a `ValueError` (10.2, "A plan with a marker goal, as built"). With neither
-  the week is built byte for byte as before.
+  the week is built byte for byte as before;
+- `benchmark` (step B4 of the benchmark rides, part 1), the benchmark ride and the FTP of
+  its series in whole watts, none by default: a shipped benchmark, an FTP above 0, the bike
+  among the week's sports and no `test`, else a `ValueError` (10.2, "The benchmark ride in a
+  recovery week, as built (part 1)"). With none the week is built byte for byte as before.
+  Nothing in the application gives one yet.
 
 A marker goal as the planner reads it (`MarkerGoalRead` in `app/planner/model.py`,
 step 16 of stage 3, part 2) is its marker (`ftp`, `threshold_pace`, `css`), its
@@ -13419,6 +13424,112 @@ answers exactly what step 16's rule answers.
   first week with no focus and no test is built exactly as without the goal, and
   that its copy gives the goal back with no place (11.2).
 
+**The benchmark ride in a recovery week, as built (part 1)** (step B4 of the benchmark
+rides, 2026-12-30; 10.8). While a series of benchmark rides runs, a recovery week holds the
+benchmark ride by itself, in place of that much easy riding. The athlete approved the step's
+plan on 2026-12-30 with four picks, each as recommended: every recovery week (pick 1); the
+latest day that fits, with no key session the day before (pick 2); a week with no day for it is
+built without it, and one fixed sentence says so (pick 3); and the easy rides' least is not
+applied to it (pick 4, R770). A point marked "ruling A" to "ruling F" is the checker's, made
+after a measurement on made-up athletes, and **the athlete has not reviewed it**. Every rule of
+the ride for the planner is `app/planner/benchmarks.py`, pure, which the week builder and the
+plan ask; none writes one again.
+
+**Part 1 is the builder alone.** It can be asked for the ride (`WeekInputs.benchmark`,
+`PlanInputs.benchmark`), and nothing in the application asks it: until part 2 no plan an athlete
+generates holds a benchmark ride (last point below).
+
+What holds in every case, promised in the plan:
+
+- a week not asked for the ride is byte for byte the week it was;
+- a week, and so a plan, is never refused because of the ride;
+- a ride left out is said in one fixed sentence.
+
+How it is done:
+
+- **Which weeks wish it** (`wished`). `PlanInputs.benchmark` is the ride and the FTP of the
+  running series, none with no series. The plan's week is asked for it only when
+  `benchmark_asked` (`plan.py`) says so, the one place that does, from the outline's first week:
+  its kind is `recovery`; its phase is not the taper; the bike is among the plan's sports; no
+  event of any priority is on its seven days; it does not come after an A event
+  (`after_an_a_event`); and it is not the test week of the plan's marker goal, whether or not the
+  test is asked in it. The phase is asked beside the kind because on a file whose taper keeps the
+  step cycle a week of the taper phase is `build` or `recovery` by the cycle. A recovery week of a
+  goal's block that is not its test week does wish the ride. The ceilings read no benchmark.
+- **Which days are tried** (`days_tried`), the latest first (pick 2). A day is tried when it is
+  planned, is not the rest day, holds no kept session and no brick asked in the week, is no
+  event's day and no lighter day before a B event, and has a window that takes the bike and is at
+  least as long as the ride. The ride starts when that window starts, the earlier of two such. A
+  day whose eve is already known to hold a key session, a kept one or one of the week before, is
+  not tried.
+- **How the ride enters a week** (`weeks_by_count`). The week is first worked as today, with no
+  ride. When that is a refusal, or a kept session is a benchmark ride already, it is the answer:
+  the ride makes no week where there was none, and a week holds no second one. Otherwise, for each
+  day tried, the ride is made as the athlete adds it by hand (`ride_of`: on the week's thresholds
+  with the FTP of its series, 10.8) and placed first, and the whole procedure of this section runs
+  around it: the double days' tries, the bricks' loop, every count of key sessions, the long key
+  session's rule.
+- **What it is to the week around it.** The validator judges it as any session, and excuses
+  nothing for it. Its time is the bike's for the shares and counts in the weekly hours, its load is
+  the week's, and it counts as an easy ride the week already holds.
+- **When a day's try is the answer.** Only with a count whose week is built and within its target,
+  holds the ride rightly (`held`: exactly one, with no key session on its day or on the day before,
+  the week before's last day read for a Monday), and holds no fewer key sessions than the week the
+  builder chooses without the ride. A day with no such count gives way to the day before it. With
+  no day left the answer is the week worked first, the very one.
+- **A ride left out** (`left_out`, and `benchmark_left_out` for a plan made) is a week that wished
+  the ride and does not hold it, worked out from the sessions and stored nowhere. Its sentence is
+  `LEFT_OUT`, one for every cause (R859): "This recovery week has no room for the benchmark ride,
+  so it is planned without it."
+
+The checker's rulings, none reviewed by the athlete:
+
+- **A: the ride never costs a key session.** The plan approved it in place of easy riding, and the
+  builder left to itself sometimes dropped a key session to make room. The rule decides often, and
+  most weeks it touches are then planned without the ride (R851).
+- **B: the ride is its day's only session**, of any sport, so that nothing ridden, run or swum
+  before it that day changes its heart rate. Its day is closed to the key sessions
+  (`place_keys`' `closed_days`) and none of its windows is an easy slot (R852).
+- **C: only key sessions are kept off the day before.** That day is closed to them in the search
+  too, so a week is not lost because the search happened to put one there. A long ride or any other
+  easy session may stand there, and the day is made lighter in no other way (R856).
+- **D: the ride may be the longest ride of its week, and is never called long.** Beside one other
+  easy ride it is that ride that is called long, even a short one, and `W-LONG` then applies its
+  share where the week without the benchmark had one ride. The latest day may be the day of the
+  long ride, which is then laid on another. Nothing in the validator changed (R853).
+- **E: a small week leaves it out**, which is pick 3 at work. Measured on made-up athletes, and no
+  number of the code: the ride is about 57 of load whatever the FTP, so a week has room for it from
+  about its key sessions' load plus that. For the Polarized triathlete of 11.3 that is a target of
+  about 97 in her first recovery week, whose key session is a swim, and about 136 in her second,
+  whose key session is a ride; for a usual week of the bike alone, about 140 (R855).
+- **F: the reference athlete's small week is an honest one**: no rule is bent to have a week that
+  leaves the ride out (11.3, R858).
+
+What it does not hold:
+
+- **A week with the ride may be lighter than the week without it.** Only its target is held, from
+  above. The ride is a fixed load alone on its day, and what is left of the target can be under any
+  easy session's least. There is no floor. Asked on 2026-12-30, the athlete chose that day to keep it
+  as built: "The ride is planned on the latest day that fits, even when the week then comes out
+  lighter. A recovery week is where a little less load costs least, and the ride is what the series
+  is for." The other option, not taken, was to leave the ride out of a week that would come out
+  lighter by more than 10% of its target (R854).
+- **A test on the Monday after** is not known when the week is built, so "never the day before a
+  test" is held only inside the week (R857).
+
+**What part 1 does not do**, and part 2 is for: Generate reading the running series, the copy of
+the plan's inputs, which does not write the benchmark yet (R860), "Make again", the entry of the
+sentence in the catalogs with its translations, the answer of the API that carries it, and
+Planning, which says it.
+
+**What must not change, and how it was proved.** Inputs drawn by the strategies of 11.2 as they
+were before the step, for the weeks of one sport and of several, with bricks, a brief, kept
+sessions, double days, a focus and events, and for whole plans, were pickled, built by the code of
+`origin/development` taken out with `git archive` and by the code of this step, and compared: every
+answer is the same. The heaviest weeks behind the ceilings were compared too. The fifteen reference
+fixtures of before are unchanged and the sixteenth is new (11.3). Properties hold the promises from
+now on (11.2).
+
 **Built in step 6 of stage 3** (2026-12-06): the plan in memory holds a run and a
 swim. Each point is a ruling of step 6 of stage 3, approved by the athlete with
 the step's plan on 2026-12-06, unless it says otherwise.
@@ -13829,7 +13940,9 @@ on the page of the activity that carried it out; what was taken on the same two 
 ### 10.8 A benchmark session and its series
 
 A benchmark ride (step B2 of the benchmark rides, built on 2026-12-29) is the one session of
-9.10, ridden every few weeks at the same watts. The athlete puts it in a week by hand (12.3).
+9.10, ridden every few weeks at the same watts. The athlete puts it in a week by hand (12.3);
+the week builder can put it in a recovery week since step B4, part 1, and nothing asks it to yet
+(below).
 What was done of one is compared along its series since step B3 (below), and nothing is judged.
 
 **A series** (`benchmark_series`, 6; `app/athlete/benchmark_series.py`) is what keeps the watts
@@ -13879,12 +13992,15 @@ it, publish it or edit it, and ending the series changes no ride already in a we
   `S-TARGET` holds each session against its own snapshot, so a ride on the series' FTP breaks no
   rule of a week made on another, which a property holds. `S-LENGTH` passes it over, since no
   template of the week's phase has its id, and so does `W-EVENT`'s length of a lighter day before
-  a B event: the editor does not warn that its 75 minutes are more than such a day's (R770).
+  a B event: the editor does not warn that its 75 minutes are more than such a day's. The athlete
+  settled on 2026-12-30 that the easy rides' least is not applied to it (R770).
   Every sum of the week counts it as any other session.
-- **Only the athlete puts one in a week.** The week builder plans none, in any week: planning it
-  in recovery weeks is a later step (B4). A read of the week for the engine or for the coach
-  holds no benchmark, so a change drafted by either that adds one, or puts one in another
-  session's place, is refused as naming no template of the week (12.3, 15.3).
+- **Only the athlete puts one in a week, until part 2 of step B4.** Part 1, built on 2026-12-30,
+  is the week builder planning the ride in a recovery week when it is asked to (10.2, "The benchmark
+  ride in a recovery week, as built (part 1)"). Nothing in the application asks it: Generate does
+  not read the series, so no week it makes holds the ride. Part 2 reads it. A read of the week for
+  the engine or for the coach holds no benchmark, so a change drafted by either that adds one, or
+  puts one in another session's place, is refused as naming no template of the week (12.3, 15.3).
 - **What is done to a week that holds one.** "Make again" keeps it, "Apply thresholds" passes it
   over (12.3), and "Adapt the rest of this week" neither replaces it with a session made up nor
   makes the week again for it alone (13.2). Generating the week again is another plan and keeps
@@ -14905,6 +15021,24 @@ after the event's week. Without it every value is drawn as before. The propertie
   test is built exactly as the same inputs without the goal, and its copy gives the
   goal back with no place.
 
+**Added in step B4 of the benchmark rides, part 1** (2026-12-30). In
+`backend/tests/strategies.py`, `benchmark_week_inputs` draws one of the weeks above with the bike
+among its sports, then makes it a recovery week with no test, at times on another shipped file, with
+another target or with one or two longer windows, and asks it for the shipped ride on a drawn FTP.
+`plan_inputs` takes `benchmark=`, off by default and drawn last. Without them every value is drawn
+as before. The properties:
+
+- a week asked for no ride, over the strategies of before, never reaches the code of the ride's try
+  and holds no ride (`backend/tests/planner/test_week_benchmark_properties.py`);
+- over `benchmark_week_inputs` (the same file): the builder never raises, and a week is refused
+  exactly when the same week not asked for the ride is, with the same refusal; a week that does not
+  hold the ride is the week built without it, field for field; and a week that holds it holds one,
+  by every rule of 10.2, within its target, and passes every check with nothing excused for it;
+- over `plan_inputs(benchmark=True)`, with events near, with a marker goal or with neither
+  (`backend/tests/planner/test_plan_benchmark_properties.py`): the plan is the plan made with no
+  series but for a ride its week holds; and a week with an event on its days, a week after an A event
+  and a goal's test week ask for none.
+
 Later: every property listed at the top is now built. Every invariant holding, no
 session outside a window, the same plan from the same inputs and the infeasibility
 report are held for the week by the properties above, and a command undone by the
@@ -14935,7 +15069,9 @@ thirteen: the triathlete on the Long distance file for a half and for a full dis
 triathlon (below). Since step 17 of stage 3, part 1, fourteen: the triathlete with a
 season of two A events, a sixth on the Polarized file (below). Since step 17 of
 stage 3, part 2, fifteen: the triathlete with an A event and a marker goal beside
-it, a seventh on the Polarized file (below). That stays short of the aim above, a few
+it, a seventh on the Polarized file (below). Since step B4 of the benchmark rides, part 1,
+sixteen: the triathlete with a benchmark series, an eighth on the Polarized file
+(below). That stays short of the aim above, a few
 athletes for each methodology. The code is `backend/tests/planner/reference.py`,
 which builds every plan by the same steps and code. Which file an athlete is
 planned with is `Athlete.file`, the Polarized file by default, read through
@@ -14978,7 +15114,8 @@ planned with is `Athlete.file`, the Polarized file by default, read through
   cover all five athletes, since step 19 all seven, since step 15 of stage 3,
   part 2, all eight, since the double-threshold-days step all ten, since step 16 of
   stage 3, part 2, all eleven, since step 20 all thirteen, since step 17 of
-  stage 3, part 1, all fourteen, and since its part 2 all fifteen (below).
+  stage 3, part 1, all fourteen, since its part 2 all fifteen, and since step B4 of the
+  benchmark rides all sixteen (below).
 - **Reviewed by the athlete.** The athlete reviewed the three weeks on 2026-12-03,
   at the review of step 10, and accepted them as they stand (R38). Three things
   pointed out then were left open, with no fix decided: R32, R37 and R40. A change
@@ -15435,8 +15572,9 @@ block of 6 weeks (`MARKER_EVENT_GOAL`, `MARKER_EVENT_TRIATHLETE`). Her test week
 the week of Monday 15 February, a recovery week of her build phase, not after the
 event's week, so the goal is read; her block is the six weeks from Monday 11
 January, two weeks of her base and four of her build phase. Her test is the shipped
-`bike_ftp_test_20`. She stands last in `ATHLETES`, the fifteenth, after the
-triathlete with a season of two A events, and no other athlete has a goal beside an
+`bike_ftp_test_20`. She stands in `ATHLETES` the fifteenth, after the
+triathlete with a season of two A events, last until step B4 of the benchmark rides put
+the sixteenth after her (below), and no other athlete has a goal beside an
 event. `reference.py` gives her outline both the event and the goal, and every week
 her A event, its focus by `focus.focus_beside_event` and its test only when
 `focus.asks_test` says so, both with the outline week's phase, as a generated plan's
@@ -15468,7 +15606,7 @@ week takes them.
   limited by the week's hours and ends under its target (R216). Every week passes
   every check of 11.1 in the context it was built in.
 - **Tests.** `test_reference_marker_event_weeks.py` holds who she is, the
-  triathlete with her A event and the goal; her place, last of fifteen, and that no
+  triathlete with her A event and the goal; her place, the fifteenth, and that no
   other athlete has a goal beside an event; that her goal is read beside her event;
   her outline the triathlete's week for week and its phases split by the focus;
   her four reference weeks; that the weeks of the block alone take the focus and
@@ -15488,6 +15626,49 @@ week takes them.
   February moves to Thursday; her week of 8 March ends short of its target,
   limited by the week's hours. The athlete answered "Accept it": her weeks are
   accepted as they stand.
+
+**The reference triathlete with a benchmark series** (step B4 of the benchmark rides, part 1,
+2026-12-30). She is the triathlete exactly as she is, on the Polarized file, but for one made-up
+number: the load of her last build week before the plan is 150, a third of the triathlete's 450
+(`BENCHMARK_REFERENCE_LOAD`, `BENCHMARK_TRIATHLETE`). A series runs on her own FTP of 250 W with
+the shipped ride (`Athlete.benchmark`, `benchmark_of`), and no other athlete has one. She stands
+last in `ATHLETES`, the sixteenth. `reference.py` asks a week for the ride by `benchmarks.wished`,
+as a plan does.
+
+- **Why her load is small.** She is there to show a recovery week that holds the ride and one that
+  leaves it out. At the triathlete's own load both of her recovery weeks hold it. The checker's
+  ruling F asked for a load at which the first leaves it out and a later one holds it, and there is
+  none: the key session of her first is a swim, lighter than the ride that is the key session of her
+  second. So the order is the other way round, which the checker accepted, and her weeks are very
+  small ones (R858).
+- **Her outline** is the triathlete's week for week, with the same phases, kinds and ceilings, and
+  every target a third of the triathlete's. Her recovery weeks, those of 18 January and 15 February
+  2027, are asked for the ride, and no other week is.
+- **Her weeks.** Her fixture, `backend/tests/planner/reference_benchmark_weeks.json`, pins four: her
+  first recovery week (18 January, `which: "first_recovery"`) and the three every athlete has, the
+  build week (8 February), the recovery week (15 February) and the event's week (22 March). A week
+  asked for the ride writes its `benchmark`, the series' FTP (`ftp`) and whether it holds the ride
+  (`held`); any other week writes nothing of it, and nothing marks the ride itself.
+- **What they hold.** Her week of 18 January aims at 109.6 and **holds the ride**, on Sunday 24
+  January at 07:00, alone on its day. Beside it stands one session, the key swim on Tuesday, 39.3 of
+  load with the ride's 57.2. The week ends at 96.5: the 13.1 left are under the least of any easy
+  session. Her week of 15 February aims at 130.5 and **leaves the ride out**: its key ride's 79.2
+  with the benchmark's 57.2 are above the target, and the ride never costs a key session (ruling A).
+  It is the week built without it, the key ride on Tuesday and a run of 30 minutes on Wednesday,
+  113.7 in all. Every week passes every check of 11.1 in the context it was built in.
+- **Tests.** `test_reference_benchmark_weeks.py` holds who she is and her place; her outline, a third
+  of the triathlete's; which weeks are asked; both recovery weeks by hand; that the week that leaves
+  the ride out is the week built without it, field for field; what the fixture writes, and the
+  fixture against the plan built anew. It also holds, stored in no fixture, the two recovery weeks of
+  the same athlete at the triathlete's own load: both hold the ride on Sunday with as many key
+  sessions as without it, and the second has a long ride of 120 minutes on the Saturday before
+  (rulings C and D).
+- **Made anew and read.** `--write` now writes sixteen fixtures, the fifteen others byte for byte as
+  before. `--show` prints the sixteen, the first fifteen as they were, and says for a week asked for
+  the ride where it stands or that it was left out. Her fixture changes only when what the builder
+  makes of the benchmark ride, or of the triathlete, is meant to change, and the athlete then reviews
+  her weeks again.
+- **The athlete has not read her weeks yet.** Nothing of the step is merged before.
 
 ### 11.4 Conformance in the product
 
@@ -16122,8 +16303,8 @@ key session and edited as one; the editor knows it only by its template id.
   replace, skip, delete, lock and unlock; no resize and no change of level. A move and a swap
   leave its steps and its snapshot as they were.
 - **"Make again"** (`RegenerateWeek`) keeps a standing one, locked or not: the athlete put it
-  there and the builder plans none. The other legs of a brick it is a leg of are kept with it, as
-  with a locked leg.
+  there, and nothing asks the builder for one yet (10.2, step B4, part 1). The other legs of a
+  brick it is a leg of are kept with it, as with a locked leg.
 - **"Apply thresholds"** (`ApplyThreshold`) leaves it out of the sessions it sets, so that its
   watts stay the series'. The change never holds one, which matters because the week's thresholds
   are read from the first session such a change set (R12). A week with nothing else standing from
@@ -32082,7 +32263,8 @@ R770, in [`risks/fuel-benchmarks.md`](risks/fuel-benchmarks.md).
 - **The athlete has not accepted the file's numbers** (9.10, R681).
 - **Step B3, the section on Statistics**: the heart rate of each ride of a series, over time. Built
   since (below).
-- **Step B4, the week builder** planning one in recovery weeks. It gets a plan of its own.
+- **Step B4, the week builder** planning one in recovery weeks. It gets a plan of its own. Its part 1
+  is built since (below).
 - **What was done against what the series asks.** A benchmark is matched with its activity as any
   session is (13.1), by time and load; nothing says whether its watts were the series' (R769). Since
   step B3 Statistics does.
@@ -32112,7 +32294,8 @@ of the coach gains a field. Risks R833 to R840, in
 
 **Not done:**
 
-- **Step B4, the week builder** planning a benchmark in recovery weeks. It gets a plan of its own.
+- **Step B4, the week builder** planning a benchmark in recovery weeks. It gets a plan of its own. Its
+  part 1 is built since (below).
 - **Nothing marks a ride left off the line anywhere else**, on the Calendar or on its page.
 
 **What stays the athlete's:**
@@ -32120,6 +32303,53 @@ of the coach gains a field. Risks R833 to R840, in
 - **The numbers of the file** (9.10, R681) and the limits of decoupling (8.10, R666). None is accepted
   by being built.
 - **The wording** in the three languages, the sentence on effort included (R838, R839).
+
+**Step B4, the week builder plans the ride, part 1: the builder alone.** Built on 2026-12-30 on
+`benchmarks/builder`. The athlete approved the step's plan that day with its four picks, each as
+recommended: every recovery week; the latest day that fits, with no key session the day before; left
+out and said when no day fits; and the easy rides' least not applied to it (R770, settled as left).
+It is two pull requests, and this is the first. It adds the rules (`app/planner/benchmarks.py`), the
+ride's try in the week builder (`weeks_by_count` in `app/planner/week.py`), days closed to the key
+sessions (`closed_days` in `app/planner/schedule.py`), `PlanInputs.benchmark` with `benchmark_asked`
+and `benchmark_left_out` (`app/planner/plan.py`), and the sixteenth reference athlete (10.2, "The
+benchmark ride in a recovery week, as built (part 1)", 11.2, 11.3). **Nothing in the application
+passes the planner a benchmark, so nothing an athlete sees changes.** No migration, no dependency, no
+route, nothing stored, nothing published changed, no check of 11.1 changed, `MODEL_VERSION` as it
+was, and no tool of the coach gains a field. Risks R851 to R860, in
+[`risks/fuel-benchmarks.md`](risks/fuel-benchmarks.md).
+
+- **Measured before building**, with a throwaway script that is in no repository, on the made-up
+  reference athletes at several loads and on drawn weeks, a kept session standing in for the ride. It
+  settles that a recovery week of ordinary size has a day for the ride, most often Sunday, and that a
+  small one has none, being over its target with it. It showed three things that rulings A, B and D
+  answer: the builder at times dropped a key session to make room, the ride's day at times held
+  another session, and the ride is often the longest of its week. It does not settle how often a real
+  athlete's recovery week has room.
+- **Rulings of the checker**, A to F (10.2), which the athlete has not reviewed (R851 to R853, R855,
+  R856, R858).
+- **Proved.** With no benchmark asked, the weeks and plans drawn by the strategies of before, built
+  by the code of `origin/development` and by this one, are the same byte for byte, and so are the
+  fifteen reference fixtures of before. Properties hold that a week is never refused because of the
+  ride, that a week that does not hold it is the week built without it, and that one that holds it
+  holds it by every rule and passes every check with nothing excused (11.2). Each of several faults
+  put into the new rules on purpose was caught by a test.
+- **The athlete's decision** of 2026-12-30 on a week that comes out lighter with the ride: it is kept
+  as built, with no floor (10.2, R854). It covers that point alone.
+- **Checks.** Lint, format and types are clean. The planner's, the validator's and the editor's tests
+  that need no database passed, and so did the other tests that draw from the strategies. The tests
+  that need a database were not run locally, where no database was up, and are CI's to run.
+
+**Not done:**
+
+- **Part 2, Generate reads the series**: the read of the running series, the plan's copy, "Make
+  again", the sentence's entry in the catalogs and its translations, the API's answer and Planning.
+
+**What stays the athlete's:**
+
+- **To read the sixteenth reference athlete's weeks** (11.3, R858). Nothing of the step is merged
+  before.
+- **The rulings above**, and whether a small week should go above its target for the ride, the other
+  answer to pick 3 (R855).
 
 ### Fuelling
 
