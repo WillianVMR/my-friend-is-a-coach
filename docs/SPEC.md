@@ -6308,8 +6308,9 @@ Intervals.icu through Garmin Connect, or one that the watch recorded as well.
      next sync then stops counting it here.
 6. **Before a download too** (step G5 of the Garmin connection): whether two recordings share
    enough time, as item 1 says it, is one function (`share_enough`). It also says whether a
-   workout Garmin lists is here already (7.8), there whatever the sport and beside one rule
-   more. So a change of item 1 changes what is downloaded.
+   workout Garmin lists is here already (7.8), there whatever the sport and beside two rules
+   more: a start within 5 minutes is enough, and an activity known to hold no recording covers
+   nothing. So a change of item 1 changes what is downloaded.
 
 **What Intervals.icu does itself.** When the same workout reaches it through two
 direct connections, it is reported to keep both and to count both; it only replaces a
@@ -6829,13 +6830,23 @@ starts further inside a long ride is fetched.
 (7.3). A stored activity known to hold no recording, its streams refused or read and nothing
 stored of them, covers nothing.
 
-- Garmin's file is then stored beside it, and is the copy that counts.
+- Garmin's file is then stored beside it, and is the copy that counts, but for three cases: the
+  two do not link, and both count (R861); the file holds no samples either, and the rest of the
+  order decides (7.3, item 2); or the athlete chose the other (7.3, item 5).
+- **A workout typed by hand at Intervals.icu** has no samples: its streams are read and come back
+  empty. So it does not keep Garmin's file out, and comes after a copy with a recording. Someone
+  who deletes a bad recording there and types the workout in its place gets Garmin's file of it
+  back within the 14 days (R868).
 - A recording not asked for yet still covers: Intervals.icu keeps the first turn.
 - An upload, or a workout taken from Garmin, holds its recording and covers, unless its file
   had no samples (7.6).
-- A refusal of any kind at one activity's streams counts, a passing one included, so a file may
-  be taken, once, that was not strictly needed (R865). A refused key, a rate limit, a fault of
-  the service or no answer is no refusal of the activity, and leaves it still to ask for (7.2).
+- A refusal of any kind at one activity's streams counts, a passing one included, and so does a
+  passing empty reply, so a file may be taken, once, that was not strictly needed (R865). A
+  refused key, a rate limit, a fault of the service or no answer is no refusal of the activity,
+  and leaves it still to ask for (7.2).
+- So all this rests on Intervals.icu refusing that one activity's streams, or answering them
+  empty. A 403 is read as a refused key: the activity then stays not asked for, and Garmin's
+  file is not taken (R869).
 - The check below counts by time alone, since it opens no database, and so can say that a
   workout is held where the fetch takes its file (R867).
 
@@ -6943,7 +6954,7 @@ Sleep's other scores, and HRV's highest five minutes and weekly average, did not
 Garmin, a workout's name, files kept as GPX or TCX (R501), a pool swim's laps for the zones and
 the CSS (R791), Sync now, which does not ask Garmin, a command on the athlete's own Mac (7.5), and
 every account but the owner's, since the key is personal by Garmin's terms. The risks of the
-fetch are R781 to R795, and those of a workout here without its recording R861 to R867.
+fetch are R781 to R795, and those of a workout here without its recording R861 to R869.
 
 ---
 
@@ -31109,14 +31120,16 @@ line on Settings (4.4, 16) and `GARMIN_KEY_ENDS` (5.6), all under 7.8. Risks R78
     delivered with this one, and it is built: a stored workout whose recording was refused or
     came back empty no longer counts as here already (7.8, `wanted`), and a copy with a recording
     comes before one without (7.3, item 2). It adds no table, no new kind of request to Garmin
-    and no word on a screen. Risks R861 to R867. The fetch brings only the files of the last 14
+    and no word on a screen. Risks R861 to R869. The fetch brings only the files of the last 14
     days (`LOOK_BACK_DAYS`), and an older workout needs its file uploaded by hand (7.7).
 - **For the athlete:** set `GARMIN_KEY_ENDS` on Render, and `CREDENTIALS_KEY` if it is not set
   (`docs/deploy.md`), and hide what should not have come back (R790).
 - **It is done when** both sources have run side by side for two weeks; every workout Garmin listed
   in them is here already or came from Garmin, and each unread one has a reason the athlete
   accepts; no total moved because of the fetch; and in a test, with Intervals.icu's Garmin workouts
-  and daily values gone, every workout still arrives with its load complete.
+  and daily values gone, every workout still arrives with its load complete. That no total moves is
+  said of the fetch as built before the two rules of 2026-12-30: since them a day's load may move
+  when a pair turns, by design (R862).
 
 ### Statistics: what was done
 
@@ -32737,7 +32750,7 @@ here.
 | R483 | `GET /stats/volume` reads every activity that counts of the weeks asked and the three before them, 55 weeks at the most, inside the request, a few columns of each (16, pull request A of the Statistics lane) | On the server the longest period may answer slowly | Open. Not measured on the server's size |
 | R484 | The width of a chart is measured in two places: `useWidth.ts`, which `BarChart` uses, and a copy inside `LineChart.tsx`, left alone because the work on the page of an activity changes that file (pull request A of the Statistics lane) | A fix to one may miss the other | Closed on 2026-12-28 by pull request D of the Statistics lane: `LineChart.tsx` imports `useWidth.ts`, and its own copy is gone |
 | R485 | The Portuguese and Spanish of Volume and Sessions done as planned were not read by the athlete before they were built, and Spanish has no reader (R443, pull request A of the Statistics lane) | Wrong or odd words on the two sections once the languages are offered | Open. The terms are in `docs/glossary.md`, under Statistics, the least sure marked. Both languages are offered since step 14 of the languages (17) |
-| R493 | A workout Intervals.icu passes as a summary with no recording counted as here already, and Garmin's file of it would not be fetched (7.8, step G5 of the Garmin connection) | The workout would stay without samples, and perhaps without a load, though Garmin has its file. Nothing is lost or erased, and nothing shows twice because of it | The mend is built: one known to hold no recording no longer counts as here already (7.8), and a copy with a recording counts before one without (7.3, item 2). The athlete decided on 2026-12-30, with this cost before them, that the pull request of the fetch opens without the check after 2026-12-31, and that the mend does not wait for it. **Verify**, still open: what Intervals.icu sends after 2026-12-31, until the athlete has run the check of 7.8 and its counts are read. Nobody knows what it sends once Garmin's data stops (R20). What the mend leaves is R861 to R867. The fetch brings the files of the last 14 days (`LOOK_BACK_DAYS`), and a workout older than that needs its file uploaded by hand (7.7) (R786) |
+| R493 | A workout Intervals.icu passes as a summary with no recording counted as here already, and Garmin's file of it would not be fetched (7.8, step G5 of the Garmin connection) | The workout would stay without samples, and perhaps without a load, though Garmin has its file. Nothing is lost or erased, and nothing shows twice because of it | The mend is built: one known to hold no recording no longer counts as here already (7.8), and a copy with a recording counts before one without (7.3, item 2). The athlete decided on 2026-12-30, with this cost before them, that the pull request of the fetch opens without the check after 2026-12-31, and that the mend does not wait for it. **Verify**, still open: what Intervals.icu sends after 2026-12-31, until the athlete has run the check of 7.8 and its counts are read. Nobody knows what it sends once Garmin's data stops (R20). The mend rests on Intervals.icu refusing that one activity's streams or answering them empty: a 403 is read as a refused key instead, and Garmin's file is not taken (R869). What the mend leaves is R861 to R869. The fetch brings the files of the last 14 days (`LOOK_BACK_DAYS`), and a workout older than that needs its file uploaded by hand (7.7) (R786) |
 | R494 | A workout deleted at Garmin stays here, and one deleted at Intervals.icu would come back from Garmin (7.8, step G5 of the Garmin connection) | A workout the athlete meant to be rid of still counts in the load and the fitness | Accepted by the athlete with the plan: Garmin lists no deletions, and one deleted at Intervals.icu looks like one it stopped passing on. To be rid of it, hide it on its page |
 | R495 | Whether a workout of Garmin's is here already ignores the sport (7.8, step G5 of the Garmin connection) | A strength session on the watch, during a ride that is here and covers the same time, would not be fetched | Accepted with the plan as rare. The file can be uploaded (7.7) |
 | R496 | A workout that starts within 5 minutes of a stored one, and shares some time with it, counts as here whatever the lengths (7.8, step G5 of the Garmin connection) | A short recording that starts together with a longer one already here would not be fetched | Accepted by the athlete on 2026-12-23, and a test states it. Without the rule, 4 of 93 workouts of the check would have been downloaded though they were here. The file can be uploaded (7.7) |

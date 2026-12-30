@@ -9,6 +9,7 @@ import uuid
 import zipfile
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from itertools import count
 from typing import Any, get_args
@@ -34,6 +35,7 @@ from app.ingestion.garmin_take import (
     wanted,
 )
 from app.ingestion.origin import FILE, GARMIN, INTERVALS, Origin
+from app.ingestion.recordings import store_recording
 from app.ingestion.streams import store_channels
 from tests.chat.tools.world import every_row
 from tests.ingestion.fit_files import (
@@ -48,6 +50,7 @@ from tests.ingestion.fit_files import (
     run,
     session,
 )
+from tests.ingestion.test_recordings import the_one
 
 pytestmark = pytest.mark.db
 
@@ -429,6 +432,26 @@ def test_a_stored_one_that_holds_its_recording_or_may_covers_the_workout(
 
     with Session(engine) as stored:
         assert sort_out(stored, athlete_id, [listed()], now=NOW) == Sorted((), 1, 0, 0)
+
+
+@pytest.mark.parametrize(
+    ("channels", "answer"),
+    [({}, [900001]), ({"time": [None, None]}, [900001]), ({"time": [0.0, 1.0]}, [])],
+    ids=["no channel", "no sample", "holds one"],
+)
+def test_an_upload_whose_file_had_no_samples_covers_nothing(
+    engine: Engine,
+    athlete_id: uuid.UUID,
+    channels: dict[str, list[float | None]],
+    answer: list[int],
+) -> None:
+    """Beside the same upload with its samples, so that it is their lack that is told."""
+    uploaded = replace(the_one(run()), channels=channels, elapsed_seconds=HOUR)
+    with Session(engine) as stored, stored.begin():
+        athlete = stored.get_one(Athlete, athlete_id)
+        store_recording(stored, athlete, uploaded, origin=FILE, origin_id="made-up:1", now=NOW)
+
+    assert ask(engine, athlete_id, listed(start=uploaded.start)) == answer
 
 
 def test_one_that_holds_its_recording_covers_beside_one_that_does_not(

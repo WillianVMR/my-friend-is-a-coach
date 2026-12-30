@@ -226,8 +226,8 @@ What to expect:
 
 - A fetch looks at the last 14 days, so one that comes late, or a day on which Garmin refuses or
   limits the service, loses nothing.
-- A workout is fetched only when it is not here, and only once it ended 3 hours ago, which gives
-  Intervals.icu the first turn. One run asks for at most 3 files.
+- A workout is fetched only when it is not here, or is here without its recording, and only once
+  it ended 3 hours ago, which gives Intervals.icu the first turn. One run asks for at most 3 files.
 - The first runs may bring back workouts of those days that you had deleted at Intervals.icu.
   Hide each one on its page, once.
 - A file Garmin does not give is asked for again on later runs and given up once that happened on

@@ -318,6 +318,26 @@ def test_two_copies_without_a_recording_are_ranked_as_two_with_one() -> None:
     assert canonical(find_duplicates([upload, copy])) == {2}
 
 
+@pytest.mark.parametrize(
+    ("holding", "kept"),
+    # By the rest of the order the first comes before the second, and that before the third.
+    [({1, 2}, 1), ({1, 3}, 1), ({2, 3}, 2), ({1}, 1), ({2}, 2), ({3}, 3)],
+)
+def test_of_three_copies_the_best_of_those_with_a_recording_counts(
+    holding: set[int], kept: int
+) -> None:
+    copies = [
+        recording(1, trainer_power=True, holds_one=1 in holding),
+        recording(2, holds_one=2 in holding),
+        recording(3, heart_rate=False, holds_one=3 in holding),
+    ]
+
+    verdicts = find_duplicates(copies)
+
+    assert len({verdict.group_id for verdict in verdicts.values()}) == 1
+    assert canonical(verdicts) == {kept}
+
+
 # --- groups ---------------------------------------------------------------------------------
 
 
@@ -468,10 +488,13 @@ def the_preference_before_uploads(one: Recording) -> tuple[object, ...]:
 
 
 @st.composite
-def recordings_of_intervals(draw: st.DrawFn, *, uploads: bool = False) -> list[Recording]:
+def recordings_of_intervals(
+    draw: st.DrawFn, *, uploads: bool = False, without: bool = False
+) -> list[Recording]:
     """Up to six recordings of Intervals.icu's of one morning, close enough to be copies.
 
-    With `uploads`, drawn last, any of them may have come another way.
+    With `uploads`, drawn after the rest, any of them may have come another way. With
+    `without`, drawn last, any may be known to hold no recording.
     """
     minutes = st.integers(0, 12).map(lambda count: count * 60)
     drawn = [
@@ -490,6 +513,8 @@ def recordings_of_intervals(draw: st.DrawFn, *, uploads: bool = False) -> list[R
     ]
     if uploads:
         drawn = [replace(one, intervals=draw(st.booleans())) for one in drawn]
+    if without:
+        drawn = [replace(one, recording=draw(st.booleans())) for one in drawn]
     return drawn
 
 
@@ -557,6 +582,23 @@ def test_with_a_recording_in_every_copy_or_in_none_the_order_is_the_one_of_befor
     assert find_duplicates(every) == find_duplicates([without_the_field(one) for one in drawn])
     assert find_duplicates(every) == find_duplicates(none)
     assert_the_copies_that_count_are_the_first_by(the_preference_between_recordings, every)
+
+
+@given(recordings_of_intervals(uploads=True, without=True))
+def test_the_copy_that_counts_holds_a_recording_when_any_copy_does(
+    drawn: list[Recording],
+) -> None:
+    """The athlete chose none of them: left as drawn, almost every group would hold a choice."""
+    unchosen = [replace(one, preferred_at=None) for one in drawn]
+    verdicts = find_duplicates(unchosen)
+
+    groups: dict[uuid.UUID, list[Recording]] = {}
+    for one in unchosen:
+        if (group_id := verdicts[one.id].group_id) is not None:
+            groups.setdefault(group_id, []).append(one)
+    for copies in groups.values():
+        (kept,) = [one for one in copies if verdicts[one.id].is_canonical]
+        assert kept.recording == any(one.recording for one in copies)
 
 
 # --- the copies marked --------------------------------------------------------------------------
