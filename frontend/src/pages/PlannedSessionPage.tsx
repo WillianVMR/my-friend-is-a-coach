@@ -183,9 +183,9 @@ function Detail({ session }: { session: PlannedSessionDetail }) {
         </dl>
         {session.key && <p className={own.key}>{shared.keySession}</p>}
         {/*
-         * A benchmark ride says what it is in place of its reason, which would
-         * call it easy riding that brings the week to its load; then its two
-         * numbers and why its FTP may not be today's, all the server's.
+         * A benchmark ride says what it is, in full, in place of its reason,
+         * which is one short sentence of the same; then its two numbers and
+         * why its FTP may not be today's, all the server's.
          */}
         {session.benchmark === null ? (
           <p className={styles.note}>{session.reason.sentence}</p>

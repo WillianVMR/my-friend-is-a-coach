@@ -365,6 +365,11 @@
     "es": "Esta semana de recuperación no tiene espacio para la sesión de referencia en bici, por eso se planificó sin ella."
   },
   {
+    "en": "The benchmark ride of your series: the same watts each time.",
+    "pt": "O pedal de referência da sua série: sempre os mesmos watts.",
+    "es": "La sesión de referencia en bici de tu serie: siempre los mismos vatios."
+  },
+  {
     "en": "This benchmark was not ridden on the trainer, so it is not on the line.",
     "pt": "Este pedal de referência não foi feito no rolo, por isso não está na linha.",
     "es": "Esta sesión de referencia en bici no se hizo en rodillo, por eso no está en la línea."

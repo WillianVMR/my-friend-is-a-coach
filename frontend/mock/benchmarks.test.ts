@@ -42,19 +42,23 @@ const SERIES = `${API}/benchmarks/series`
 /** The Monday of the week Generate makes. */
 const WEEK = '2027-01-04'
 
-/** What the stand-in answers a request from this address. */
+/** What the stand-in answers a request from this address, in the language it asks for. */
 async function ask<Answer>(
   method: string,
   path: string,
   address: string,
   sent?: unknown,
+  language?: string,
 ): Promise<{ status: number; body: Answer }> {
   const request = Object.assign(
     Readable.from(sent === undefined ? [] : [JSON.stringify(sent)]),
     {
       method,
       url: path,
-      headers: { referer: `http://localhost:5174${address}` },
+      headers: {
+        referer: `http://localhost:5174${address}`,
+        ...(language === undefined ? {} : { 'accept-language': language }),
+      },
     },
   )
   return new Promise((resolve) => {
@@ -341,6 +345,187 @@ describe('the writes of the benchmark series', () => {
       status: 409,
       body: { detail: 'No series is running' },
     })
+  })
+})
+
+/**
+ * Why a benchmark ride is in its week (follow-up to step B4): its own
+ * sentence, as the server's catalogs have it in each language, in place of
+ * the easy rides'.
+ */
+const REASON = {
+  en: 'The benchmark ride of your series: the same watts each time.',
+  pt: 'O pedal de referência da sua série: sempre os mesmos watts.',
+  es: 'La sesión de referencia en bici de tu serie: siempre los mismos vatios.',
+} as const
+const EASY_RIDING = 'Easy riding that brings the week to its load.'
+/** The ride's title as the mock words it, by the language asked for. */
+const RIDE_TITLE = {
+  en: 'Benchmark ride',
+  pt: 'Pedal de referência',
+  es: 'Sesión de referencia en bici',
+} as const
+const LANGUAGES = ['en', 'pt', 'es'] as const
+
+describe('why a benchmark ride is in its week', () => {
+  // A server of its own: a running one keeps what the tests before applied.
+  beforeEach(async () => {
+    vi.resetModules()
+    serve((await import('./backend.ts')).mockBackend)
+  })
+
+  const weekIn = async (address: string, language?: string) =>
+    (
+      await ask<PlanWeeks>(
+        'GET',
+        `${API}/plan/weeks?from=${WEEK}&to=2027-01-10`,
+        address,
+        undefined,
+        language,
+      )
+    ).body.weeks[0]!
+
+  it('is a sentence the server has words for, in the three languages', () => {
+    expect(words).toContainEqual(REASON)
+  })
+
+  it.each([
+    ['the athlete added', '/planning?plan=benchmark'],
+    ['Generate planned', '/planning?plan=benchmark-planned'],
+  ])(
+    'is the ride’s own for one %s, in the week and on its page, in each language',
+    async (_, address) => {
+      for (const language of LANGUAGES) {
+        const week = await weekIn(address, language)
+        const rides = week.sessions.filter(
+          (one) => one.title === RIDE_TITLE[language],
+        )
+
+        expect(rides, language).toHaveLength(1)
+        // Its case is the easy rides' still: only the sentence is its own.
+        expect(rides[0]!.reason).toEqual({
+          case: 'fill',
+          sentence: REASON[language],
+        })
+        // No other session of the week says it.
+        expect(
+          week.sessions.filter(
+            (one) => one.reason.sentence === REASON[language],
+          ),
+        ).toEqual(rides)
+        const { body: page } = await ask<PlannedSessionDetail>(
+          'GET',
+          `${API}/plan/sessions/${rides[0]!.id}`,
+          address,
+          undefined,
+          language,
+        )
+        expect(page.reason).toEqual(rides[0]!.reason)
+      }
+    },
+  )
+
+  it('is the ride’s own in the preview of one added by hand, and once it is applied', async () => {
+    const address = planning('running')
+    const said = {
+      week_start: WEEK,
+      commands: [
+        {
+          type: 'add_session',
+          day: '2027-01-09',
+          start: '10:00',
+          template: 'benchmark_ride',
+        },
+      ],
+    }
+    const isTheRide = (one: { title: string }) => one.title === RIDE_TITLE.en
+
+    const preview = await ask<{
+      token: string
+      before: { sessions: PlanWeeks['weeks'][number]['sessions'] }
+      after: { sessions: PlanWeeks['weeks'][number]['sessions'] }
+    }>('POST', `${API}/commands/preview`, address, said)
+
+    expect(preview.body.before.sessions.filter(isTheRide)).toEqual([])
+    expect(
+      preview.body.after.sessions.filter(isTheRide).map((one) => one.reason),
+    ).toEqual([{ case: 'fill', sentence: REASON.en }])
+    await ask('POST', `${API}/commands/apply`, address, {
+      ...said,
+      token: preview.body.token,
+    })
+    for (const language of LANGUAGES) {
+      const week = await weekIn(address, language)
+      expect(
+        week.sessions
+          .filter((one) => one.title === RIDE_TITLE[language])
+          .map((one) => one.reason),
+        language,
+      ).toEqual([{ case: 'fill', sentence: REASON[language] }])
+    }
+  })
+
+  it('is the ride’s own, and `fill`, for the long ride replaced by the ride, and the easy rides’ for an easy ride added beside it', async () => {
+    const address = planning('running')
+    const week = await weekIn(address)
+    const long = week.sessions.find(
+      (one) => one.sport === 'bike' && one.reason.case === 'long',
+    )!
+    expect(long.reason.sentence).toBe("The week's long ride.")
+    const said = {
+      week_start: WEEK,
+      commands: [
+        {
+          type: 'replace_session',
+          session: long.id,
+          template: 'benchmark_ride',
+        },
+        {
+          type: 'add_session',
+          day: '2027-01-09',
+          start: '10:00',
+          template: 'bike_endurance_trainer',
+          seconds: 3600,
+        },
+      ],
+    }
+
+    const preview = await ask<{
+      after: { sessions: PlanWeeks['weeks'][number]['sessions'] }
+    }>('POST', `${API}/commands/preview`, address, said)
+
+    expect(preview.status).toBe(200)
+    const after = preview.body.after.sessions
+    expect(after.find((one) => one.id === long.id)).toMatchObject({
+      title: RIDE_TITLE.en,
+      reason: { case: 'fill', sentence: REASON.en },
+    })
+    // The easy ride added beside it is an easy ride still.
+    const added = after.filter(
+      (one) => !week.sessions.some((before) => before.id === one.id),
+    )
+    expect(added.map((one) => one.reason)).toEqual([
+      { case: 'fill', sentence: EASY_RIDING },
+    ])
+    // Every other session of the week says what it said.
+    for (const one of week.sessions.filter((other) => other.id !== long.id)) {
+      expect(after.find((other) => other.id === one.id)!.reason).toEqual(
+        one.reason,
+      )
+      expect(one.reason.sentence).not.toBe(REASON.en)
+    }
+  })
+
+  it('is said of no session in a week with no ride', async () => {
+    for (const scene of ['triathlon', 'benchmark-left-out']) {
+      const week = await weekIn(`/planning?plan=${scene}`)
+
+      expect(week.sessions.length, scene).toBeGreaterThan(0)
+      expect(
+        week.sessions.filter((one) => one.reason.sentence === REASON.en),
+        scene,
+      ).toEqual([])
+    }
   })
 })
 
