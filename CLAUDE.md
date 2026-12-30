@@ -82,6 +82,7 @@ docker compose exec backend python -m app.athlete.grade_check  # grade factor va
 docker compose exec backend python -m app.athlete.speed_check  # critical speed's two ways, read-only, counts
 docker compose exec backend python -m app.athlete.css_check   # the CSS from laps, read-only, counts; needs laps
 docker compose exec backend python -m app.athlete.zones_check  # the ways to count the time in each zone, read-only, counts
+docker compose exec backend python -m app.ingestion.conditions_check  # which fields hold a temperature or an altitude, read-only, counts
 ```
 
 The real-call check of the coach's provider, which prints no key and no reply (spec
@@ -273,7 +274,9 @@ both sides on every push.
   decided by the athlete). `critical_speed.evidence` and
   `thresholds.threshold_pace_assessed` read it from the stored curves, as
   `ftp_assessed` does the FTP; the proposals' route and taking it as `estimated`
-  both go through it, and a pace is taken only under `MAY_BE_TAKEN`. The route
+  both go through it, and a pace is taken only under `MAY_BE_TAKEN`. `stored_runs` is
+  the one read of the runs' stored curves, for the proposal and for `GET /stats/pace-curve`,
+  and `pace_over` the one place a distance over a time becomes a pace. The route
   sends paces in whole seconds per km, never the critical speed. The fit's limits,
   the 2% margin and a first pace taken with none in force were accepted by the
   athlete on 2026-12-21, as built; the local history could not try them, so the
@@ -523,6 +526,33 @@ both sides on every push.
   - `flagged_stretches` (`app/api/activities.py`) gives the flags to the detail and to it.
   - Its example is `activity-recording.json`. On the frontend it is kept under its
     activity's key, so `forgetUpload` drops both.
+- A workout's conditions (`app/athlete/conditions.py`, spec 4.1, 6, 7.1) are its temperature, its
+  mean altitude and two marks, hot and at altitude. `conditions_of` alone says what is shown: one
+  temperature in whole degrees with whose it is (typed, else the weather's, else the device's), and
+  the altitude in whole metres. The frontend shows the server's codes and compares nothing.
+  - `activity.average_temp`, `average_weather_temp` and `average_altitude` are kept as sent, by the
+    sync and by `store_recording`, which never sets the weather's. A changed one makes no activity
+    due again: keep them out of `_MODEL_INPUT_FIELDS`.
+  - Of an activity known to be indoors neither the weather's temperature nor the altitude is read:
+    an indoor ride's altitude is a virtual course's.
+  - What the athlete says (`activity_conditions`) belongs to the workout, as a check-in does, and
+    follows its rules for copies: change the two together. Only `conditions.save` writes it, under
+    `lock_athlete`, only where it differs. A mark changes no number, so nothing is rebuilt.
+  - A mark comes from the athlete's hand, both ways; else, for heat, from heat among the reasons
+    of the check-in; else from the athlete's own two numbers (`Lines`, `athlete.hot_from_c` and
+    `altitude_from_m`, saved with the profile by `save_conditions_lines`). A temperature marks
+    only a ride or a run not known to be indoors (`HOT_BY_NUMBER`); the mean altitude any sport.
+    A mark by a number is worked out when read and stored nowhere: do not store one. Of a
+    check-in's reasons the conditions read only whether heat is among them.
+  - The bounds of a typed temperature and of the two numbers are defaults no source backs, held
+    by the tables too. `PUT /athlete` requires the two numbers, a number or null, and refuses
+    one in a fixed sentence.
+  - No tool of the coach returns any of it, a mark by the check-in included: `get_activity`
+    gives the check-in's reasons themselves and never the mark
+    (`tests/chat/tools/test_conditions.py`).
+  - Whether Intervals.icu ever fills the weather's temperature is a **Verify** (R653).
+  - Look at it in the mock with `?conditions=weather|typed|marked|number|indoors|none` on an
+    activity's page (the list is above `CONDITIONS_SCENES` in `frontend/mock/backend.ts`).
 - The athlete's thresholds (`app/athlete/thresholds.py`, spec 3.1 and 6): a row is
   one value the athlete confirmed, and rows are only ever added. Which value holds
   on a day is worked out from the rows, so do not add code that edits or removes
@@ -594,6 +624,10 @@ both sides on every push.
   says `estimated` only (R379). `python -m app.athlete.ftp_check` measures them on a
   copy, counts only, read-only, on the columns of migration 0006 alone; never run it
   yourself against a database with real training.
+- Critical power as a reading (`ftp.critical_power_of`, spec 8.2) is that same fit, standing only
+  when `stands_alone`, else `NO_CRITICAL_POWER`. `GET /stats/power-curve` reads it from
+  `ftp.evidence`, so it is the number the proposals' route answers, which a test holds. It is
+  never a threshold, and no plan reads it.
 - The route `GET /athlete/threshold-proposals` (`app/api/athlete.py`) works out
   nothing: every number in its answer is a field of the evidence or of the
   assessment, or a constant of `ftp.py`.
@@ -610,7 +644,9 @@ both sides on every push.
   sports (`sports_of` in `week_reading`), whatever the event, and the base names
   them. The profile also holds the heart-rate weighting (`hr_weighting`, 1.67,
   1.92 or null, `save_hr_weighting`), always sent with the sports; a save rebuilds
-  the loads and the daily series before it answers, on every save. On
+  the loads and the daily series before it answers, on every save. It holds the athlete's two
+  numbers for a workout's conditions too (`hot_from_c`, `altitude_from_m`, above), always sent
+  with the sports and the weighting; no load reads them. On
   Settings the Profile section
   (`src/pages/settings/ProfileSection.tsx`) disables Save while no box is ticked,
   the one thing the form checks; everything else is the server's to refuse.
@@ -2324,6 +2360,10 @@ both sides on every push.
   - `app/athlete/volume.py` is pure. A week's sums are `week.summarize`'s, so a week there is
     the Calendar's, which a test holds; a load is `load_brought`'s. What was planned is
     `store.planned_totals`.
+  - Strength (D25, a log and no plan) is `sport.is_strength` alone, the type `WeightTraining`. It is
+    told apart in Volume only (`Done.strength`), out of `other`: the stored sport stays `other`,
+    and no load, series, matching or plan reads it. `FITNESS_SHARE` keeps its own constant, and a
+    test holds that every type it names is strength.
   - `app/adaptation/compliance.py` is pure and judges nothing: it counts `SessionMatch.kind`.
     Change a class in `matching.py`, never there. The share is done as planned over those
     judged, and an exceeded session is not done as planned (the athlete, 2026-12-23).
@@ -2356,6 +2396,35 @@ both sides on every push.
   - Readiness's verdict is not charted, and no color of it is on the chart (R579).
   - None of it goes to the coach: a test holds that no tool returns a model or a field of it.
   - The mock's days of each state are listed above `FIRST_NIGHT`.
+- Statistics' Heat and altitude (`HeatAltitudeSection.tsx`, spec 4.3) reads
+  `GET /stats/conditions` (`app/api/stats_conditions.py`), which writes nothing: the workouts
+  marked, newest first, and how many in the last `SHORT_DAYS` and `LONG_DAYS`
+  (`app/athlete/conditions_log.py`). No chart, no score, no target and no advice, and do not add
+  one without the athlete's decision.
+  - Which workouts are marked is one read, `marked_workouts` in `app/api/marked.py`, which asks
+    `conditions_of` and nothing else. The log, `marked` on a week of volume, distribution and
+    compliance, and `after_altitude` on a day of the recovery signals all go through it: never
+    count a mark a second way.
+  - `app/athlete/conditions_log.py` is pure and holds its sentences. A mark changes no number:
+    a test holds every field the other sections answered before equal with workouts marked and
+    with none (`tests/api/test_stats_conditions.py`).
+  - The line of the marks beside a week's chart is `marked.ts` with whole entries in
+    `weeksWords.ts`; the server's sentences (`note`, `heart_rate_note`, `after_altitude`) are
+    shown as sent.
+  - After the conditions of a workout are saved, `askMarksAgain` (`src/api/stats.ts`) asks again
+    the reads a mark changes (`SAY_MARKS`).
+  - None of it goes to the coach (`tests/chat/tools/test_conditions_log.py`).
+  - A test of another thing that opens Statistics answers the log through `weekBarsRoutes`. The
+    mock's marked workouts are one list; `/statistics?conditions-log=none` has none, and
+    `?conditions=number` on an activity's page marks it by both numbers.
+- Statistics' Pace curve (`PaceCurveSection.tsx`, spec 4.3, 8.3) and the Power curve's critical
+  power show the server's readings and its fitted points, and compute none.
+  - The fitted curve is drawn by `fittedSeries` (`fittedCurve.ts`) with the chart's existing
+    options, over the hill-corrected form alone on the runs. Its shape and its name tell it
+    apart, never its color alone (R641).
+  - None of it goes to the coach: a test holds that no tool returns a model or a field of it.
+  - A test that opens Statistics answers the pace curve through `weekBarsRoutes`. The mock's
+    states go by `?runs=none|unread` and `?rides=below` on `/statistics`.
 - A route that asks Intervals.icu does it inside `intervals_client`
   (`app/api/intervals.py`), which turns every way the call can fail into an HTTP
   error with a fixed sentence, and holds no database connection meanwhile. The
