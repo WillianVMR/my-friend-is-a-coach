@@ -81,6 +81,7 @@ from app.editing import store as editing
 from app.editing.commands import Command, sentence_of
 from app.editing.preview import reading_of
 from app.editing.stored import command_to_json
+from app.methodology.benchmark_rides import LoadedBenchmarks
 from app.methodology.loader import LoadedMethodology
 from app.methodology.threshold_tests import LoadedThresholdTests
 from app.planner import store as plans
@@ -1244,6 +1245,9 @@ def generate_from_draft(
         brief=draft.brief,
         why=draft.why,
         by="coach",
+        # The installed benchmark rides, as POST /plan/generate hands them (step B4, part
+        # 2): the draft was made on the file that ships, which is the one installed.
+        benchmarks=state.benchmarks,
     )
 
 
@@ -1320,7 +1324,9 @@ def use_sessions_draft(conversation_id: uuid.UUID, draft_id: uuid.UUID, request:
                 if read.startswith(UNMADE) and (
                     plans.newest_plan_of_week(session, athlete.id, week_start) is None
                 ):
-                    read = _made_as_read(session, athlete, installed, tests, now, week_start, read)
+                    read = _made_as_read(
+                        session, athlete, installed, tests, now, week_start, read, state.benchmarks
+                    )
                 editing.use_written(
                     session,
                     athlete,
@@ -1344,7 +1350,7 @@ def use_sessions_draft(conversation_id: uuid.UUID, draft_id: uuid.UUID, request:
                 raise HTTPException(
                     status.HTTP_422_UNPROCESSABLE_CONTENT, sentence_of(refused.refusal)
                 ) from None
-        return read_plan(session, athlete, installed, tests, now)
+        return read_plan(session, athlete, installed, tests, now, benchmarks=state.benchmarks)
 
 
 def _made_as_read(
@@ -1355,6 +1361,7 @@ def _made_as_read(
     now: datetime,
     week_start: date,
     read: str,
+    benchmarks: LoadedBenchmarks,
 ) -> str:
     """Generate the week of a draft made before it was planned, as the methodology fills it
     with no brief, inside the caller's transaction; what `use_written` must then find of
@@ -1365,9 +1372,19 @@ def _made_as_read(
     now only when that is the same week: its sessions, their ids set aside, read as the
     draft read them. Otherwise Generate no longer makes the week the draft showed, as a
     brief's draft goes past, and it is refused with `WEEK_CHANGED`. Generate's own
-    refusals (`store.generate`) are raised as they are.
+    refusals (`store.generate`) are raised as they are. `benchmarks` are the installed
+    benchmark rides, as POST /plan/generate hands them (step B4, part 2).
     """
-    plans.generate(session, athlete, installed, tests, now, week_start=week_start, replace=False)
+    plans.generate(
+        session,
+        athlete,
+        installed,
+        tests,
+        now,
+        week_start=week_start,
+        replace=False,
+        benchmarks=benchmarks,
+    )
     held = editing.read_week(session, athlete, installed, tests, now, week_start).held
     if UNMADE + reading_of([dataclasses.replace(one, id=None) for one in held]) != read:
         raise Refused(editing.WEEK_CHANGED)
@@ -1443,7 +1460,7 @@ def use_changes_draft(conversation_id: uuid.UUID, draft_id: uuid.UUID, request: 
                 raise HTTPException(
                     status.HTTP_422_UNPROCESSABLE_CONTENT, sentence_of(refused.refusal)
                 ) from None
-        return read_plan(session, athlete, installed, tests, now)
+        return read_plan(session, athlete, installed, tests, now, benchmarks=state.benchmarks)
 
 
 @router.delete(

@@ -157,6 +157,8 @@ def test_a_week_never_edited_has_no_mark_and_answers_as_before(
         "events": [],
         # Made on a file that plans no double day (double-threshold days, stage 3).
         "doubles_left_out": [],
+        # Its plan was asked for no benchmark ride (step B4, part 2).
+        "benchmark_left_out": None,
         # Its plan read no marker goal (step 16 of stage 3, part 2).
         "focus": None,
         "test": None,

@@ -28,9 +28,11 @@ from app.api.plan import (
 )
 from app.api.planned import MadeSession, PlanSession
 from app.db.models import Athlete, Goal, Plan, PlanningSetting
+from app.planner.benchmarks import LEFT_OUT
 from app.planner.brief import KeyChoice, WeekBrief
 from app.planner.plan import BriefBy, MadePlan
 from app.planner.store import draft_week, generated_week
+from tests.planner.benchmark_plans import with_a_series
 from tests.planner.test_store import (
     INSTALLED,
     JAN_4,
@@ -93,6 +95,12 @@ def a_cyclist_in_the_test_week(engine: Engine) -> uuid.UUID:
         athlete = a_ready_athlete(session)
         a_marker_goal(session, athlete.id, date(2027, 1, 20))
         return athlete.id
+
+
+def with_a_series_and_no_room(engine: Engine) -> uuid.UUID:
+    """The cyclist with her benchmark series running, in a recovery week whose windows have
+    no room for the ride (step B4, part 2)."""
+    return with_a_series(engine, room=False)
 
 
 def made_and_stored(
@@ -163,7 +171,34 @@ CASES: dict[str, tuple[Callable[[Engine], uuid.UUID], WeekBrief | None, str | No
         None,
         "athlete",
     ),
+    # Step B4, part 2: a recovery week asked for the benchmark ride, with room and without.
+    "a bike plan's recovery week with the benchmark ride": (with_a_series, None, None, "athlete"),
+    "a bike plan's recovery week with no room for the benchmark ride": (
+        with_a_series_and_no_room,
+        None,
+        None,
+        "athlete",
+    ),
 }
+
+
+def test_a_week_made_says_the_benchmark_ride_left_out_as_the_stored_week_does(
+    engine: Engine,
+) -> None:
+    made, stored = made_and_stored(engine, with_a_series_and_no_room(engine), None, None, "athlete")
+
+    assert (made.benchmark_left_out, stored.benchmark_left_out) == (LEFT_OUT, LEFT_OUT)
+    assert not [one for one in made.sessions if one.title == "Benchmark ride"]
+
+
+def test_a_week_made_with_the_benchmark_ride_holds_it_and_says_nothing_left_out(
+    engine: Engine,
+) -> None:
+    made, stored = made_and_stored(engine, with_a_series(engine), None, None, "athlete")
+
+    assert (made.benchmark_left_out, stored.benchmark_left_out) == (None, None)
+    (ride,) = [one for one in made.sessions if one.title == "Benchmark ride"]
+    assert (ride.day, ride.start, ride.key) == (date(2027, 1, 24), "07:00", False)
 
 
 def test_a_week_made_in_a_test_week_says_its_focus_and_its_test_as_stored(
