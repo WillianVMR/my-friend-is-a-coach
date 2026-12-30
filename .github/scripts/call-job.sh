@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 #
 # Call one job of the service (spec 5.5). Run by the scheduled workflows,
-# sync.yml, publish.yml and adapt.yml:
+# sync.yml, publish.yml, adapt.yml and garmin.yml:
 #
 #   SERVICE_URL=https://... JOB_SECRET=... bash .github/scripts/call-job.sh sync
 #   SERVICE_URL=https://... JOB_SECRET=... bash .github/scripts/call-job.sh publish
 #   SERVICE_URL=https://... JOB_SECRET=... bash .github/scripts/call-job.sh adapt
+#   SERVICE_URL=https://... JOB_SECRET=... bash .github/scripts/call-job.sh garmin
 #
 # The log of a workflow in a public repository is public. So this script:
 #
@@ -85,8 +86,8 @@ status=$(
 )
 
 # A 409 is the one answer whose reason is the job's own (spec 5.5). A job not
-# named here is given a sentence that names no reason: the adapt job among them,
-# which never answers 409.
+# named here is given a sentence that names no reason: the adapt and garmin jobs
+# among them, which never answer 409.
 case "$job" in
   sync) cannot="The service cannot sync as things stand (409). Its Settings screen says why." ;;
   publish) cannot="The service cannot publish as things stand (409). Publishing is turned off there, or no API key is set: Planning and Settings say which." ;;

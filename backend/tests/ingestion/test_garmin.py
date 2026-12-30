@@ -23,7 +23,6 @@ from app.ingestion.garmin import (
     Outcome,
     SleepNight,
     Token,
-    ask_for_a_token,
     request_token,
 )
 from app.ingestion.intervals import USER_AGENT
@@ -62,7 +61,7 @@ class Garmin:
         return self.reply
 
     def ask(self, key: str = KEY) -> Answer:
-        return ask_for_a_token(SecretStr(key), transport=httpx2.MockTransport(self.handle))
+        return request_token(SecretStr(key), transport=httpx2.MockTransport(self.handle))[0]
 
 
 def says(status: int, text: str = "", **headers: str) -> Callable[[], Reply]:
@@ -653,6 +652,84 @@ def test_a_file_at_the_limit_is_read(monkeypatch: pytest.MonkeyPatch) -> None:
     found = Data(httpx2.Response(200, stream=Pieces(3))).reads.activity_file(1001)
 
     assert found == b"0123456789" * 3
+
+
+class SlowPieces(Pieces):
+    """A body whose every piece takes a second."""
+
+    def __init__(self, pieces: int, clock: Clock) -> None:
+        super().__init__(pieces)
+        self.clock = clock
+
+    def __iter__(self) -> Iterator[bytes]:
+        for piece in super().__iter__():
+            self.clock.now += 1.0
+            yield piece
+
+
+def slowly(pieces: int, *, takes: float) -> tuple[Data, SlowPieces]:
+    """A file whose headers take `takes` seconds and whose every piece takes one more."""
+    data = Data(takes=takes)
+    body = SlowPieces(pieces, data.clock)
+    data.replies.append(httpx2.Response(200, stream=body))
+    return data, body
+
+
+def test_a_file_has_its_seconds_from_the_request_to_the_last_byte() -> None:
+    # 5 seconds to the headers and 5 more to the end: 10 in all, and no more.
+    data, _ = slowly(5, takes=5.0)
+    assert data.reads.activity_file(1001, within=10.0) == b"0123456789" * 5
+
+    data, body = slowly(100, takes=5.0)
+    with pytest.raises(GarminError) as raised:
+        data.reads.activity_file(1001, within=10.0)
+
+    assert (raised.value.kind, raised.value.status_code) == ("unreachable", None)
+    assert raised.value.__context__ is None
+    # Left at the first piece past them, and never asked for again.
+    assert body.taken == 6
+    assert len(data.sent) == 1
+
+
+def test_a_file_whose_headers_come_too_late_is_not_read() -> None:
+    data, body = slowly(1, takes=10.5)
+
+    with pytest.raises(GarminError) as raised:
+        data.reads.activity_file(1001, within=10.0)
+
+    assert raised.value.kind == "unreachable"
+    assert body.taken == 0
+
+
+@pytest.mark.parametrize(
+    ("status", "kind"), [(401, "unauthorized"), (429, "rate_limited"), (500, "other")]
+)
+def test_a_refusal_that_comes_late_is_still_that_refusal(status: int, kind: ErrorKind) -> None:
+    # Taken for a silence, a run would go on past a limit.
+    data = Data(httpx2.Response(status), takes=10.5)
+
+    with pytest.raises(GarminError) as raised:
+        data.reads.activity_file(1001, within=10.0)
+
+    assert (raised.value.kind, raised.value.status_code) == (kind, status)
+
+
+def test_a_late_answer_that_there_is_no_file_is_that_answer() -> None:
+    assert Data(httpx2.Response(404), takes=10.5).reads.activity_file(1001, within=10.0) is None
+
+
+def test_the_wait_between_two_requests_is_not_the_files() -> None:
+    data = Data(httpx2.Response(404), httpx2.Response(200, content=b"PK made up"), takes=0.25)
+    data.reads.activity_file(1000)
+
+    assert data.reads.activity_file(1001, within=0.5) == b"PK made up"
+    assert data.clock.waits == [0.75]
+
+
+def test_with_no_seconds_named_a_file_takes_as_long_as_it_takes() -> None:
+    data, _ = slowly(100, takes=100.0)
+
+    assert data.reads.activity_file(1001) == b"0123456789" * 100
 
 
 SECRET_BODY = "made-up-body"

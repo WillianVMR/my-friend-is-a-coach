@@ -1,10 +1,10 @@
 """Garmin's Personal API: its door, and the reads behind it (spec 7.5).
 
 A personal key buys an access token that lasts a day, but not from every server: some hosts
-are refused, whatever the key. `ask_for_a_token` asks once, answers what came of it and
-throws the token away; `app.ingestion.garmin_tries` decides when it is asked.
-`request_token` asks the same way and keeps the token, and `GarminReads` reads with it: the
-list of workouts, the file of one, and the daily values of sleep, HRV and resting heart rate.
+are refused, whatever the key. `request_token` asks for one once and answers what came of it,
+with the token when it was granted; `app.ingestion.garmin_tries` decides when. `GarminReads`
+reads with the token: the list of workouts, the file of one, and the daily values of sleep, HRV
+and resting heart rate. `app.ingestion.garmin_fetch` decides what is read (spec 7.8).
 
 - Every request is sent once. The first failure is the caller's to stop at.
 - Only the fields named here are read. A listed workout comes with coordinates, a place, its
@@ -57,11 +57,6 @@ class Token:
     value: SecretStr
     # The token's own `exp`, read without checking its signature: it is Garmin's to check.
     expires_at: datetime
-
-
-def ask_for_a_token(key: SecretStr, *, transport: httpx2.BaseTransport | None = None) -> Answer:
-    """Ask for a token once, and throw it away. Never asks again, whatever comes back."""
-    return request_token(key, transport=transport)[0]
 
 
 def request_token(
@@ -340,10 +335,16 @@ class GarminReads:
                     found.setdefault(listed.garmin_id, listed)
         raise GarminError("other", 200)
 
-    def activity_file(self, garmin_id: int) -> bytes | None:
-        """The ZIP that holds the file of one workout, as sent; None when it has none."""
+    def activity_file(self, garmin_id: int, *, within: float | None = None) -> bytes | None:
+        """The ZIP that holds the file of one workout, as sent; None when it has none.
+
+        `within` is the most seconds a file may take, from the request to its last byte; one
+        that takes longer is `unreachable`, with no status. A late refusal, or a late 404, is
+        still what it says. The time is looked at as each part arrives, so silence is cut by
+        the client's own limit of 30 seconds.
+        """
         path = f"/download-service/files/activity/{garmin_id}"
-        body = self._get(path, accept=_ZIP, nothing=404)
+        body = self._get(path, accept=_ZIP, nothing=404, within=within)
         if body == b"":
             raise GarminError("other", 200)
         return body
@@ -420,34 +421,46 @@ class GarminReads:
         *,
         accept: str = _JSON,
         nothing: int | None = None,
+        within: float | None = None,
     ) -> bytes | None:
         """The body of a 200, or None for the status that says there is nothing."""
         self._hold_the_gap()
+        until = None if within is None else self._clock() + within
         self.requests += 1
         try:
             with self._http.stream("GET", path, params=params, headers={"Accept": accept}) as reply:
+                # A status that is not 200 is an answer however late: a limit taken for a
+                # silence would be gone past.
                 if reply.status_code == nothing:
                     return None
                 if reply.status_code != 200:
                     raise GarminError(_kind(reply.status_code), reply.status_code)
-                return self._body(reply)
+                self._hold_to(until)
+                return self._body(reply, until)
         except httpx2.RequestError:
             pass
         # Raised out here so that the library's error, which holds the request and so the
         # token, is not carried along as its context.
         raise GarminError("unreachable", None)
 
-    def _body(self, reply: httpx2.Response) -> bytes:
-        """The whole body, not read past the most it may be."""
+    def _body(self, reply: httpx2.Response, until: float | None) -> bytes:
+        """The whole body, not read past the most it may be, nor past the time it has."""
         said = reply.headers.get("Content-Length", "")
         if said.isdecimal() and int(said) > self.LARGEST_ANSWER_BYTES:
             raise GarminError("too_large", reply.status_code)
         body = bytearray()
         for piece in reply.iter_bytes():
+            self._hold_to(until)
             body += piece
             if len(body) > self.LARGEST_ANSWER_BYTES:
                 raise GarminError("too_large", reply.status_code)
+        # The end may come well after the last piece.
+        self._hold_to(until)
         return bytes(body)
+
+    def _hold_to(self, until: float | None) -> None:
+        if until is not None and self._clock() > until:
+            raise GarminError("unreachable", None)
 
     def _hold_the_gap(self) -> None:
         """Wait for what is left of the second since the request before began."""

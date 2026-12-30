@@ -92,6 +92,10 @@ NOT_THE_SESSIONS: dict[str, tuple[Callable[..., Any] | None, str]] = {
         require_job_secret,
         "a job: walks the accounts with an athlete, each for its own",
     ),
+    "POST /api/internal/jobs/garmin": (
+        require_job_secret,
+        "a job: works for the owner's account alone, whose the Garmin key is",
+    ),
 }
 
 _ASKS = (athlete_id_of, session_athlete, work_of_the_session)

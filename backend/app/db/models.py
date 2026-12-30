@@ -1625,7 +1625,7 @@ class GarminUnread(Base):
         # The reasons of `app.ingestion.garmin_take.Unread`, as a check.
         CheckConstraint(
             "reason in ('no_file', 'not_fit', 'damaged', 'not_an_activity', 'no_recording', "
-            "'too_large', 'not_one_file', 'in_the_future')",
+            "'too_large', 'not_one_file', 'in_the_future', 'reader_fault', 'not_answered')",
             name="reason",
         ),
         UniqueConstraint("athlete_id", "garmin_id", name="uq_garmin_unread_athlete_id_garmin_id"),
@@ -1637,6 +1637,62 @@ class GarminUnread(Base):
     garmin_id: Mapped[int] = mapped_column(BigInteger)
     reason: Mapped[str] = mapped_column(Text)
     tried_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class GarminConnection(Base):
+    """An account's Garmin access token of the day, sealed (spec 6 and 7.8).
+
+    Written and read by `app.ingestion.garmin_token` alone. The key that buys the token is
+    in no table.
+    """
+
+    __tablename__ = "garmin_connection"
+
+    account_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("account.id", ondelete="CASCADE"), primary_key=True
+    )
+    # What `app.auth.seal` makes of it, for the purpose `garmin_token`.
+    token_sealed: Mapped[bytes] = mapped_column(LargeBinary)
+    # The token's own end.
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    set_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class GarminFetch(Base):
+    """One fetch of Garmin's workouts and daily values: how it ended, and its counts (spec 6)."""
+
+    __tablename__ = "garmin_fetch"
+    __table_args__ = (
+        CheckConstraint(
+            "ended in ('done', 'busy', 'out_of_time', 'rate_limited', 'unauthorized', "
+            "'unreachable', 'other')",
+            name="ended",
+        ),
+        CheckConstraint("listed >= 0", name="listed"),
+        CheckConstraint("here_already >= 0", name="here_already"),
+        CheckConstraint("from_garmin >= 0", name="from_garmin"),
+        CheckConstraint("unread >= 0", name="unread"),
+        CheckConstraint("waiting >= 0", name="waiting"),
+        CheckConstraint("added >= 0", name="added"),
+        CheckConstraint("days_filled >= 0", name="days_filled"),
+        Index("ix_garmin_fetch_account_id_began_at", "account_id", "began_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid7)
+    account_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("account.id", ondelete="CASCADE"))
+    began_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # Both null until the fetch ends, for good when the server stopped before it.
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ended: Mapped[str | None] = mapped_column(Text)
+    listed: Mapped[int] = mapped_column(server_default=text("0"))
+    here_already: Mapped[int] = mapped_column(server_default=text("0"))
+    from_garmin: Mapped[int] = mapped_column(server_default=text("0"))
+    unread: Mapped[int] = mapped_column(server_default=text("0"))
+    waiting: Mapped[int] = mapped_column(server_default=text("0"))
+    added: Mapped[int] = mapped_column(server_default=text("0"))
+    days_filled: Mapped[int] = mapped_column(server_default=text("0"))
+    # Garmin's id of the workout it stopped at, past 32 bits.
+    stopped_at: Mapped[int | None] = mapped_column(BigInteger)
 
 
 class BenchmarkSeries(Base):

@@ -13,6 +13,9 @@ The athlete has the last word. A recording can be called no copy of anything,
 and then it joins no group. Or it can be chosen as the one that counts, and
 then it does, whatever the order of preference says. Those choices are part of
 what the rules are given, so the answer stays a pure function of its input.
+
+After that word, a copy that holds a recording counts before one known to hold
+none, wherever either came from.
 """
 
 import uuid
@@ -25,6 +28,7 @@ from sqlalchemy.orm import Session
 
 from app.db.models import Activity, DedupChoice
 from app.ingestion.origin import INTERVALS
+from app.ingestion.streams import without_recording
 
 # Two recordings are the same workout when they share this much of the longer
 # one. Measured against the longer, not the shorter: a short file inside a long
@@ -63,6 +67,9 @@ class Recording:
     alone: bool = False
     # When the athlete chose this recording as the one that counts.
     preferred_at: datetime | None = None
+    # False when the activity is known to hold no recording (`streams.without_recording`). One
+    # not asked for yet may still come, and is as one that is here.
+    recording: bool = True
 
 
 @dataclass(frozen=True)
@@ -151,9 +158,12 @@ def _family(recording: Recording) -> str:
 
 def _preference(
     recording: Recording,
-) -> tuple[bool, float, bool, bool, bool, int, datetime, uuid.UUID]:
-    """Sorts the copy to keep first: trainer power, heart rate, Intervals.icu's before an
-    upload, longer, arrived earlier.
+) -> tuple[bool, float, bool, bool, bool, bool, int, datetime, uuid.UUID]:
+    """Sorts the copy to keep first: a recording, trainer power, heart rate, Intervals.icu's
+    before an upload, longer, arrived earlier.
+
+    A copy known to hold no recording comes after every one that holds one or may: nothing
+    can be worked out from it. Between two that hold none the rest of the order decides.
 
     Intervals.icu's copy comes before the length, so that a file that ends a second later
     moves no total; what a recording holds still comes before where it is from.
@@ -166,6 +176,7 @@ def _preference(
     return (
         chosen is None,
         -chosen.timestamp() if chosen is not None else 0.0,
+        not recording.recording,
         not recording.trainer_power,
         not recording.heart_rate,
         not recording.intervals,
@@ -222,6 +233,7 @@ def mark_duplicates(session: Session, athlete_id: uuid.UUID) -> None:
             Activity.measured_power,
             Activity.average_heartrate,
             Activity.origin,
+            without_recording().label("without_recording"),
             # When the activity reached Intervals.icu, from the stored payload.
             func.jsonb_extract_path_text(Activity.raw, "created").label("created"),
             Activity.deleted_at,
@@ -243,6 +255,7 @@ def mark_duplicates(session: Session, athlete_id: uuid.UUID) -> None:
             intervals=row.origin == INTERVALS,
             alone=said.get(row.id, _NOTHING)[0] == ALONE,
             preferred_at=_preferred(said.get(row.id, _NOTHING)),
+            recording=not row.without_recording,
         )
         for row in rows
         # A deleted activity is no longer anyone's copy, and nothing is its copy.

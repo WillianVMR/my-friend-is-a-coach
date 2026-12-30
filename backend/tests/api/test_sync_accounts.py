@@ -2,6 +2,7 @@
 steps D1 and D2 of stage 5). Everything here is made up."""
 
 from collections.abc import Callable
+from datetime import timedelta
 
 import pytest
 from pydantic import SecretStr
@@ -9,7 +10,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.db.locks import wait_for_lock
-from app.db.models import Account, Activity, Athlete, GarminTry, SyncState
+from app.db.models import Account, Activity, Athlete, GarminFetch, GarminTry, SyncState
 from app.ingestion.sync import SyncAlreadyRunning, run_backfill, run_sync
 from app.main import create_app
 from tests.accounts import OWNER, SECOND, SECOND_ACCOUNT, TwoAccounts, logged_in
@@ -115,15 +116,29 @@ def test_the_second_account_sees_nothing_of_garmin(
     make_two: Callable[..., TwoAccounts],
 ) -> None:
     # The key in the server's environment is the owner's.
-    made = make_two(garmin_api_key="made-up-garmin-key")
+    ends = NOW.date() + timedelta(days=3)
+    made = make_two(garmin_api_key="made-up-garmin-key", garmin_key_ends=ends)
+    made.app.state.clock = lambda: NOW
     with Session(made.engine) as session, session.begin():
-        for account_id in session.scalars(select(Account.id)):
+        for account in session.scalars(select(Account)):
             session.add(
-                GarminTry(account_id=account_id, tried_at=NOW, outcome="granted", status_code=200)
+                GarminTry(account_id=account.id, tried_at=NOW, outcome="granted", status_code=200)
+            )
+            # The second's is the newer.
+            session.add(
+                GarminFetch(
+                    account_id=account.id,
+                    began_at=NOW - timedelta(hours=3 if account.owner else 0),
+                    ended_at=NOW,
+                    ended="done" if account.owner else "busy",
+                    listed=6 if account.owner else 9,
+                )
             )
 
     owners = made.owner.get(STATUS).json()["garmin"]
     assert (owners["granted"], len(owners["tries"])) == (1, 1)
+    assert (owners["fetch"]["ended"], owners["fetch"]["listed"]) == ("done", 6)
+    assert (owners["key_ends"], owners["key_warning"]) == (ends.isoformat(), "soon")
     assert made.second.get(STATUS).json() == NOTHING_YET
 
 

@@ -107,7 +107,7 @@ step D2 each brings in its own training with an Intervals.icu key of its own.
 | D1 | Where numbers come from | Deterministic code (rules and formulas) produces every derived number. Since the week brief of stage 3 (decided by the athlete on 2026-12-08), a week's brief may choose, inside limits the code checks, the week's load, the split between the sports, the bricks, the sports by day, the key sessions and their levels and the long sessions' lengths (10.2, "The week brief as built"). Since step C3 of the coach (decided by the athlete on 2026-12-08) the coach may draft a week's brief, which the code checks and builds the same way, and the athlete generates the week from the draft (15.1, 15.2). Since step C4 of the coach (decided by the athlete on 2026-12-11, below) the coach decides a session's structure: how many sessions, their days and times, sport and environment, every step (kind, length in seconds or a swim's metres, intensity as a range of a share of FTP, LTHR or threshold speed, or of seconds per 100 m added to CSS), repeats, the title and a short purpose; code still produces every derived number: watts, paces and beats from the thresholds, each session's load, zones, category, key and reason, the week's totals, fitness, and the checks (10.2, "A session the coach wrote") | Testable, auditable, reproducible; the structure of a session is a coach's judgment, and arithmetic is never the model's |
 | D2 | Role of the LLM | Conversation: explain, negotiate changes, summarize; since step C3 of the coach also draft a week's brief, inside the limits the code checks, for the athlete to generate (15.1); since step C4 of the coach also write the sessions of the week Generate makes now, a whole week or a change, as a draft, and since 2026-12-15 (decided by the athlete) those of the week under way once it is made, its days gone by and locked sessions kept (15.3); since step 9 of stage 4 also a change of a generated week through the editor's own commands, previewed by the editor (15.1). It stores nothing itself: the athlete accepts a draft on its card (15.1, 15.2) | The LLM never states a derived number of its own: a watt, a pace, a load or a total is worked out by code and given back in the draft's answer (15.2, 15.4). What cannot exist is refused; every week rule a written week breaks is a warning the athlete accepts with the draft (D15; 10.2, "A session the coach wrote"). A number in a reply that nothing the model was shown supports is shown with a warning (15.2, 15.4) |
 | D3 | Bike prescription | Key power sessions on the trainer; outdoor rides by HR zone | Only the trainer measures power |
-| D4 | Data hub | Intervals.icu, and FIT files the athlete uploads (7.7). Decided by the athlete on 2026-12-23, by approving the plan of step G4 of the Garmin connection; until then Intervals.icu alone, for both input and output. It stays the only output. Garmin is a source of what is missing here, for the owner's account alone (7.8): decided by the athlete the same day, by approving the plan of step G5. Reading it and storing what is read are built; the fetch is not, so nothing of Garmin's is stored yet | One integration covers Garmin, Zwift and Polar; a file still brings a workout in on the day Garmin's data stops arriving there (R20) |
+| D4 | Data hub | Intervals.icu, and FIT files the athlete uploads (7.7). Decided by the athlete on 2026-12-23, by approving the plan of step G4 of the Garmin connection; until then Intervals.icu alone, for both input and output. It stays the only output. Garmin is a source of what is missing here, for the owner's account alone (7.8): decided by the athlete the same day, by approving the plan of step G5. The fetch that runs by itself is built since 2026-12-29 (7.8) | One integration covers Garmin, Zwift and Polar; a file still brings a workout in on the day Garmin's data stops arriving there (R20) |
 | D5 | Users | Single user, all data athlete-scoped. Since step D1 of stage 5 (the athlete's pick of 2026-12-18: the groundwork for more than one user, no sign-up page) accounts are declared in the host's environment, the owner's as before and others beside it, and each is bound to its own athlete (5.6, 6), the only one its routes read and change | Simple now, cheap to extend |
 | D6 | Languages | Python backend; TypeScript + React frontend | Best data and LLM ecosystem; chosen by the author |
 | D7 | Backend libraries | FastAPI, SQLAlchemy, Alembic, Pydantic, pytest, Hypothesis; `anthropic` for the coach's provider (5.2, step C1 of the coach) | *Proposed, open to change*; `anthropic` approved by the athlete on 2026-12-08 |
@@ -3622,15 +3622,38 @@ in (7.5), a small block named "Garmin" at the end of the same section. It is the
 for the owner's account and while a Garmin key is set on the server (`garmin` of
 `GET /sync/status`, 16); every other account sees nothing of it.
 
-- Before the first try: "A key is set. The first try comes with the next scheduled sync."
+- Before the first try: "A key is set. The first try comes with the next scheduled fetch."
 - After it: "Garmin let this server in on 9 of 11 tries.", or "No try has counted yet.",
   then "Last try:" with its day and time and what came of it.
-- Always: "This only tests the connection. No Garmin data is read."
+- Since the fetch runs by itself (7.8, built on 2026-12-29), a line of its own says what the
+  last one found. It takes the place of the sentence that said that only the connection was
+  tested.
+  - Before the first fetch: "Nothing was fetched from Garmin yet."
+  - After it: "Last looked" with its day and time, then "Garmin lists 9 workouts: 7 here
+    already, 1 fetched from Garmin, 0 that could not be read and 1 waiting." The second part
+    is left out when the server says that the counts are not known (`counts_known`, 16).
+  - Then how it ended, unless it ended `done`:
+
+| How it ended (7.8) | What Settings says |
+|---|---|
+| `busy` | "The fetch stopped because a sync was running. The next one carries on." |
+| `out_of_time` | "The fetch ran out of time. The next one carries on." |
+| `rate_limited` | "The fetch stopped: too many requests to Garmin." |
+| `unauthorized` | "The fetch stopped: Garmin did not accept the access it had given." |
+| `unreachable` | "The fetch stopped: no usable answer from Garmin." |
+| `other` | "The fetch stopped: an unexpected answer from Garmin." |
+| no end written down | "The fetch has not finished: it is still running, or the server stopped." |
+
+- When the service was told the last day of the key (`GARMIN_KEY_ENDS`, 5.6), a warning from 14
+  days before it: "The Garmin key ends on 30 Jun 2027. Set a new one on the server to keep
+  fetching." From the day after, "The Garmin key ended on" that day. The server says which.
 - **Each try**, closed until pressed, lists the last 14, newest first.
 - What came of a try, in words: "let in", "key not accepted", "refused", "too many
   requests", "no usable answer", "an unexpected answer (404)" with its status, and "the
   server stopped before the answer".
-- The counts and the order are the server's.
+- The counts, the order and the warning's verdict are the server's.
+- With the Garmin key taken out of the server the block leaves Settings, the line of the last
+  fetch with it, though what was fetched stays (R792).
 
 **Built** (step G4 of the Garmin connection, 2026-12-23): the section **Files**, after
 Intervals.icu, where every account adds workouts from FIT files (7.7).
@@ -5079,8 +5102,10 @@ Render has no free cron job (its cheapest costs at least $1 a month; read on
 | Publish the upcoming window | Daily | `POST /api/internal/jobs/publish` | 2 |
 | Check for outside edits to published workouts | Daily, inside the publish job | `POST /api/internal/jobs/publish` (no endpoint of its own; `drift` is not built) | 3 |
 | Weekly adaptation | Monday 00:27 UTC, and Monday and Tuesday at 09:37 UTC | `POST /api/internal/jobs/adapt` | 4 |
+| Fetch from Garmin | Every 3 hours, at minute 25 | `POST /api/internal/jobs/garmin` | After 5 |
 
-**Built so far:** the sync job, the publish job and the weekly adaptation job. The sync job's endpoint is
+**Built so far:** the sync job, the publish job, the weekly adaptation job and the Garmin job.
+The sync job's endpoint is
 `POST /api/internal/jobs/sync`, and
 `.github/workflows/sync.yml` calls it every three hours, at minute 17 in UTC; the
 workflow can also be started by hand. The sync job is part of stage 1 (17; decided
@@ -5109,6 +5134,14 @@ replace the "Sunday 20:00 athlete time" this table first said. The workflow can 
 be started by hand, runs the same script with the same two secrets, and has a
 concurrency group of its own, `scheduled-adaptation`. Its runs after the first add a
 newer report only when something changed, a ride synced late for one (13.3).
+
+The Garmin job was built with the fetch from Garmin (7.8), on 2026-12-29. Its endpoint is
+`POST /api/internal/jobs/garmin`, and `.github/workflows/garmin.yml`, "Scheduled Garmin
+fetch", calls it every three hours at minute 25 in UTC: eight minutes after each sync, while
+the service is still awake from it, and on a minute no other schedule has. It is a job of its
+own, and not the end of the sync's, so that a fetch has the caller's whole 180 seconds (the
+athlete's pick of 2026-12-29). The workflow can also be started by hand, runs the same script
+with the same two secrets, and has a concurrency group of its own, `scheduled-garmin`.
 
 **Planned** (decided on 2026-12-01, with stage 2's plan). The first three points
 were built in step 14 of stage 2:
@@ -5144,6 +5177,8 @@ were built in step 14 of stage 2:
     with that key and for that account's athlete; the sync makes the athlete of an
     account that has none yet (7.2). The weekly adaptation needs no key and works for
     each account that has an athlete.
+  - The Garmin job walks no accounts: the Garmin key is the owner's, so it works for the
+    owner's account alone.
   - One after the other, because Intervals.icu limits the calls of an address (7.1), and
     the one whose last successful sync is the oldest first; one never synced comes before
     them all.
@@ -5162,13 +5197,8 @@ were built in step 14 of stage 2:
 - The sync job does what the first call of Sync now does (7.2): the reconciliation
   in one transaction, one batch of streams, one batch of our own numbers, and the
   daily series.
-  - Since step G2 of the Garmin connection (2026-12-23) it then tries Garmin's door
-    (7.5): after its own work, whatever that ended in, with the owner's Garmin key and
-    for the owner's account alone, at most once in 23 hours. Nothing is tried while no
-    Garmin key is set, or once 120 seconds of the request have gone. With neither
-    `INTERVALS_API_KEY` nor `CREDENTIALS_KEY` set the job answers `409` before any try.
-  - What comes of the try never changes the job's answer, and no failure of it leaves
-    the job: the log names its class and nothing else. It is seen on Settings (4.4).
+  - It asks Garmin nothing. From step G2 of the Garmin connection (2026-12-23) until the
+    Garmin job was built it ended with the day's request for a token (7.5).
 - The publish job does what Planning's Publish does (`POST /publish/run`, 14.2),
   through the same function, `publish_once`: one publish of the window, from the
   athlete's today to 13 days ahead. Where writes are off it is refused before
@@ -5179,7 +5209,9 @@ were built in step 14 of stage 2:
   writes, and none when no published session is to look at. A check that cannot
   read, or finds the lock taken, does not fail the publish that worked, so the
   job's statuses below and the script's sentences are unchanged.
-- It is idempotent: called twice, the second call finds nothing to do.
+- It is idempotent: called twice, the second call finds nothing to do. The Garmin job, called
+  twice, lists Garmin's workouts again and stores nothing it has already; each of its runs
+  leaves a row of its own (`garmin_fetch`, 6).
 - It answers with a status and no body, whether its work succeeded or not. The log
   of a workflow in a public repository is public, and even a count of new
   activities would say when the athlete trained. What a sync run found, and why
@@ -5227,6 +5259,12 @@ were built in step 14 of stage 2:
     approved with the plan of step 6 of stage 4), so the script's sentence for its
     `409` is the one of a job of any other name. A run that fails otherwise, a
     `500`, fails the workflow's run.
+  - The Garmin job does one run of the fetch of 7.8 (`fetch_once`), with the token kept from
+    an earlier run or the one the day's request brings (7.5). It answers `204` with no body
+    whatever Garmin answered and however the fetch ended, and also with no Garmin key, no
+    token, no athlete yet, or another fetch under way. Its other answers are the `401` and
+    `403` of every job, and `500` with no body for a fault of ours: the log says where
+    it broke and its class, never its message. How the fetch ended is on Settings, behind the login (4.4).
 
 **Who may call.** A job endpoint takes a shared secret in a header, and no session.
 While no secret is set on the service, every job call is refused.
@@ -5307,7 +5345,9 @@ adaptation adds three runs a week: the one of Monday 00:27 ten minutes after the
 sync's run of 00:17 and the two of 09:37 ten minutes after the publish job, each
 while the service is still awake, so no further hours when the runs before them start
 on time, and about a quarter of an hour more each when they do not; and a few minutes
-a week of runners.
+a week of runners. The Garmin job begins eight minutes after each sync, so it keeps the
+service awake about eight minutes longer, eight times a day: some 32 more of the month's
+hours, and about half an hour a day more of runners.
 
 ### 5.6 Authentication and secrets
 
@@ -5408,10 +5448,12 @@ a week of runners.
     on with nothing to do.
   - **`CREDENTIALS_KEY`** is a secret of at least 32 characters; a shorter one stops the
     start, and an empty value means not set. Without it no key can be stored ("This
-    server cannot store keys: CREDENTIALS_KEY is not set.") and everything else works.
+    server cannot store keys: CREDENTIALS_KEY is not set.") and everything else works, but
+    for the fetch from Garmin, which then runs once a day and not eight times (7.8).
     If it is changed or lost, the keys stored under the old one no longer open: each such
     account reads as not connected, the owner's falls back to the environment's key, and
-    the keys are typed again. Nothing else is lost, and there is no command that
+    the keys are typed again. A Garmin token kept under the old one reads as none, and the
+    next day's request brings another. Nothing else is lost, and there is no command that
     re-encrypts them (R431).
   - Which key an account uses is decided in `app/auth/credentials.py` alone
     (`key_in_use`), and "connected" means that there is one. Whether Intervals.icu still
@@ -5433,13 +5475,26 @@ a week of runners.
   no value, and the Dockerfile, Compose, the workflows and the lines of `.env.example`
   that are not comments do not name it, which a test holds: a try from a developer's
   machine would use up what Garmin allows the key and say nothing about the production
-  server.
+  server. Without it nothing asks Garmin, and Settings shows nothing of Garmin.
+  - **`GARMIN_KEY_ENDS`** is the last day of that key as Garmin gave it, written as
+    `2027-06-30`. It is no secret, and optional: without it Settings does not warn that the key
+    is about to end (4.4). A value that is no day stops the start. It too is typed on the host,
+    and nothing in the repository sets it.
   - Since step G5 (2026-12-23) the owner's Mac may hold the key too, in its keychain and in
     no file. Only the check of 7.8 reads it there (`app/ingestion/keychain.py`), and only
     when a person runs it.
-  - No token of Garmin's is stored: the sync job throws its own away (7.5), and the check
-    keeps its own in memory for one run. Keeping a day's token sealed in the database is
-    planned with the fetch (7.8), and not built.
+  - **A day's token of Garmin's is stored, sealed** (the athlete's pick of 2026-12-23;
+    `garmin_connection`, 6; R781). The Garmin job keeps the token it was given for
+    the other fetches of its 24 hours. It is encrypted as a key saved on Settings is, by
+    `app/auth/seal.py` under `CREDENTIALS_KEY`, but for a purpose of its own (`garmin_token`),
+    which derives another key: neither opens as the other. `app/ingestion/garmin_token.py`
+    alone reads and writes it. One that does not open, or has an hour or less left
+    (`LEFT_AT_LEAST`, a default no source backs), reads as none.
+  - It is thrown away the moment Garmin answers a request made with it with a 429, too many
+    requests, or a 401, the token not accepted, before anything else of the run (7.8).
+    Any other answer keeps it. It is thrown away too at the next run of the job after the
+    Garmin key is taken out. Without `CREDENTIALS_KEY` it is used for the run that asked for it
+    and not stored. The check of 7.8 keeps its own in memory for one run.
 - **Brute-force protection:** at most 5 login attempts per client address in any
   15 minutes; further attempts are answered `429` with `Retry-After`. A successful
   login clears the count. The count is held in memory, which is enough for the single
@@ -5454,9 +5509,9 @@ a week of runners.
   with the client address, and never with the secret they sent.
 - **Secrets** live in the host's environment settings: session signing key, the
   owner's password hash and the other accounts' (`ACCOUNTS`), the owner's Intervals.icu
-  API key and Garmin key, what the keys saved on Settings are encrypted with
-  (`CREDENTIALS_KEY`), job secret, webhook secret, database URL, and since
-  step C1 of the coach the model provider's key. The repository carries only
+  API key and Garmin key, what the keys saved on Settings and the day's Garmin
+  token are encrypted with (`CREDENTIALS_KEY`), job secret, webhook secret, database URL,
+  and since step C1 of the coach the model provider's key. The repository carries only
   `.env.example`.
 - **The coach's settings** (step C1 of the coach, 2026-12-08). The application
   starts without any of them: without a provider, or without its key, the coach is
@@ -5557,9 +5612,9 @@ a week of runners.
 Every table carries `athlete_id` directly or through its parent. Timestamps are stored
 in UTC; "local date" always means the date in the athlete's time zone. One table is
 not an athlete's but points at one: `account` (step D1 of stage 5), whose
-`athlete_id` is empty until the account has an athlete. Another hangs from the account
-and not from the athlete: `garmin_try` (step G2 of the Garmin connection), because what it
-records is of the server and of the account's key, not of anybody's training.
+`athlete_id` is empty until the account has an athlete. Three more hang from the account
+and not from the athlete, because what they hold is of the server and of the account's
+Garmin key: `garmin_try`, `garmin_connection` and `garmin_fetch` (the Garmin connection).
 
 Every read and write behind the login goes by the session's athlete (step D1 of stage
 5; 5.6). An id sent by the caller is looked for among that athlete's rows alone: another
@@ -5585,7 +5640,7 @@ safe to match on even if the database is rebuilt from scratch (R5).
 | `activity_check_in` | activity (the key), effort (1 to 10), feel (`strong`, `good`, `normal`, `poor`, `weak`), reasons (an array of text, empty by default), the carbohydrate taken in whole grams (`carbs_g`, 0 to 2000), how the gut felt (`gut`, 0 to 10), when the row was last changed (`answered_at`) | What the athlete said of a completed activity: how hard, how it felt, and why, and what they took during it (4.1, 10.7, 16). Health data, written only by the athlete's own answer (`app/athlete/check_in.py`). One row per activity at most; no row means no answer. Migration 0047 (pull request 1 of the check-in, 2026-12-29). Effort and feel may each be empty. The table holds the bounds of the effort and the words of the feel and of the reasons (`ck_activity_check_in_effort`, `_feel`, `_reasons`). It does not hold that a row has an effort or a feel: that rule is the application's, because something else said of the same activity may get columns of its own here, each nullable. Migration 0049 (step F2, 2026-12-29) added the first two so, `carbs_g` and `gut`, both empty in every row there was, with their bounds (`ck_activity_check_in_carbs_g`, `_gut`). A row may hold these alone, and is then no answer to how the workout went. Its downgrade deletes the rows that hold these alone, since the code before it reads any row as an answer, and drops the two columns with what was logged. Since pull request 2 of the check-in the weekly rules read the effort (13.2). Since pull request 2 of the heat and altitude log the conditions of a workout read whether `heat` is among the reasons, for a mark and for no number (4.1). Since pull request 4 of the check-in the coach's `get_activity` gives the effort, the feel and the reasons as said (15.3). Nothing of ours is worked out from the feel, any other reason or what was taken but the grams an hour, no load reads any of it, and no tool of the coach returns what was taken or when the row was last changed. Erasing the activity erases its row; an activity marked deleted keeps it. The downgrade of 0047 drops the table and every answer, which cannot be worked out again |
 | `activity_conditions` | activity (the key), hot and at altitude (`hot`, `at_altitude`: true marked, false the mark removed, empty nothing said), the temperature the athlete measured in whole °C (`temperature_c`), when it was last changed (`said_at`) | What the athlete says of a completed activity's conditions (4.1, 16), written only by the athlete's own word (`app/athlete/conditions.py`). One row per activity at most; no row means nothing said, and a save that says nothing removes the row. Migration 0048 (pull request 2 of the heat and altitude log, 2026-12-29). The table holds the bounds of the temperature, -40 to 60 (`ck_activity_conditions_temperature_c`), and not that a row says something: that rule is the application's. Statistics reads it for the log of heat and altitude (4.3); no load, plan or rule does, and no tool of the coach returns it (15.3). Erasing the activity erases its row; an activity marked deleted keeps it. The downgrade drops the table and all that was said, which cannot be worked out again |
 | `dedup_choice` | activity, choice (counts, alone), chosen at | The athlete's own word on a recording and its copies (7.3). One row per activity at most. Written only when the athlete chooses; the pass that marks copies reads it and never writes it |
-| `wellness_day` | local date, resting HR, HRV, sleep duration, sleep score, which of those four Garmin filled (`from_garmin`), Intervals.icu's own fitness and fatigue | From Intervals.icu wellness, and from Garmin where Intervals.icu gave none, once the fetch of 7.8 is built. The last two are kept for the data check (8.8). `from_garmin` came with migration 0045 (step G5 of the Garmin connection, 2026-12-23): an array of text, never null and empty by default, so on every day stored before. The table holds that it names only `resting_hr`, `hrv`, `sleep_seconds` and `sleep_score` (`ck_wellness_day_from_garmin`). `app/ingestion/garmin_days.py` adds a name and the sync takes it out (7.2). The downgrade drops the column and keeps the values: nothing says any more that they were Garmin's |
+| `wellness_day` | local date, resting HR, HRV, sleep duration, sleep score, which of those four Garmin filled (`from_garmin`), Intervals.icu's own fitness and fatigue | From Intervals.icu wellness, and from Garmin where Intervals.icu gave none (7.8). The last two are kept for the data check (8.8). `from_garmin` came with migration 0045 (step G5 of the Garmin connection, 2026-12-23): an array of text, never null and empty by default, so on every day stored before. The table holds that it names only `resting_hr`, `hrv`, `sleep_seconds` and `sleep_score` (`ck_wellness_day_from_garmin`). `app/ingestion/garmin_days.py` adds a name and the sync takes it out (7.2). The downgrade drops the column and keeps the values: nothing says any more that they were Garmin's |
 | `daily_load` | local date, sport or `all`, load, the part of it that counts toward fitness, fitness, fatigue, form | Derived from the activities that count; rebuilt whole and written only where it differs (8.9). Ramp is worked out when read |
 | `goal` | type (event, marker, base), name, discipline (triathlon, cycling, running, swimming), sports, a triathlon's format (`format`: sprint, olympic, half, full, custom) and its three legs in whole metres (`swim_m`, `bike_m`, `run_m`), event day, distance in whole metres, duration in seconds, target in seconds, priority (A, B, C), a B event's lighter days (`light_days`), a marker goal's threshold (`marker`: ftp, threshold_pace, css), target (`target_value`) and block length in weeks (`focus_weeks`), status (active, set aside) | Section 3.2. The application wrote only cycling events until step 15 of stage 3, which writes events of the four disciplines, and since step 16 of stage 3, part 1, marker goals too; it writes no target time yet. Migration 0026 (`0026_goal_triathlon_and_own_split`, step 15 of stage 3, part 1) added `format` and the three legs, nullable, with no row changed, every stored event being a cycling one; the table holds the format's five values, each leg above 0, a format exactly when the discipline is triathlon (`ck_goal_triathlon_format`, a row with no discipline having none) and the three legs all set with a format and all null without (`ck_goal_legs`). A triathlon's `distance_m` is its three legs added up, set by the server. Migration 0027 (`0027_goal_light_days`, step 15 of stage 3, part 2) added `light_days`, a small whole number, nullable, with no row changed; the table holds that it is null or, on a B event alone, from 3 to 5 (`ck_goal_light_days`). A B event stored with none reads as the default of 3 (`light_days_of`, 3.2). Migration 0030 (`0030_goal_marker`, step 16 of stage 3, part 1, 2026-12-09) added `marker` (text), `target_value` (a double, in the threshold's own unit, stored as a threshold's value is) and `focus_weeks` (a small whole number), nullable, with no row changed, every stored goal being an event; the table holds the three markers (`ck_goal_marker`), a marker exactly when the type is `marker` (`ck_goal_marker_type`), a marker goal with a day and a block of 6 to 8 weeks (`ck_goal_marker_goal`), a block length only on a marker goal (`ck_goal_focus_weeks`), and a target only on a marker goal and above 0 (`ck_goal_target_value`). A marker goal keeps its day in `event_date`, the day that names its test week, the one sport of its marker in `sports`, the empty text as its name (the column takes no null), and null in the discipline, the format, the legs, the distance, the duration, the target time, the priority and the lighter days. Its downgrade is refused by the database while a marker goal is stored, as 0019's is while a run is: no goal is removed to make room. The table holds that an event has a day, a priority, a discipline, and a distance or a duration. An event is changed in place and never deleted: it is set aside instead. Whether it is past or in force is worked out when read, and so is the rule of what may be in force together (one event in force until step 16 of stage 3, one goal of either kind from then until step 17, and since step 17 of stage 3, part 1, any number, two events in force never on one day), which is the application's and not the table's: an active goal whose day has passed stays active. A marker goal is changed, set aside and kept the same way. The base has no row |
 | `availability_window` | weekday, start, end, allowed sports (none: any sport) | The weekly template (3.3). Times are on the athlete's clock, with no time zone. The table holds that a window ends after it starts, and one window per weekday and start. Written only by saving the week, which replaces it whole and writes only where it differs |
@@ -5603,7 +5658,9 @@ safe to match on even if the database is rebuilt from scratch (R5).
 | `adaptation_report` | athlete, the Monday of the week judged (`week_start`), when it was made (`made_at`), the methodology file the rules were read with (`methodology_id`, `methodology_hash`), the report (`content`) | One row for each weekly report a run of the adaptation stored (13.3). It came with migration 0035 (`0035_adaptation_report`, step 6 of stage 4, 2026-12-17), empty; no other table changed. Reports are kept as plans are (a ruling of the checker, approved with the plan of step 6): a run adds a row only when what it would store differs from the newest report of the same week judged, and no row is ever changed or deleted. A week's report is its newest: the latest `made_at`, and of two at one instant the greater id; read through the index `ix_adaptation_report_athlete_id_week_start_made_at` (athlete, week, made at, id). `made_at` is the application's clock. The table holds that `week_start` is a Monday and that the hash is 64 lowercase hex characters, as `plan` does. `content` is JSON of the shape `app/adaptation/report.py` writes and reads back, `shape` 1 (13.3). It has a `created_at` and no `updated_at`. Deleting the athlete deletes it; the downgrade drops the table and its reports with it |
 | `sync_state` | last success, last failure and its reason, what a sync refused over deletions found, counts from the last success and the first day it asked about, outcome of the last backfill | One row per athlete. There is no backfill cursor: what is left to fetch is read from the activities themselves (7.2). What a refused sync found (`last_refusal`: the two counts and the four days of 7.2) is cleared with the reason, and when a sync or an import fails on an error of Intervals.icu's |
 | `garmin_try` | account (`account_id`), when Garmin was asked (`tried_at`), what came of it (`outcome`: granted, wrong_key, refused, rate_limited, unreachable, other), the status of the answer (`status_code`) | One row for each try at Garmin's door (7.5). It came with migration 0043 (`0043_garmin_try`, step G2 of the Garmin connection, 2026-12-23), empty. Written only by `app/ingestion/garmin_tries.py`: the row before Garmin is asked, its outcome once the answer is in, and never changed after. `outcome` is null until then, and for good when the server stopped before the answer; `status_code` is null when nothing was answered. It holds nothing of the key, the token or the reply. The table holds the six outcomes (`ck_garmin_try_outcome`) and a status from 100 to 599 (`ck_garmin_try_status_code`), and is indexed by account and time. Deleting the account deletes its rows. The downgrade drops the table |
-| `garmin_unread` | athlete, the workout's number at Garmin (`garmin_id`, 64 bits), why its file cannot become an activity (`reason`), when it was tried (`tried_at`) | One row for a workout not to download again (7.8), unique by athlete and number (`uq_garmin_unread_athlete_id_garmin_id`). It came with migration 0045 (step G5 of the Garmin connection, 2026-12-23), empty, and stays empty until the fetch is built. Written only by `app/ingestion/garmin_take.py`, and never changed after. The table holds the eight reasons of 7.8 (`ck_garmin_unread_reason`). It holds nothing of the file. Deleting the athlete deletes its rows. The downgrade drops the table |
+| `garmin_unread` | athlete, the workout's number at Garmin (`garmin_id`, 64 bits), why its file cannot become an activity (`reason`), when it was tried (`tried_at`) | One row for a workout not to download again (7.8), unique by athlete and number (`uq_garmin_unread_athlete_id_garmin_id`). It came with migration 0045 (step G5 of the Garmin connection, 2026-12-23), empty. Written only by `app/ingestion/garmin_take.py`, and never changed after. The table holds the ten reasons of 7.8 (`ck_garmin_unread_reason`): `reader_fault` and `not_answered` came with migration 0052, whose downgrade deletes the rows that name one of the two. It holds nothing of the file. Deleting the athlete deletes its rows. The downgrade drops the table |
+| `garmin_connection` | account (its key), the sealed token (`token_sealed`), the token's own end (`expires_at`), when it was kept (`set_at`) | One row an account at most: Garmin's access token of the day, encrypted (5.6). It came with migration 0052 (`0052_garmin_fetch`, step G5 of the Garmin connection, part B, 2026-12-29), empty. Read and written only by `app/ingestion/garmin_token.py`: a new token takes the place of the one before, and one is deleted the moment Garmin answers a 429 or a 401 (7.8), or when the Garmin key was taken out. The Garmin key itself is in no table. Deleting the account deletes its row. The downgrade drops the table |
+| `garmin_fetch` | account (`account_id`), when the run began and ended (`began_at`, `ended_at`), how it ended (`ended`), seven counts (`listed`, `here_already`, `from_garmin`, `unread`, `waiting`, `added`, `days_filled`), the workout whose file it stopped at (`stopped_at`, Garmin's number, 64 bits) | One row for each run of the fetch (7.8). It came with migration 0052 too, empty. Written only by `app/ingestion/garmin_fetch.py`: the row before Garmin is asked, the rest as the run goes. `ended` and `ended_at` are null until it ends, and for good when the server stopped or a fault of ours came first. The table holds the seven ends of 7.8 (`ck_garmin_fetch_ended`) and that no count is below 0, and is indexed by account and time (`ix_garmin_fetch_account_id_began_at`). It holds no date, name or value of a workout. Deleting the account deletes its rows. The downgrade drops the table |
 | `webhook_event` | payload hash, received at, processed at | Idempotency |
 | `conversation` | athlete, when it started (`started_at`), provider, model, title, when it was deleted (`deleted_at`) | One row for each conversation of the athlete with the coach (15). It came with migration 0025 (`0025_conversation`, step C1 of the coach, 2026-12-08), empty. It is pinned to the provider and the model that started it and is never continued on another, because its assistant messages keep the provider's own form of them (`native`, below), which only that provider takes back; a message to a conversation pinned to another provider or model is refused (16). `started_at` is the application's clock. The title is empty when the conversation starts and is set once, by its first message, to that message's first words cut on a word boundary to at most 60 characters, a cut ending in "…" (`title_of`); it is never changed afterwards. Deleting a conversation sets `deleted_at`, and from then on it is not found nor listed; its rows are kept, and a later step may purge them. The table holds that the provider and the model are not empty and that the title is at most 60 characters (`ck_conversation_provider`, `ck_conversation_model`, `ck_conversation_title`). An athlete's conversations are indexed newest first (`ix_conversation_athlete_id_started_at`). Deleting the athlete deletes them |
 | `conversation_message` | conversation, its number in it (`seq`), role (user, assistant, tool), parts; of an assistant message the stop reason, the provider's own form (`native`), the model, the four token counts (`input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`) and the unsupported numbers; of a user message the id its sender gave it (`client_id`), how and when its turn ended (`turn_end`, `turn_ended_at`) and, since migration 0034, the workouts it points at (`about`) | One row for each message, in the neutral form of the contract (15.5), migration 0025. Messages are numbered from 1 in the order they were stored, and a number is taken once in a conversation (`uq_conversation_message_conversation_id_seq`): a second writer that read the same last number fails instead of interleaving. `parts` is a JSON list of the message's text, tool calls and tool results, each an object with its `type`, the shapes `app/chat/stored.py` writes and alone reads back; a tool result keeps the JSON text the model was shown. `native` is the provider's own form of an assistant message, its content blocks as the library serializes them, kept so the same provider is handed its own blocks back unchanged, thinking blocks included, which Claude's API asks for; it is kept only on an answer that ended with text or asked for tools, and is null on any other message. The token counts are set on every assistant message the provider ended, and on no other. `unsupported_numbers`, a JSON list of the numbers as written, is set only on the last message of a turn the coach finished, by the number check (15.4), and is null elsewhere. A user message carries its `client_id`, taken once in a conversation (`uq_conversation_message_conversation_id_client_id`), letters, digits, `_` and `-`, at most 64. A turn is a user message and every message after it up to the next user message; its end is stored on that user message, null while it is unfinished: `end` (the coach finished), `rounds` or `time` (a bound), `max_tokens` (the length limit of one answer), `refused` (the model declined), `stopped` (the athlete stopped it or the connection closed) or `closed` (a new message came while it was unfinished). An end once stored is never changed. Named checks hold each column null where its role does not have it, the five stop reasons and the seven ends, a stopped message with no `native`, the four counts set together and from 0, and `turn_ended_at` set with `turn_end`. `created_at` is the application's clock, by which the turns of the athlete's day are counted (16). No message is changed once stored, but for its turn's end; only `app/chat/store.py` writes the two tables. `about` came with migration 0034 (`0034_conversation_message_about`, attach a workout, 2026-12-15): a nullable JSON list, set only on a user message that points at workouts, of one object a workout, `kind` (`planned_session` or `activity`), `id`, `day` and `title`, as each was read when the message was sent (`about_to_json`, `about_from_json` in `app/chat/store.py`), in the order sent; null when it points at none. It is never read again from the workout: a session renamed, moved or deleted later leaves it as it was. Two named checks hold it null on every other role (`ck_conversation_message_about_user_only`) and an array when set (`ck_conversation_message_about`); that a message points at three at most and at none twice is the request's model's (16), not the table's (R277). No row changes in the upgrade. The downgrade puts the old schema back and is refused, changing nothing, while a message that points at a workout is stored. Deleting the conversation deletes them |
@@ -6186,12 +6243,30 @@ Intervals.icu through Garmin Connect, or one that the watch recorded as well.
    - Copies of copies are one workout: everything that is linked forms one group.
    - A recording the athlete calls no copy (item 5) is linked to nothing, and does
      not link two others either.
-2. **Canonical choice:** prefer, in order, the file with trainer power (recorded
-   indoors with measured power), the file with heart rate, Intervals.icu's copy before
-   an uploaded one (7.7) or one from Garmin (7.8), the longer recording, the earlier arrival
-   at Intervals.icu, or here for the other two. With nothing left to tell two copies apart,
-   the one stored first.
+2. **Canonical choice:** prefer, in order, a copy that holds a recording, the file with
+   trainer power (recorded indoors with measured power), the file with heart rate,
+   Intervals.icu's copy before an uploaded one (7.7) or one from Garmin (7.8), the longer
+   recording, the earlier arrival at Intervals.icu, or here for the other two. With nothing
+   left to tell two copies apart, the one stored first.
    Before all of it comes the recording the athlete chose (item 5).
+   - **A copy without a recording** comes after every copy with one, whatever else it has and
+     wherever it is from. It is known to hold none when Intervals.icu refused its streams, or
+     when they were read and nothing is stored of them: one condition (`without_recording`,
+     `app/ingestion/streams.py`), which 7.8 reads too. A recording not fetched yet counts as
+     one. Between copies that all hold a recording, or that all hold none, the rest of the
+     order decides.
+   - The athlete decided it on 2026-12-30, as it was put to them: "If a workout came from
+     Intervals.icu and its recording was refused or came back empty, the fetch takes Garmin's
+     file for it (a recording merely not fetched yet still waits, as today). One rule of yours
+     changes with it (spec 7.3): between two copies of a workout, the one with a recording
+     counts, where today Intervals.icu's copy always wins. That also flips any past pair where
+     your upload has the recording and Intervals.icu's copy has none."
+   - So it also turns any stored pair where one copy holds the recording and Intervals.icu's
+     holds none, at the next time the copies are marked (item 4; R866). A sync marks them
+     before it fetches streams, so a refusal it meets is read at the next marking.
+   - A turned pair may lose a load (R862). The athlete was told of it on 2026-12-30 and chose to
+     go on with the two rules as accepted, with no guard: after the deploy they look at the
+     fitness line and at the days of their uploads, since nothing measures it before production.
    - Intervals.icu's copy comes before the length (step G4 of the Garmin connection), so
      that a file that ends a second later moves no total. It comes after trainer power and
      heart rate, because what a recording holds matters more than where it is from.
@@ -6233,8 +6308,9 @@ Intervals.icu through Garmin Connect, or one that the watch recorded as well.
      next sync then stops counting it here.
 6. **Before a download too** (step G5 of the Garmin connection): whether two recordings share
    enough time, as item 1 says it, is one function (`share_enough`). It also says whether a
-   workout Garmin lists is here already (7.8), there whatever the sport and beside one rule
-   more. So a change of item 1 changes what is downloaded.
+   workout Garmin lists is here already (7.8), there whatever the sport and beside two rules
+   more: a start within 5 minutes is enough, and an activity known to hold no recording covers
+   nothing. So a change of item 1 changes what is downloaded.
 
 **What Intervals.icu does itself.** When the same workout reaches it through two
 direct connections, it is reported to keep both and to count both; it only replaces a
@@ -6342,10 +6418,10 @@ with Intervals.icu's. If they do not, that points to both being counted there.
 Garmin gives an athlete a personal key that reads their own data. The athlete approved
 Garmin as a second source on 2026-12-22, for the day Intervals.icu stops passing on its
 data (R20). But some servers are reported to be refused whatever the key, and whether ours
-is can only be learned by asking from it. So step G2 (2026-12-23) asks for an access token
-once a day, writes down what came back and throws the token away. **The server reads no data
-of Garmin's.** Step G5 built the reads (7.8), which so far only a check run by a person asks
-for.
+is can only be learned by asking from it. So the server asks for an access token at most once
+a day and writes down what came back: a try. From step G2 (2026-12-23) that was all, and the
+token was thrown away. **Since 2026-12-29 the try is the day's token request**, and the fetch
+of 7.8 reads with the token it brings.
 
 **The request.** One, made in `app/ingestion/garmin.py`, the only code that reaches Garmin:
 
@@ -6358,8 +6434,9 @@ for.
 - A key with anything but visible ASCII in it, such as a space or a curly quote, is not
   sent: the library's own error for a character it cannot send holds the key.
 - Neither the key, the token nor the body of a reply reaches an answer of ours, an error, a
-  log or a table. Since step G5 the same request can hand its token to the reads of 7.8, as a
-  `SecretStr`, with the time it ends. The daily try still throws its own away.
+  log or, but for the token sealed (5.6), a table. The request hands its token to the reads of
+  7.8 as a `SecretStr`, with the time it ends (`request_token`). A token whose end cannot be
+  read counts as `granted` and is not used, so nothing is fetched until the next day's.
 
 **What came back.**
 
@@ -6372,12 +6449,14 @@ for.
 | Any other status from 500 to 599, or no answer at all | `unreachable` |
 | Anything else, a redirect, a 404 and a 200 that holds no token included | `other` |
 
-**When.** Inside the sync job, after its own work (5.5), at most once in 23 hours: an hour
-short of a day, so that a run a little early is not left for the next one. The try is
+**When.** At the start of the Garmin job (5.5), when no token is kept that has more than an hour
+left, and at most once in 23 hours: an hour short of a day, so that a run a little early is
+not left for the next one. It asks also before there is an athlete to fetch for. The try is
 written down (`garmin_try`, 6) and committed before Garmin is asked, under a lock of the
 account's own, so two jobs at once make one request, and a server stopped in the middle
-still counts as having asked. No database transaction is open while Garmin is asked. Sync
-now does not try.
+still counts as having asked. So does one whose token could not be kept, for a fault of
+ours. No database transaction is open while Garmin is asked. Neither the sync job nor Sync
+now asks Garmin anything.
 
 **What users report.** Reported by users, not by Garmin, and read on 2026-12-22. All of it
 is **Verify**.
@@ -6406,7 +6485,7 @@ source gives.
   delays reaching 14 that count. The verdict is judged once 14 tries that count are in the
   list. The table keeps every try.
 - Nothing in the application judges it or acts on it. The tries go on after it, since a yes
-  can stop being true (R445).
+  can stop being true (R445). A day whose try brought no token is a day with no fetch.
 
 **Taken as yes before the rule was met, 2026-12-29.** On the athlete's word of that day the
 verdict is yes, so that what waited for it goes on: the fetch that runs by itself (7.8).
@@ -6417,8 +6496,9 @@ the reports above refusals came back elsewhere after a week or so, so whatever i
 Garmin holds through a day on which the server is refused or limited. Such a day loses
 nothing and erases nothing, and Garmin is asked again at the next day's turn.
 
-**On a no** a script on the athlete's own Mac fetches instead (pick 7 of the plan of
-2026-12-22); it is not built. No refusal is worked around: no other server in between, and
+**On a no** a script on the athlete's own Mac was to fetch instead (pick 7 of the plan of
+2026-12-22). It is not built (the athlete's pick of 2026-12-29), and stays what would be built
+if refusals came back (R793). No refusal is worked around: no other server in between, and
 no imitation of Garmin's application or client.
 
 ### 7.6 Reading a recording's file (step G3)
@@ -6598,8 +6678,9 @@ Intervals.icu. Numbers left over, when the batch was full or another was running
 out at the next sync.
 
 **Beside Intervals.icu's copy** the upload is set aside and no total moves (7.3), whichever of
-the two came first. When that copy goes away the upload counts. So a workout is only gone when
-it is deleted there and removed here (R466).
+the two came first, unless that copy is known to hold no recording: then the upload counts.
+When that copy goes away the upload counts. So a workout is only gone when it is deleted there
+and removed here (R466).
 
 - **Load.** An upload has none of Intervals.icu's to fall back on (8.5).
 - **Laps** are stored and never read for the CSS (8.4), since their times differ from
@@ -6621,11 +6702,10 @@ editing an upload. Fetching from Garmin is 7.8's.
 
 ### 7.8 Reading Garmin (step G5)
 
-What Intervals.icu does not pass on is to arrive from Garmin by itself. The athlete approved
-the plan on 2026-12-23, in two parts. **Part A is built:** the reads, a check a person runs,
-and the storing of a workout and of a daily value. **Part B is not:** the fetch that runs by
-itself waits for the verdict on our server (7.5). **Nothing in production calls the storing
-yet, so nothing of Garmin's is stored.**
+What Intervals.icu does not pass on arrives from Garmin by itself, for the owner's account
+alone. The athlete approved the plan on 2026-12-23, in two parts, and both are built. Part A:
+the reads, a check a person runs, and the storing of a workout and of a daily value. Part B,
+approved and built on 2026-12-29: the fetch that runs by itself, every three hours (5.5).
 
 **The reads** (`GarminReads`, `app/ingestion/garmin.py`, the only code that reaches Garmin).
 The addresses, parameters and fields are those of Garmin's own description, read on 2026-12-23
@@ -6634,7 +6714,7 @@ The addresses, parameters and fields are those of Garmin's own description, read
 | Read | Asked |
 |---|---|
 | The list of workouts, by the day they started, newest first, legs of a workout of several sports included | 20 a page, to a page with nothing new, 50 pages at most |
-| The file of one workout, in a ZIP | One at a time; a 404 is no file |
+| The file of one workout, in a ZIP | One at a time; a 404 says that there is none |
 | Sleep: seconds, naps, the scores by Garmin's names | 31 days at a time |
 | HRV: last night's average, its highest five minutes, the week's average | 28 days at a time |
 | Resting heart rate, from the daily summaries | 28 days at a time |
@@ -6642,26 +6722,133 @@ The addresses, parameters and fields are those of Garmin's own description, read
 
 - At most one request a second. Each is sent once and follows no redirect. It waits 10 seconds
   to connect and 30 for a read, and reads no more than 12 MB of an answer.
+- A file may be given a time in all, from the request to its last byte. The time is looked at as
+  each part arrives, so silence is cut only by the 30 seconds of a read (R782). A status other
+  than 200 is taken for what it says, however late.
 - Only the fields named in the code are read. The list also carries coordinates, a place, the
   owner's name and pictures: they are dropped where the answer is parsed.
 - An error says its kind, the status and the names of the fields that did not fit, and nothing
   of the answer.
 
-**What is wanted** (`wanted`, `app/ingestion/garmin_take.py`; the athlete's pick 1: only what
-is not here). Of the workouts Garmin lists it answers those worth a download, newest first. It
-leaves out:
+**One run** (`fetch_once`, `app/ingestion/garmin_fetch.py`), in the Garmin job (5.5). It needs a
+token: the one kept from an earlier run while it has more than an hour left, else the one the
+day's request brings (7.5), which is then kept (5.6). With no token, or before the first sync
+made an athlete, nothing is fetched and no row is written. No database connection is held
+while Garmin is asked, and nothing is asked twice in a run.
+
+1. **It begins** by writing its row (`garmin_fetch`, 6). While another run is under way, one
+   that began less than 5 minutes ago and has no end, it does nothing and writes no row.
+2. **The list** of the 14 days that end today, on the athlete's calendar. A list that fails ends
+   the run, with nothing touched.
+3. **Every workout listed is sorted out** (`sort_out`): wanted, here already, fetched from Garmin
+   before, or unread. The counts are written down.
+4. **The daily values** (below), for the same days: only from the first to the last day on which
+   a value is empty or Garmin's, and nothing asked when there is none. A read that Garmin limits
+   or refuses the token for ends the asking. Any other failed read leaves all the days for a
+   later run, and so does a sync that is running; the files go on.
+5. **The files**, at most 3, of the wanted workouts that ended 3 hours ago or more. The wait gives
+   Intervals.icu the first turn (the athlete's pick; R785). No file is begun once 75 seconds of
+   the job have gone, and each may take 30.
+6. **The numbers**, once, when a workout was stored or a resting heart rate changed: one batch,
+   the loads and the daily series. A run that was stopped at a file still works them out for
+   what it stored.
+7. **It ends** by sorting the list out again and writing the counts and how it ended.
+
+| `ended` | When |
+|---|---|
+| `done` | Every file due was dealt with, or 3 were asked for and more are due: those are in `waiting` |
+| `busy` | A sync was running when a file was to be stored. The file is wanted again at the next run |
+| `out_of_time` | A file was due and 75 seconds had gone |
+| `rate_limited` | Garmin answered 429, at the list, a daily value or a file |
+| `unauthorized` | Garmin answered 401, at any of the three |
+| `unreachable` | The list got no answer, or a status from 501 to 599; or a file was not given, whatever else Garmin answered |
+| `other` | The list got any other answer, one that does not fit or is over 12 MB included |
+
+The kept token is thrown away the moment Garmin answers with a limit or a refusal, before the
+numbers and the row's end, so nothing asks Garmin before the next day's request, whatever then
+happens to the run. That request comes 23 hours after the last try (7.5), not after the limit, so
+it can come a few hours after it. A fault of ours, or a host that cuts the request, leaves the row
+without an end (R782).
+
+- **A run erases and hides nothing and marks nothing as gone.** What it could not do, a later one
+  finds in its own list, so a day on which Garmin refuses or limits the server loses nothing: the
+  list looks back 14 days.
+- **Which file goes first.** Those no run stopped at, newest first. Then those one did, in its last
+  14 days, the one stopped at longest ago first, so that they take turns. So a good file waits
+  one run for each file ahead of it that Garmin does not give and that was not stopped at before.
+- **A file Garmin does not give** ends the files of that run. After a 401 or a 429 the run ends as
+  above and nothing is held against the workout. After anything else, a 404, a 403, a 400, a 5xx,
+  no answer or one too slow, the run writes down the workout it stopped at, and the workout is
+  given up only once runs stopped at it on three different UTC dates and at least 48 hours from
+  the first to the last: as `no_file` when the last answer was a 404, as `not_answered`
+  otherwise (R783). Three dates alone can lie within 27 hours. An address that changed, or a
+  block, would answer the same for every file, and must not give up good workouts for good.
+- **A file on which our own storing raises** ends the run with no end and the job answers `500`.
+  The run writes down the workout it stopped at, so the file goes last from then on, and that
+  stop never counts toward giving it up: the fault is ours, not the file's.
+- **Given up at the first answer** are only a file over the size limit and one that came and
+  cannot be read (below).
+- **Without `CREDENTIALS_KEY`** the token lasts for the one run that asked for it: one fetch a
+  day, of at most 3 files (R789).
+
+**Every number of the fetch is a default no source backs** (R794):
+
+| Constant | Value |
+|---|---|
+| `FILES_A_RUN` | 3 files asked for in a run |
+| `LOOK_BACK_DAYS` | 14 days listed, today among them |
+| `SETTLED_AFTER` | 3 hours after a workout's end before its file is asked for |
+| `FILE_SECONDS` | 30 seconds for a file |
+| `NO_FILE_AFTER_SECONDS` | 75 seconds of the job, after which no file is begun |
+| `GIVEN_UP_AFTER_DAYS` | 3 different UTC dates on which Garmin does not give a file |
+| `GIVEN_UP_OVER` | 48 hours at least from the first of those stops to the last |
+| `RUNS_APART` | 5 minutes, in which a run without an end keeps the next from beginning |
+| `LEFT_AT_LEAST` (`garmin_token.py`) | 1 hour, more than which a kept token must have left |
+| `KEY_WARNING_DAYS` (`app/api/sync.py`) | 14 days before the key's end from which Settings warns |
+
+**What is wanted** (`sort_out` and `wanted`, `app/ingestion/garmin_take.py`; the athlete's pick 1:
+only what is not here). Of the workouts Garmin lists it answers those worth a download, newest
+first, and counts what became of the others. It leaves out:
 
 - one typed by hand, one with no length, and one that starts more than 24 hours ahead;
 - one taken before, hidden or not, and one remembered as unread (below);
-- one that is **covered**: a stored activity not marked deleted, whatever its sport, either
-  shares enough time with it (7.3), or starts within 5 minutes of it and shares some time with
-  it, whatever the lengths. A stored activity's length is its elapsed time, else its moving
-  time; one with neither covers a workout that starts within 5 minutes of it.
+- one that is **covered**: a stored activity not marked deleted and not known to hold no
+  recording, whatever its sport, either shares enough time with it (7.3), or starts within 5
+  minutes of it and shares some time with it, whatever the lengths. A stored activity's length
+  is its elapsed time, else its moving time; one with neither covers a workout that starts
+  within 5 minutes of it.
+
+The first of the three, and the legs of a workout of several sports, are in no count, so "Garmin
+lists" is the workouts the other rules look at (R795).
 
 The second half of that rule is the athlete's decision of 2026-12-23, on what the check showed:
 the length in Garmin's list is not always the file's. Its cost is accepted: a short recording
 that starts together with a longer one already here is not fetched (R496). A warm-up that
 starts further inside a long ride is fetched.
+
+**One that is here without its recording** is wanted, by the athlete's decision of 2026-12-30
+(7.3). A stored activity known to hold no recording, its streams refused or read and nothing
+stored of them, covers nothing.
+
+- Garmin's file is then stored beside it, and is the copy that counts, but for three cases: the
+  two do not link, and both count (R861); the file holds no samples either, and the rest of the
+  order decides (7.3, item 2); or the athlete chose the other (7.3, item 5).
+- **A workout typed by hand at Intervals.icu** has no samples: its streams are read and come back
+  empty. So it does not keep Garmin's file out, and comes after a copy with a recording. Someone
+  who deletes a bad recording there and types the workout in its place gets Garmin's file of it
+  back within the 14 days (R868).
+- A recording not asked for yet still covers: Intervals.icu keeps the first turn.
+- An upload, or a workout taken from Garmin, holds its recording and covers, unless its file
+  had no samples (7.6).
+- A refusal of any kind at one activity's streams counts, a passing one included, and so does a
+  passing empty reply, so a file may be taken, once, that was not strictly needed (R865). A
+  refused key, a rate limit, a fault of the service or no answer is no refusal of the activity,
+  and leaves it still to ask for (7.2).
+- So all this rests on Intervals.icu refusing that one activity's streams, or answering them
+  empty. A 403 is read as a refused key: the activity then stays not asked for, and Garmin's
+  file is not taken (R869).
+- The check below counts by time alone, since it opens no database, and so can say that a
+  workout is held where the fetch takes its file (R867).
 
 **A workout of several sports** is covered when every one of its legs is, and its legs are
 never downloaded by themselves, since its file holds them all. So a short run missing here is
@@ -6677,18 +6864,23 @@ its name and any position are never kept. Once a run's files are in, `after_taki
 one batch of numbers, then the loads and the daily series.
 
 **What is remembered as unread** (`garmin_unread`, 6), so that it is not downloaded at every
-run: the reader's six reasons (7.6), and two more.
+run: the reader's six reasons (7.6), and four more.
 
 | Reason | When |
 |---|---|
-| `no_file` | Garmin has no file for the workout |
+| `no_file` | Garmin did not give the file on three different UTC dates, 48 hours or more from the first to the last, and the last answer was that there is none |
+| `not_answered` | The same, and the last answer was anything else |
 | `not_one_file` | A ZIP with no entry named `.fit`, such as one that holds a GPX or a TCX, or with several |
 | `not_fit` | What came is no FIT, an entry named `.fit` included |
-| `too_large`, `damaged`, `not_an_activity`, `no_recording` | As in 7.6 |
+| `too_large` | As in 7.6; and an answer of over 12 MB, which is not read to its end |
+| `damaged`, `not_an_activity`, `no_recording` | As in 7.6 |
 | `in_the_future` | A recording starts more than 24 hours from now, as for an upload |
+| `reader_fault` | Our own reader broke on it: a fault of ours, not of the file |
 
-A fault of our own reader is not remembered, so such a file would be asked for at every run.
-That is for Part B to settle (R502).
+A fault of our own reader is remembered since the fetch runs by itself, which settles R502: such
+a file would stop every run at the same workout. The log names the fault's class and nothing of
+the file. A lack of memory is the server's trouble and is not remembered. The workout stays given
+up after the reader is mended (R784); uploading its file by hand remains (7.7).
 
 **Beside the other copies** a workout from Garmin goes by the rules an upload does: which one
 counts (7.3), its load (8.5), its laps, which the CSS does not read, and the comparisons with
@@ -6758,22 +6950,11 @@ Sleep's other scores, and HRV's highest five minutes and weekly average, did not
   pool swim, was at Garmin and not at Intervals.icu at all. The rule of the 5 minutes came
   from this.
 
-**Planned, not built** (Part B). It is written out when the verdict of 7.5 is in, about
-2027-01-06.
-
-- **If our server is let in**, the scheduled sync fetches for the owner's account: the list of
-  the last 14 days, at most 3 files a run, then the daily values. The daily try becomes the
-  day's token request, and its token is kept sealed in the database for its 24 hours (the
-  athlete's pick 4). Without `CREDENTIALS_KEY` it is used once and thrown away.
-- **If it is refused**, a command on the athlete's own Mac fetches and hands the files over
-  through job routes behind a secret of their own.
-- Settings then says what Garmin lists and what became of it.
-- **Risks that come only with it**, to be numbered then: a token of Garmin's stored in the
-  database, and the time and requests a run may take.
-
 **Left out:** history further back than the fetch looks, workouts typed by hand, deletions at
-Garmin, a workout's name, files kept as GPX or TCX (R501), and every account but the owner's,
-since the key is personal by Garmin's terms.
+Garmin, a workout's name, files kept as GPX or TCX (R501), a pool swim's laps for the zones and
+the CSS (R791), Sync now, which does not ask Garmin, a command on the athlete's own Mac (7.5), and
+every account but the owner's, since the key is personal by Garmin's terms. The risks of the
+fetch are R781 to R795, and those of a workout here without its recording R861 to R869.
 
 ---
 
@@ -20439,7 +20620,7 @@ error." A test over the application's own catalogs holds it
 | Adaptation | `GET /adaptation/report?week=` (the newest weekly report of the latest week judged that has one, or of the week named; 404 when there is none), `POST /adaptation/run` (write the report now; 409 when there is nothing to write). Built in step 6 of stage 4. `GET /adaptation/planning` (what Planning's block shows: the report of the week judged now, why there is none, what its next week is to Generate, and readiness), built in step 7. `POST /adaptation/week/preview` (what the rules inside the week find and the one change they propose, previewed; writes nothing) and `POST /adaptation/week/apply` (stores that change). Built in step 8 of stage 4 |
 | Coach | `GET /coach` (whether the coach is connected, and what talking to it sends), `GET/POST /coach/conversations`, `GET/DELETE /coach/conversations/{id}`, `POST /coach/conversations/{id}/messages` (a turn, streamed), `POST /coach/conversations/{id}/drafts/{draft_id}/generate` (the week of a coach's draft, since step C3 of the coach), `POST /coach/conversations/{id}/sessions-drafts/{draft_id}/use` (the coach's sessions written into their week, since step C4 of the coach), `POST /coach/conversations/{id}/changes-drafts/{draft_id}/use` (the coach's change applied to its week, since step 9 of stage 4). Built in step C1 of the coach, in place of the sketch `POST /chat/messages` and `GET /chat/messages`; read by the coach's panel and the Coach section of Settings since step C2 (4.4, 4.6) |
 | Webhooks | `POST /webhooks/intervals` (secret in payload) |
-| Jobs | `POST /api/internal/jobs/{sync,drift,adapt,publish}` (the job secret as a bearer token; a status and no body, 5.5). `sync`, `publish` and `adapt` are built, `publish` in step 14 of stage 2 and `adapt` in step 6 of stage 4 (204, 401 or 403 only). `drift` will not be: since step 21 of stage 3 the publish job runs the check for outside edits after its publish (5.5, 14.4) |
+| Jobs | `POST /api/internal/jobs/{sync,drift,adapt,publish,garmin}` (the job secret as a bearer token; a status and no body, 5.5). `sync`, `publish`, `adapt` and `garmin` are built, `publish` in step 14 of stage 2, `adapt` in step 6 of stage 4 (204, 401 or 403 only) and `garmin` with the fetch of 7.8 (204, 401 or 403, and 500 for a fault of ours). `drift` will not be: since step 21 of stage 3 the publish job runs the check for outside edits after its publish (5.5, 14.4) |
 
 `GET /health` sits at the root, outside `/api/v1`, and needs no session. It answers
 without touching the database, so the frontend can tell "waking up" from "broken".
@@ -22961,7 +23142,20 @@ first, each with `at`, `outcome` and `status_code`; `counted`, how many of those
 something about the server, leaving out `wrong_key` and a null `outcome`; and `granted`,
 how many of the counted got a token. `outcome` is one of the six codes of 7.5, or null when
 the server stopped before the answer, and `status_code` is null when nothing was answered.
-`garmin` is null for every account but the owner's, and while no Garmin key is set.
+`garmin` is null for every account but the owner's, and while no Garmin key is set. Since the
+fetch runs by itself (7.8, 2026-12-29) it also has three more fields:
+
+- `fetch`, the newest fetch, or null before the first: `at`, when it began; `ended`, one of the
+  seven codes of 7.8, or null while it has no end; the counts `listed`, `here_already`,
+  `from_garmin`, `unread` and `waiting`; and `added` and `days_filled`, what that run alone
+  brought, which no screen shows.
+- `fetch.counts_known` is true exactly when the fetch ended and either its list counted a workout
+  (`listed` is above 0) or it ended `done`, `busy` or `out_of_time`. It says whether the counts
+  mean anything: a run refused at its list says how it ended and no counts, and so does one with
+  no end, whose row is half written.
+- `key_ends`, the last day of the key, null when the service was not told it; and `key_warning`,
+  `soon` from 14 days before that day, `ended` from the day after it, else null, on the
+  athlete's today.
 
 **`POST /sync/backfill`** takes `months`, from 1 to 600 and 24 when left out, and
 `confirm_deletions`, a whole number from 0 and 0 when left out: how many stored
@@ -30958,9 +31152,10 @@ answer and file of a test is invented.
   transition is no leg to wait for; a workout whose listed legs all lack a length is judged by
   its own time; a ZIP with no FIT inside is `not_one_file`; and `fill_days` also answers
   whether a resting heart rate changed.
-- **Still open.** Nothing in production calls the storing. No real file of Garmin's has ever
-  been stored (R498). From the server nothing was tried against Garmin but the token of G2. A
-  fault of our own reader is not remembered (R502). The Portuguese and the Spanish of the page
+- **Still open** when Part A ended. Nothing in production called the storing, and a fault of our
+  own reader was not remembered (R502); Part B settled both. No real file of Garmin's has ever
+  been stored (R498). From the server nothing was tried against Garmin but the token of G2. The
+  Portuguese and the Spanish of the page
   were written by the builder, and the athlete has not read them.
 
 - **Checked** on 2026-12-23, by the checker's own runs on `a5f78a75`, the branch with `main`
@@ -30971,7 +31166,47 @@ answer and file of a test is invented.
   The athlete ran the check of 7.8 twice on their own data; nobody else ran anything against
   Garmin. Not run: the real-call check of the coach, since no tool, schema or prompt changed.
 
-**Part B**, the fetch by itself, is not built.
+**Part B**, the fetch by itself, was approved by the athlete on 2026-12-29 as written, with four
+picks: a job of its own, eight minutes after each sync; a workout is fetched once it ended 3
+hours ago; a file Garmin does not give is tried again on later runs, after the others, and given
+up once it failed on 3 different days; and no command on the athlete's Mac for now. It was built
+that day on `garmin/fetch`: one run (`app/ingestion/garmin_fetch.py`), the day's token kept sealed
+(`app/ingestion/garmin_token.py`, 5.6), migration 0052 (6), the job and its schedule (5.5), the
+line on Settings (4.4, 16) and `GARMIN_KEY_ENDS` (5.6), all under 7.8. Risks R781 to R795, in
+`docs/risks/garmin.md`. No test reaches Garmin: the tests read from a stand-in
+(`tests/ingestion/fake_garmin.py`) with made-up workouts.
+
+- **Other than the plan.** Nothing at a file is given up on its first answer, a 404 or a 403
+  included, but one too large or one that came and cannot be read (7.8). The 3 different
+  days became three different UTC dates and at least 48 hours from the first to the last, since
+  three dates alone can lie within 27 hours. A good file waits one run for each bad one ahead of
+  it, where the plan said two runs at most. The status says whether its counts are known
+  (`counts_known`, 16).
+- **The check of 7.8 after 2026-12-31 is still owed.** It says whether Intervals.icu still passes
+  Garmin's workouts whole (R493, R786). Only what Intervals.icu sends after that day stays
+  **Verify**.
+  - The athlete decided on 2026-12-30, with the cost below before them, that the pull request
+    opens without that run (a first answer, of 2026-12-29, was given on a cost said wrongly). The
+    risk stays open and **Verify** until the athlete has run the check after 2026-12-31 and its
+    counts are read.
+  - The cost put before them: if Intervals.icu passes a Garmin workout as a summary with no
+    recording, that workout counts as here already, Garmin's file of it is not fetched, and it
+    stays without its samples, and perhaps without a load, though Garmin has its file. Nothing is
+    lost or erased, and nothing shows twice because of it.
+  - The mend did not wait for the run. By the same decision it is a pull request of its own,
+    delivered with this one, and it is built: a stored workout whose recording was refused or
+    came back empty no longer counts as here already (7.8, `wanted`), and a copy with a recording
+    comes before one without (7.3, item 2). It adds no table, no new kind of request to Garmin
+    and no word on a screen. Risks R861 to R869. The fetch brings only the files of the last 14
+    days (`LOOK_BACK_DAYS`), and an older workout needs its file uploaded by hand (7.7).
+- **For the athlete:** set `GARMIN_KEY_ENDS` on Render, and `CREDENTIALS_KEY` if it is not set
+  (`docs/deploy.md`), and hide what should not have come back (R790).
+- **It is done when** both sources have run side by side for two weeks; every workout Garmin listed
+  in them is here already or came from Garmin, and each unread one has a reason the athlete
+  accepts; no total moved because of the fetch; and in a test, with Intervals.icu's Garmin workouts
+  and daily values gone, every workout still arrives with its load complete. That no total moves is
+  said of the fetch as built before the two rules of 2026-12-30: since them a day's load may move
+  when a pair turns, by design (R862).
 
 ### Statistics: what was done
 
@@ -32261,7 +32496,7 @@ here.
 | R17 | The account holds no duplicate: no two activities overlap in time (measured 2026-11-30) | The Stage 1 criterion on a known Zwift and Garmin duplicate cannot be shown on real data yet | The rules are tested on made-up pairs. Record one trainer ride on the watch as well, sync, and check that it is set aside |
 | R18 | Intervals.icu may count both copies of a duplicate (7.3) | Fitness differs from Intervals.icu's on those days; the data check flags it | Confirm on the first real duplicate; make the check (8.8) allow for it |
 | R19 | In stage 1 half of the activities behind fitness and fatigue, with 38% of the load (8.5), bring Intervals.icu's own load: only rides with trainer power have a load of ours, and the run and swim models and heart-rate load are stage 3 | The fitness and fatigue row of 8.8 is met on a series that is partly borrowed, and our fitness will shift a little when our own loads replace theirs | The check says how many activities bring a load of ours. Revisit the row, and R8, when each model arrives. Since stage 2 the row is checked on a series built with Intervals.icu's FTP, while the stored series follows the athlete's own (8.8). Since step 3 of stage 3 a run or a swim brings our load from pace on a day the athlete's own threshold pace or CSS holds, and Intervals.icu's otherwise (decided by the athlete on 2026-12-07, 8.5); the series the check builds keeps Intervals.icu's load for runs and swims. The shift is not small for swims: measured on 2026-12-07, a stored series with every swim on our load would have agreed with Intervals.icu's daily values on 0 of 275 days for fitness and 58 for fatigue, the swims then making 44% of all load. On the copy measured, which holds no threshold pace or CSS of the athlete's, nothing moved. Since step 4 of stage 3 heart-rate load is built: an outdoor ride and any activity of another sport, and a run or a swim with no load from pace on the athlete's own threshold, bring our heart-rate load once the athlete's own LTHR and maximum heart rate hold and a weighting is set, and Intervals.icu's otherwise (8.5). The series the check builds takes ours on Intervals.icu's heart rates for outdoor rides and other sports. Measured on 2026-12-07, with every heart-rate activity on our load on Intervals.icu's heart rates and the weighting set in the profile, fitness and fatigue agreed with Intervals.icu's daily values on 275 of 275 days, heart-rate loads making 38% of all load. So the load borrowed is now only where nothing of the athlete's is set, or nothing was recorded to compute one from |
-| R20 | Intervals.icu may have to stop giving Garmin data through its API. Its developer wrote on 2026-10-09 that Garmin's terms had changed and that this was likely soon, and on 2026-10-14 that the change belongs to a reopening of Garmin's developer program, with an easier path promised for individuals (Appendix B) | The watch's recordings and every wellness day come from Garmin: new ones would stop arriving, or arrive empty like the Strava stubs of 7.4. Zwift rides are not affected | What is already imported stays in our database, streams included. A sync that meets stubs counts them and says so (7.4). A stored activity whose record comes back empty is left as it is and not marked deleted (7.2), so what is already imported stays for the days a run asks about too. Since 2026-12-22 stored data also survives empty wellness values, streams and laps, and a record with a type and no duration (7.2, 7.4), and Settings says when Garmin's activities arrive empty (4.4). New Garmin data would still stop: the athlete approved Garmin as a second source that day. Reading it and storing what is read are built since step G5, and the fetch that would run by itself is not: it waits for whether Garmin lets our server in (7.5, 7.8). Until then a workout can be uploaded as a file (7.7). Watch the API topic; when the new path for individuals exists, read what it asks for |
+| R20 | Intervals.icu may have to stop giving Garmin data through its API. Its developer wrote on 2026-10-09 that Garmin's terms had changed and that this was likely soon, and on 2026-10-14 that the change belongs to a reopening of Garmin's developer program, with an easier path promised for individuals (Appendix B) | The watch's recordings and every wellness day come from Garmin: new ones would stop arriving, or arrive empty like the Strava stubs of 7.4. Zwift rides are not affected | What is already imported stays in our database, streams included. A sync that meets stubs counts them and says so (7.4). A stored activity whose record comes back empty is left as it is and not marked deleted (7.2), so what is already imported stays for the days a run asks about too. Since 2026-12-22 stored data also survives empty wellness values, streams and laps, and a record with a type and no duration (7.2, 7.4), and Settings says when Garmin's activities arrive empty (4.4). New Garmin data would still stop: the athlete approved Garmin as a second source that day. Reading it and storing what is read are built since step G5, and since 2026-12-29 so is the fetch that runs by itself, every three hours (7.8; R781 to R795). Where Garmin does not let the server in, a workout can be uploaded as a file (7.7). Watch the API topic; when the new path for individuals exists, read what it asks for |
 | R21 | Two later stages put things on the Calendar that the spec does not place. Stage 2 builds "planned against completed", but matching a planned session with an activity, and the compliance mark, are stage 4 (13.1). The marks of the stream checks (7.4, stage 2) and readiness (8.7, stage 4) are both said to be shown on the Calendar, and 4.1 gives neither a place | The Calendar of stage 2 cannot be built from the spec as it stands | Decided for stage 2 on 2026-12-01 (4.1): planned and done as two groups per day, with no pairing and no compliance mark; the mark of a stream check on the activity's card and its detail on the activity's page. Both are built: the marks in stage 2, and the planned side in step 12 of stage 2, a day's planned sessions before its activities with nothing paired and no compliance mark, and a generated week's planned figures and intensity beside what was done (4.1). The first half, the pairing and the compliance mark, closed by step 2 of stage 4 (2026-12-15): the Calendar gives each pair with its class, the missed sessions and the unplanned activities, and the pages of a planned session and of an activity give their half (4.1, 13.1, 16). Where readiness is shown was open until stage 4 (decided with stage 4's plan: one line on the Calendar's today, step 4). Closed by step 4 of stage 4 (2026-12-16): `GET /calendar` gives readiness when its weeks hold today, and the Calendar shows it as one line, at both widths (4.1, 8.7, 16) |
 | R22 | Rebuilding from nothing (R5) needed a step that no screen offered: until 2026-12-02 importing the history was two calls from the browser's console. Until 2026-12-01 no file asked for the Intervals.icu API key either, which was typed into the dashboard afterwards | Moving to another host takes longer than R5 suggests | Since 2026-12-02 the import is the Import history button on Settings, which the first run leads to (4.4). `render.yaml` now asks for the key, and for the job secret (5.5) |
 | R23 | A sync that comes after a long silence asks about many days at once (7.2). Until 2026-12-01 it asked about a fixed 14 days, and the days in between were never fetched | If much of what is stored for those days is missing from the reply, the sync refuses, and keeps refusing until a history import accepts the deletions or the reply is whole again. After more than 24 months the window no longer reaches the last run | Settings shows the refusal, with its counts and days, and leads to Import history, which asks before it accepts the deletions (4.4). After a silence of more than 24 months the screen's import, which asks for 24, does not reach back to the last run either; only the `months` of the call or of the command does (7.2, 16) |
@@ -32662,16 +32897,16 @@ here.
 | R483 | `GET /stats/volume` reads every activity that counts of the weeks asked and the three before them, 55 weeks at the most, inside the request, a few columns of each (16, pull request A of the Statistics lane) | On the server the longest period may answer slowly | Open. Not measured on the server's size |
 | R484 | The width of a chart is measured in two places: `useWidth.ts`, which `BarChart` uses, and a copy inside `LineChart.tsx`, left alone because the work on the page of an activity changes that file (pull request A of the Statistics lane) | A fix to one may miss the other | Closed on 2026-12-28 by pull request D of the Statistics lane: `LineChart.tsx` imports `useWidth.ts`, and its own copy is gone |
 | R485 | The Portuguese and Spanish of Volume and Sessions done as planned were not read by the athlete before they were built, and Spanish has no reader (R443, pull request A of the Statistics lane) | Wrong or odd words on the two sections once the languages are offered | Open. The terms are in `docs/glossary.md`, under Statistics, the least sure marked. Both languages are offered since step 14 of the languages (17) |
-| R493 | A workout Intervals.icu passes as a summary with no recording counts as here already, and Garmin's file of it would not be fetched (7.8, step G5 of the Garmin connection) | The workout would stay without samples, and perhaps without a load, though Garmin has its file | Open. **Verify**: nobody knows what Intervals.icu sends once Garmin's data stops (R20). If such workouts appear, the rule of `wanted` changes before the fetch goes live |
+| R493 | A workout Intervals.icu passes as a summary with no recording counted as here already, and Garmin's file of it would not be fetched (7.8, step G5 of the Garmin connection) | The workout would stay without samples, and perhaps without a load, though Garmin has its file. Nothing is lost or erased, and nothing shows twice because of it | The mend is built: one known to hold no recording no longer counts as here already (7.8), and a copy with a recording counts before one without (7.3, item 2). The athlete decided on 2026-12-30, with this cost before them, that the pull request of the fetch opens without the check after 2026-12-31, and that the mend does not wait for it. **Verify**, still open: what Intervals.icu sends after 2026-12-31, until the athlete has run the check of 7.8 and its counts are read. Nobody knows what it sends once Garmin's data stops (R20). The mend rests on Intervals.icu refusing that one activity's streams or answering them empty: a 403 is read as a refused key instead, and Garmin's file is not taken (R869). What the mend leaves is R861 to R869. The fetch brings the files of the last 14 days (`LOOK_BACK_DAYS`), and a workout older than that needs its file uploaded by hand (7.7) (R786) |
 | R494 | A workout deleted at Garmin stays here, and one deleted at Intervals.icu would come back from Garmin (7.8, step G5 of the Garmin connection) | A workout the athlete meant to be rid of still counts in the load and the fitness | Accepted by the athlete with the plan: Garmin lists no deletions, and one deleted at Intervals.icu looks like one it stopped passing on. To be rid of it, hide it on its page |
 | R495 | Whether a workout of Garmin's is here already ignores the sport (7.8, step G5 of the Garmin connection) | A strength session on the watch, during a ride that is here and covers the same time, would not be fetched | Accepted with the plan as rare. The file can be uploaded (7.7) |
 | R496 | A workout that starts within 5 minutes of a stored one, and shares some time with it, counts as here whatever the lengths (7.8, step G5 of the Garmin connection) | A short recording that starts together with a longer one already here would not be fetched | Accepted by the athlete on 2026-12-23, and a test states it. Without the rule, 4 of 93 workouts of the check would have been downloaded though they were here. The file can be uploaded (7.7) |
 | R497 | A workout of several sports is judged by the legs Garmin lists for it (7.8, step G5 of the Garmin connection) | Were the legs not listed, it would be judged by its own time: a long ride here could hide a short run that is missing | The check of 2026-12-23 saw the legs listed, on the one such workout of 90 days. Open for other combinations of sports |
 | R498 | No real file from Garmin has ever been stored (7.8, step G5 of the Garmin connection). The check read 40 and stored none | A fault in the storing is first seen when Intervals.icu misses a workout and the fetch runs | **Verify** with the first one. Until then it rests on the check, on tests with invented files, and on the uploads that share the code (7.7) |
-| R499 | Garmin's limit on requests for a token is one user's report, and each run of the check spends one (7.5, 7.8, step G5 of the Garmin connection) | A check run on the day of the server's try could cost that try, and with it a day of the verdict | **Verify**. At most two runs a day (`docs/deploy.md`). Look at the day's try on Settings after a run |
+| R499 | Garmin's limit on requests for a token is one user's report, and each run of the check spends one (7.5, 7.8, step G5 of the Garmin connection) | A check run on the day of the server's try could cost that try, and with it a day of the verdict and of fetching (R788) | **Verify**. At most two runs a day (`docs/deploy.md`). Look at the day's try on Settings after a run |
 | R500 | Garmin's daily values were compared only on days when Intervals.icu had one too, for one athlete over 90 days (7.8, step G5 of the Garmin connection). Garmin says that its summaries give the day's lowest heart rate where there is no resting one, and marks neither | A value filled on a day Intervals.icu has none could be another measure, and a resting heart rate moves the heart-rate loads | Open. Garmin corrects a value it filled, and Intervals.icu's replaces it when it comes. Garmin names no unit for HRV: that it is the same measure rests on the 87 equal days |
 | R501 | A workout Garmin keeps as GPX or TCX is not read (7.6, 7.8, step G5 of the Garmin connection) | It would be remembered as unread and never arrive | Accepted with the plan. All 40 files of the check were FIT |
-| R502 | A fault of our own reader on a file from Garmin is not remembered (7.8, step G5 of the Garmin connection) | The same file would be asked for at every run, spending requests and one of the run's few files | Open: Part B is to settle it before the fetch runs. The check met no such fault in 40 files |
+| R502 | A fault of our own reader on a file from Garmin is not remembered (7.8, step G5 of the Garmin connection) | The same file would be asked for at every run, spending requests and one of the run's few files | Closed on 2026-12-29, before the fetch ran: such a file is remembered as `reader_fault` and not asked for again (7.8). What that costs is R784. The check met no such fault in 40 files |
 | R503 | A value of a template that is wholly entries joined by "; " is worded entry by entry, whatever the template (`Catalogs._listed`, 16, step 5 of the languages) | A new entry whose English is a piece of a check between two "; " would give a list of checks two readings, and the list would then leave in English | Open. The whole value must be entries, with exactly one way of reading it, and the test that proves the checks split one way fails first |
 | R504 | The rules of an outline (`B-*`, `P-*`) have no words in Portuguese and Spanish, on purpose (16, step 5 of the languages) | A route that came to send one would send it in English | Nothing sends them today. A test fails the day a module of the application asks for them |
 | R505 | The coach's draft of a brief and its draft of a week's sessions show their broken rules in English from the server until step 11 of the languages, while the mock shows them worded, since it words any text that is an entry (16, step 5 of the languages) | A look at the mock shows more than the server does there | Closed on 2026-12-29 by step 11: the answer carries models of the route's own whose sentence is worded (16, R734), and `tests/api/test_coach_drafts_in_words.py` holds it |
@@ -32745,7 +32980,7 @@ here.
 | R573 | Zero takes the singular in Portuguese by the plural rule of all the steps, "0 dia", "0 atividade nova" (R477), and is seen often in Settings, as in an import that finds nothing new (step 7 of the languages) | Most Brazilian readers find it odd | Accepted by the athlete on 2026-12-23 (R477). Asked again with step 7 only because Settings shows it often; no answer means it stays. Changing it changes every step's Portuguese |
 | R574 | Counts in the Intervals.icu section of Settings are bare numbers in every language, "1200" (step 7 of the languages) | A large count has no thousands mark, unlike the other numbers of the application | Accepted: the formatter would put a mark into the English, which does not change |
 | R575 | Long names wrap, and were seen in one browser only: "Frequência cardíaca máxima" in the column of names, and the accepting button over missing activities on two lines on a phone. Of the scenes the mock has a part was looked at (17, step 7 of the languages) | A line that reads or fits badly on a screen would not be known | Open. Of the step's 368 lines the rest were read twice by models, the first time without the English, and never seen on a screen |
-| R576 | Garmin's door is worded before Part B of step G5 of the Garmin connection, and "Settings" and "Developer Settings" are left in English as names on Intervals.icu's own page, whose Portuguese or Spanish nobody looked up (step 7 of the languages) | Part B could say the same things in other words, and an athlete whose Intervals.icu is in another language may not find the page by those names | Open. Part B must build on `garminDoorWords.ts` |
+| R576 | Garmin's door is worded before Part B of step G5 of the Garmin connection, and "Settings" and "Developer Settings" are left in English as names on Intervals.icu's own page, whose Portuguese or Spanish nobody looked up (step 7 of the languages) | Part B could say the same things in other words, and an athlete whose Intervals.icu is in another language may not find the page by those names | Part B built on `garminDoorWords.ts` (2026-12-29). Open for the two names |
 | R577 | Ten refusals of a threshold are fixed entries of sentences the code builds from its tables (16, step 7 of the languages) | A bound or a word that changes makes a sentence with no entry, and a new kind of threshold needs its entries in both languages before it can ship | Accepted: the test over the step's list calls the code and fails until the entry follows |
 | R578 | Spanish has no reader still (R443), and the athlete had not read the Portuguese of step 7 of the languages, nor that of step 5 or step 6, when step 7 was pushed (R512, R551, 17) | A wrong or odd wording reaches the catalogs before the athlete has read it | Open. By the athlete's rule of 2026-12-28 the wording is pushed after the blind reading back and read after, and what the athlete changes goes into the next step. None of the three had been read when step 8 was pushed (R601) |
 | R579 | The values of the recovery signals over time are on Statistics, which reopens the decision of 2026-12-15 that it has no chart of readiness (4.3, 8.7, pull request D of the Statistics lane). The verdict, green, amber or red, is still not charted, and each signal is shown alone | A day red on the Calendar shows on the chart only as a flag of HRV and one of resting heart rate, seen one signal at a time; and a year of values may be read as more than decision support (R16) | Decided by the athlete with the lane's plan on 2026-12-23 (17). A chart of the verdict would be a decision of its own |

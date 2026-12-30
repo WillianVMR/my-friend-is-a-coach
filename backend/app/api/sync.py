@@ -17,7 +17,7 @@ import uuid
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import asdict
-from datetime import date, datetime
+from datetime import UTC, date, datetime, timedelta
 from typing import Annotated, Any, Literal, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -30,6 +30,7 @@ from app.api.intervals import Work, intervals_client, work_of_the_session
 from app.athlete.activity_load import rebuild_activity_loads
 from app.athlete.compute import ModelAlreadyRunning, compute_missing, count_to_compute
 from app.athlete.daily import count_days, rebuild_daily_load
+from app.athlete.thresholds import today_of
 from app.auth.accounts import session_account_row, session_athlete
 from app.auth.credentials import key_in_use
 from app.auth.session import require_session
@@ -38,6 +39,7 @@ from app.db.session import get_session
 from app.ingestion import laps
 from app.ingestion.dedup import count_duplicates
 from app.ingestion.garmin import Outcome
+from app.ingestion.garmin_fetch import Ended, last_fetch
 from app.ingestion.garmin_tries import last_tries
 from app.ingestion.intervals import IntervalsClient, IntervalsError
 from app.ingestion.laps import LapsAlreadyRunning, fetch_missing_laps
@@ -56,6 +58,7 @@ from app.ingestion.sync import (
     run_backfill,
     run_sync,
 )
+from app.settings import Settings
 from app.words.door import Sentence
 
 router = APIRouter(prefix="/api/v1/sync", tags=["sync"], dependencies=[Depends(require_session)])
@@ -66,6 +69,9 @@ MAX_BACKFILL_MONTHS = 600
 SYNC_RUNNING = "A sync is already running"
 STREAMS_RUNNING = "Streams are already being fetched"
 LAPS_RUNNING = "Laps are already being fetched"
+
+# How long before the Garmin key's last day its end is warned of: a default no source backs.
+KEY_WARNING_DAYS = 14
 
 _CANNOT_RUN: dict[int | str, dict[str, Any]] = {
     409: {
@@ -194,8 +200,31 @@ class GarminTryShown(BaseModel):
     status_code: int | None
 
 
+class GarminFetchShown(BaseModel):
+    """The newest fetch from Garmin (spec 7.8): codes and counts, which the screen words."""
+
+    # When it began.
+    at: datetime
+    # Null for a run that did not end: the server stopped, or it is still under way.
+    ended: Ended | None
+    # True exactly when the run ended and its list was read: `listed` is above 0, or it ended
+    # `done`, `busy` or `out_of_time`, which come only after the list. The row of a run with no
+    # end is half-written, `waiting` coming last. When false, the counts say nothing.
+    counts_known: bool
+    # The workouts Garmin lists, and those of them stored here already, stored from Garmin,
+    # whose file cannot be read, and still to fetch.
+    listed: int
+    here_already: int
+    from_garmin: int
+    unread: int
+    waiting: int
+    # What this run alone brought: workouts, and days given a value.
+    added: int
+    days_filled: int
+
+
 class GarminDoor(BaseModel):
-    """Whether Garmin lets this server in, as the last tries found (spec 7.5)."""
+    """Whether Garmin lets this server in (spec 7.5), and what its last fetch found (7.8)."""
 
     # Of `counted`, those that were given a token.
     granted: int
@@ -204,6 +233,12 @@ class GarminDoor(BaseModel):
     counted: int
     # The last 14, newest first.
     tries: list[GarminTryShown]
+    # Null before the first one.
+    fetch: GarminFetchShown | None
+    # The last day of the Garmin key. Null when the service was not told it.
+    key_ends: date | None
+    # From 14 days before that day, and from the day after it, on the athlete's today.
+    key_warning: Literal["soon", "ended"] | None
 
 
 class SyncStatus(BaseModel):
@@ -237,8 +272,8 @@ class SyncStatus(BaseModel):
     # What the last attempt found, when it was a sync refused over deletions.
     # Null otherwise; `last_error` holds its sentence either way.
     refused: Deletions | None
-    # The tries at Garmin's door. Null for every account but the owner's, whose key it is,
-    # and while no key is set.
+    # The tries at Garmin's door and the last fetch. Null for every account but the owner's,
+    # whose key it is, and while no key is set.
     garmin: GarminDoor | None
 
 
@@ -381,13 +416,14 @@ def get_status(
     account: Account = Depends(session_account_row),  # noqa: B008
     athlete: Athlete | None = Depends(session_athlete),  # noqa: B008
 ) -> SyncStatus:
+    settings: Settings = request.app.state.settings
     athlete_id = athlete.id if athlete is not None else None
     state = session.get(SyncState, athlete_id) if athlete_id is not None else None
     last_result = _with_garmins_count(state.last_result if state else None)
     last_backfill = _with_garmins_count(state.last_backfill if state else None)
     last_refusal = state.last_refusal if state else None
     return SyncStatus(
-        configured=key_in_use(request.app.state.settings, account).key is not None,
+        configured=key_in_use(settings, account).key is not None,
         last_succeeded_at=state.last_succeeded_at if state else None,
         last_failed_at=state.last_failed_at if state else None,
         last_error=state.last_error if state else None,
@@ -405,13 +441,22 @@ def get_status(
         ),
         garmin_stubs=_empty_records(last_result, last_backfill, lambda run: run["garmin_stubs"]),
         refused=Deletions(**last_refusal) if last_refusal else None,
-        garmin=_garmin_door(session, account)
-        if account.owner and request.app.state.settings.garmin_api_key is not None
+        garmin=_garmin_door(
+            session, account, settings.garmin_key_ends, _today(athlete, request.app.state.clock())
+        )
+        if account.owner and settings.garmin_api_key is not None
         else None,
     )
 
 
-def _garmin_door(session: Session, account: Account) -> GarminDoor:
+def _today(athlete: Athlete | None, now: datetime) -> date:
+    """The athlete's today; before there is an athlete, the server's in UTC."""
+    return now.astimezone(UTC).date() if athlete is None else today_of(athlete, now)
+
+
+def _garmin_door(
+    session: Session, account: Account, key_ends: date | None, today: date
+) -> GarminDoor:
     tries = [
         # The table's check holds the outcomes.
         GarminTryShown(
@@ -424,7 +469,37 @@ def _garmin_door(session: Session, account: Account) -> GarminDoor:
         granted=sum(one.outcome == "granted" for one in counted),
         counted=len(counted),
         tries=tries,
+        fetch=_garmin_fetch(session, account),
+        key_ends=key_ends,
+        key_warning=_key_warning(key_ends, today),
     )
+
+
+def _garmin_fetch(session: Session, account: Account) -> GarminFetchShown | None:
+    last = last_fetch(session, account.id)
+    if last is None:
+        return None
+    # The table's check holds the codes.
+    ended = cast(Ended | None, last.ended)
+    return GarminFetchShown(
+        at=last.began_at,
+        ended=ended,
+        counts_known=ended is not None
+        and (last.listed > 0 or ended in ("done", "busy", "out_of_time")),
+        listed=last.listed,
+        here_already=last.here_already,
+        from_garmin=last.from_garmin,
+        unread=last.unread,
+        waiting=last.waiting,
+        added=last.added,
+        days_filled=last.days_filled,
+    )
+
+
+def _key_warning(key_ends: date | None, today: date) -> Literal["soon", "ended"] | None:
+    if key_ends is None or today < key_ends - timedelta(days=KEY_WARNING_DAYS):
+        return None
+    return "ended" if today > key_ends else "soon"
 
 
 def _with_garmins_count(result: dict[str, Any] | None) -> dict[str, Any] | None:

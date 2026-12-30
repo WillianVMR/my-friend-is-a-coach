@@ -81,6 +81,7 @@ import type {
   TriathlonLegs,
   FlagKind,
   GarminDoor,
+  GarminFetchShown,
   GarminTryShown,
   Goal,
   LoadSource,
@@ -1831,19 +1832,32 @@ const anythingIn = (sync: SyncState) =>
   sync.lastSucceededAt !== null || sync.backfill !== null
 
 /**
- * Scenes of the tries at Garmin's door, the last block of the Intervals.icu
+ * Scenes of Garmin's door and of the last fetch, the last block of the Intervals.icu
  * section. Open Settings with one in the address, `/settings?garmin=tries`; it
  * is read like `rides=` and goes with any of the other scenes.
  *
- *   (none)      no key is set: nothing of Garmin is shown
- *   waiting     a key is set and nothing has been tried yet
- *   tries       14 tries, one a day: 10 of the 13 that count were let in, two
- *               were refused, one got an unexpected answer (404), and one was
- *               cut before its answer
- *   wrong-key   two tries, both with a key Garmin does not accept, so none
- *               counts
+ *   (none)         no key is set: nothing of Garmin is shown
+ *   waiting        a key is set and nothing has been tried yet
+ *   tries          14 tries, one a day: 10 of the 13 that count were let in, two
+ *                  were refused, one got an unexpected answer (404), and one
+ *                  was cut before its answer; nothing was fetched yet
+ *   wrong-key      two tries, both with a key Garmin does not accept, so none
+ *                  counts
+ *   fetched        the last fetch went well: 9 workouts listed, 7 here already,
+ *                  1 from Garmin and 1 waiting
+ *   fetch-stopped  the last fetch was refused at its list, for too many
+ *                  requests, so its counts say nothing
+ *   key-ends       as fetched, with a key that ends in 10 days
  */
-const GARMIN_SCENES = ['none', 'waiting', 'tries', 'wrong-key'] as const
+const GARMIN_SCENES = [
+  'none',
+  'waiting',
+  'tries',
+  'wrong-key',
+  'fetched',
+  'fetch-stopped',
+  'key-ends',
+] as const
 type GarminScene = (typeof GARMIN_SCENES)[number]
 
 function garminSceneOf(referer: string | undefined): GarminScene {
@@ -1883,15 +1897,54 @@ const GARMIN_ANSWERS: Record<Exclude<GarminScene, 'none'>, GarminAnswer[]> = {
     LET_IN,
   ],
   'wrong-key': [WRONG_KEY, WRONG_KEY],
+  fetched: [LET_IN],
+  'fetch-stopped': [LET_IN],
+  'key-ends': [LET_IN],
 }
 
-/** One try a day, the last three hours ago, counted as the server counts. */
+const WENT_WELL: Omit<GarminFetchShown, 'at'> = {
+  ended: 'done',
+  counts_known: true,
+  listed: 9,
+  here_already: 7,
+  from_garmin: 1,
+  unread: 0,
+  waiting: 1,
+  added: 1,
+  days_filled: 2,
+}
+
+/** The last fetch of the scenes that have one. */
+const GARMIN_FETCHES: Partial<
+  Record<GarminScene, Omit<GarminFetchShown, 'at'>>
+> = {
+  fetched: WENT_WELL,
+  'fetch-stopped': {
+    ended: 'rate_limited',
+    counts_known: false,
+    listed: 0,
+    here_already: 0,
+    from_garmin: 0,
+    unread: 0,
+    waiting: 0,
+    added: 0,
+    days_filled: 0,
+  },
+  'key-ends': WENT_WELL,
+}
+
+/**
+ * One try a day, the last three hours ago, counted as the server counts, and
+ * the last fetch two hours ago.
+ */
 function garminDoor(scene: GarminScene): GarminDoor | null {
   if (scene === 'none') return null
   const tries = GARMIN_ANSWERS[scene].map((one, back) => ({
     at: new Date(Date.now() - 3 * 3_600_000 - back * 86_400_000).toISOString(),
     ...one,
   }))
+  const fetch = GARMIN_FETCHES[scene]
+  const endsSoon = scene === 'key-ends'
   return {
     granted: tries.filter((one) => one.outcome === 'granted').length,
     // Neither a wrong key nor a cut try says whether the server is let in.
@@ -1899,6 +1952,17 @@ function garminDoor(scene: GarminScene): GarminDoor | null {
       (one) => one.outcome !== null && one.outcome !== 'wrong_key',
     ).length,
     tries,
+    fetch:
+      fetch === undefined
+        ? null
+        : {
+            at: new Date(Date.now() - 2 * 3_600_000).toISOString(),
+            ...fetch,
+          },
+    key_ends: endsSoon
+      ? new Date(Date.now() + 10 * 86_400_000).toISOString().slice(0, 10)
+      : null,
+    key_warning: endsSoon ? 'soon' : null,
   }
 }
 
