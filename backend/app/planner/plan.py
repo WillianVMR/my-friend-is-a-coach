@@ -19,6 +19,12 @@ above the most the methodology would ask it is the first week's target, and the
 week is built with W-RAMP a warning (`MadePlan.load_as_typed`,
 `BuiltWeek.warnings`). Since step C4 of the coach a brief the coach fills is taken
 the same way.
+
+Since step B4 a plan may be made while a benchmark series runs
+(`PlanInputs.benchmark`; the athlete's approval of 2026-12-30): its week is asked
+for the benchmark ride when it is a week that wishes one (`benchmark_asked`, by
+`app.planner.benchmarks.wished`: a recovery week), and whether the week made holds
+it is `benchmark_left_out`. A plan made with none is the plan of before.
 """
 
 from collections.abc import Mapping, Sequence
@@ -44,8 +50,8 @@ from app.methodology.schema import (
     Sport,
 )
 from app.methodology.threshold_tests import LoadedThresholdTests, ThresholdTest
+from app.planner import benchmarks, focus
 from app.planner import brief as briefs
-from app.planner import focus
 from app.planner.brief import BriefCase, BriefLimits, WeekBrief, bricks_by_default, limits_of
 from app.planner.ceiling import ceilings, why_empty
 from app.planner.distance import hold_distance, planned_phase
@@ -176,6 +182,14 @@ class PlanInputs:
     `raise_held` holds the raise for the plan's first week when it is a build week
     (`OutlineInputs.raise_held`; step 7 of stage 4): the weekly rules' `Basis.raise_held`
     after a week above its target, as Generate reads it. False by default.
+
+    `benchmark` is the benchmark ride of the athlete's running series and the FTP of
+    that series in whole watts (`app.planner.benchmarks.Asked`; step B4, the athlete's
+    approval of 2026-12-30), None, the default, with no series running: a shipped
+    benchmark, an FTP that is a whole number above zero and the bike among `sports`,
+    or a ValueError. Its caller reads the series; the week the plan builds is asked for
+    the ride only when it wishes one (`benchmark_asked`), and the ceilings never read
+    it.
     """
 
     today: date
@@ -204,6 +218,7 @@ class PlanInputs:
     tests_sha256: str | None = None
     distance: NamedFormat | None = None
     raise_held: bool = False
+    benchmark: benchmarks.Asked | None = None
 
     def __post_init__(self) -> None:
         hold_distance(self.distance)
@@ -212,6 +227,7 @@ class PlanInputs:
         hold_events(self.events, self.windows)
         _hold_doubles(self.doubles)
         _hold_goal(self)
+        benchmarks.hold_benchmark(self.benchmark, self.sports)
 
 
 def _hold_goal(inputs: PlanInputs) -> None:
@@ -533,6 +549,34 @@ def _test_asked(inputs: PlanInputs, outline: Outline) -> bool:
     return focus.asks_test(inputs.goal, inputs.week, outline.weeks[0].phase, _event_day(inputs))
 
 
+def benchmark_asked(inputs: PlanInputs, outline: Outline) -> benchmarks.Asked | None:
+    """The benchmark the plan's week is asked for (`WeekInputs.benchmark`; step B4): the
+    plan's (`PlanInputs.benchmark`) when the outline's first week wishes the ride
+    (`app.planner.benchmarks.wished`, with the week's kind and phase, the plan's sports,
+    the events every week of the plan takes and its marker goal), None otherwise and
+    with no series running. The one place the plan says it, for the week built and for
+    whoever reads the plan made (`benchmark_left_out`)."""
+    first = outline.weeks[0]
+    return benchmarks.wished(
+        inputs.benchmark,
+        kind=first.kind,
+        phase=first.phase,
+        week=inputs.week,
+        sports=inputs.sports,
+        events=events_of(inputs),
+        goal=inputs.goal,
+    )
+
+
+def benchmark_left_out(made: MadePlan) -> bool:
+    """Whether the plan's week wished the benchmark ride and was built without it
+    (`app.planner.benchmarks.left_out`, whose sentence is `benchmarks.LEFT_OUT`; step
+    B4, the athlete's pick 3): worked out from the plan made, its inputs, its outline
+    and its week's sessions, and stored nowhere. False for a plan with no series
+    running and for a week that wished none."""
+    return benchmarks.left_out(benchmark_asked(made.inputs, made.outline), made.built.week.sessions)
+
+
 def _built(
     inputs: PlanInputs, outline: Outline, brief: WeekBrief | None, load_as_typed: bool = False
 ) -> BuiltWeek | Refusal:
@@ -541,6 +585,7 @@ def _built(
     split (`shares_of`), which a split of the brief's comes before, the athlete's
     double days as the week's kind wishes them (`wished`), with a marker goal the
     week's focus (`_week_focus`) and, when the week asks it, its test (`_test_asked`),
+    with the benchmark ride when the week wishes it (`benchmark_asked`; step B4),
     and with W-RAMP a warning when its load is its brief's as typed (`load_as_typed`)."""
     return build_week(
         WeekInputs(
@@ -562,6 +607,7 @@ def _built(
             test=inputs.test if _test_asked(inputs, outline) else None,
             distance=inputs.distance,
             load_as_typed=load_as_typed,
+            benchmark=benchmark_asked(inputs, outline),
         )
     )
 
@@ -614,7 +660,10 @@ def make_plan(inputs: PlanInputs) -> MadePlan | Refusal | BriefRefusal:
     the outline's first week built from the week's own windows, the fitness, the
     week before's sessions (none without a week before) and the week's brief
     (`week_brief`, which holds the bricks every second week when the brief does
-    not set them).
+    not set them). While a benchmark series runs (`PlanInputs.benchmark`; step B4)
+    a week that wishes the ride is asked for it (`benchmark_asked`); the week made
+    holds it or is the week made without it (`benchmark_left_out`), and is never
+    refused because of it.
 
     A refusal of that week is the answer, and nothing else is made (decided by
     the athlete on 2026-12-04: a refusal stores nothing). A phase of the
