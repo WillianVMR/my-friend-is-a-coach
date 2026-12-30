@@ -11,9 +11,10 @@ rules:
    line to draw: no positions, a shape of them nobody described, not as many as the times, or
    fewer than two that are a fix; else `drawn`. A failure of Intervals.icu is no state: it is
    `intervals_client`'s error, and nothing here asks a second time.
-3. **What leaves** is `route_shape`'s: whole metres from the route's own corner, which is not
-   said, nor anything the metres could be turned back into a place with. Do not add a field
-   that says where the route is.
+3. **What leaves** is `route_shape`'s, to the athlete's own browser alone: a place for each
+   point of the charts, in whole metres from the route's own corner and, for the map, in
+   degrees (D26). Nothing finer than the points, and no bounds or centre. Of a virtual road
+   no degrees leave: its world has no map here, and the metres draw it.
 4. **Nothing is kept.** No row is written, nothing of the answer is logged, and no database
    connection is held while Intervals.icu is asked.
 5. **The charts' points.** `shares_the_points` is true only when the recording is drawn, the
@@ -53,8 +54,8 @@ router = APIRouter(
 )
 
 # Which half of a position Intervals.icu sends first: `data` is taken as the latitudes, after
-# the service's own data model. The athlete has not looked at a line drawn with it yet, so it
-# is not confirmed (risk R797). A line lying on its side means the other one, here alone.
+# the service's own data model. Nobody has confirmed it (risk R797). A line in another part of
+# the world than the workout, on its map, means the other one, here alone.
 POSITION_ORDER: PositionOrder = "latitude_first"
 
 # Why there is no route to draw.
@@ -74,8 +75,8 @@ class RouteClimb(BaseModel):
 
 
 class ActivityRoute(BaseModel):
-    """The shape of an activity's route, north up. The two lists of a drawn one are as long as
-    each other, a place a point, with both null or neither where the route has a hole."""
+    """The line of an activity's route, north up. The lists of a drawn one are as long as each
+    other, a place a point, with all null or none where the route has a hole."""
 
     state: Literal["drawn", "none", "not_from_intervals", "indoors"]
     # Why nothing is drawn. Null when drawn.
@@ -86,6 +87,10 @@ class ActivityRoute(BaseModel):
     # Whole metres from the route's most western and most southern place.
     east_m: list[int | None]
     north_m: list[int | None]
+    # Where each point is, to about a metre, to draw the line on a map. A longitude goes past
+    # 180 on a route across that meridian. Both null on a virtual road, and unless drawn.
+    latitude_deg: list[float | None] | None
+    longitude_deg: list[float | None] | None
     # Whole metres from west to east and from south to north. Null unless drawn, as are the
     # two points below.
     width_m: int | None
@@ -121,8 +126,8 @@ class _Stored:
     responses={**CANNOT_ASK, 404: {"description": "No such activity is stored"}},
 )
 def get_route(activity_id: uuid.UUID, request: Request) -> ActivityRoute:
-    """The line of one activity's route as a shape in metres, with no place, or why there is
-    none. Asks Intervals.icu for the positions each time and keeps nothing of them."""
+    """The line of one activity's route, in metres and in degrees, or why there is none. Asks
+    Intervals.icu for the positions each time and keeps nothing of them."""
     work = work_of_the_session(request)
     found = None
     if work.athlete_id is not None:
@@ -188,6 +193,8 @@ def _route(stored: _Stored, answer: ActivityPositions) -> ActivityRoute:
         point_seconds=shape.point_seconds,
         east_m=list(shape.east_m),
         north_m=list(shape.north_m),
+        latitude_deg=None if stored.virtual else list(shape.latitude_deg),
+        longitude_deg=None if stored.virtual else list(shape.longitude_deg),
         width_m=shape.width_m,
         height_m=shape.height_m,
         first_point=shape.first_point,
@@ -244,6 +251,8 @@ def _not_drawn(state: NoRoute) -> ActivityRoute:
         point_seconds=1,
         east_m=[],
         north_m=[],
+        latitude_deg=None,
+        longitude_deg=None,
         width_m=None,
         height_m=None,
         first_point=None,

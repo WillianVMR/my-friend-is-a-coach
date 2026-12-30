@@ -1,5 +1,5 @@
-"""The shape of an activity's route: its positions as metres on a plane, so that a screen
-can draw the line and never learns where it is.
+"""The shape of an activity's route: its positions as metres on a plane, for a line with no
+map, and as degrees, for one on a map.
 
 A pure function: no database, no client and no clock. `route_shape` takes the samples'
 times and positions and gives the line on the points of the activity's charts. The rules:
@@ -26,9 +26,12 @@ times and positions and gives the line on the points of the activity's charts. T
    halves or neither, so a point's east and north are always of the same sample.
 5. **Rounding** to whole metres is `nearest_whole`'s, after the thinning. The extents are
    the plane's, over every fix, so a point's values are never more than them.
-6. **No coordinate leaves**: the answer holds no corner in degrees, no bounds, no centre, no
-   middle latitude and no scale, and an error names no value. Without the corner the metres
-   cannot be turned back into a place. Do not add a field that would.
+6. **Degrees** are those of the point's own fix, the sample the metres are of, to
+   `DEGREE_DECIMALS` decimals. A longitude is as rule 3 reads it, so on a route across the
+   180th meridian it goes past 180 and the line stays in one piece.
+7. **Only the points say where it is**: the answer holds no corner, no bounds, no centre, no
+   middle latitude and no scale, so that whoever leaves the degrees out (a virtual road,
+   `app.api.route`) has a shape with no place. An error names no value.
 """
 
 import math
@@ -41,6 +44,8 @@ from app.planner.targets import nearest_whole
 
 # The Earth's mean radius, (2a + b) / 3 of the WGS 84 ellipsoid, in metres.
 EARTH_RADIUS_M = 6_371_008.8
+# A hundred-thousandth of a degree is 1.1 m to the north, and no more to the east.
+DEGREE_DECIMALS = 5
 
 # Which half of a position is the latitude.
 PositionOrder = Literal["latitude_first", "longitude_first"]
@@ -50,14 +55,17 @@ type Halves = tuple[float | None, float | None] | None
 
 @dataclass(frozen=True)
 class RouteShape:
-    """A route's line in whole metres from its own south-west corner, one place a point."""
+    """A route's line, one place a point: in whole metres from its own south-west corner, and
+    in degrees."""
 
     # What one point stands for, and where each starts, exactly as `thin` gives them.
     point_seconds: int
     seconds: tuple[int, ...]
-    # Both whole, or both None where the point holds no fix.
+    # Whole metres, and None where the point holds no fix, as are its degrees.
     east_m: tuple[int | None, ...]
     north_m: tuple[int | None, ...]
+    latitude_deg: tuple[float | None, ...]
+    longitude_deg: tuple[float | None, ...]
     # The plane's extents.
     width_m: int
     height_m: int
@@ -109,6 +117,8 @@ def route_shape(
         {
             "east": [math.nan if fix is None else metres_east(fix[1]) for fix in fixes],
             "north": [math.nan if fix is None else metres_north(fix[0]) for fix in fixes],
+            "latitude": [math.nan if fix is None else fix[0] for fix in fixes],
+            "longitude": [math.nan if fix is None else fix[1] for fix in fixes],
         },
         points=points,
     )
@@ -122,6 +132,8 @@ def route_shape(
         seconds=thinned.seconds,
         east_m=east_m,
         north_m=north_m,
+        latitude_deg=_degrees(thinned.channels["latitude"].last),
+        longitude_deg=_degrees(thinned.channels["longitude"].last),
         width_m=nearest_whole(metres_east(east)),
         height_m=nearest_whole(metres_north(north)),
         first_point=held[0],
@@ -151,3 +163,8 @@ def _moved_up(longitude: float) -> float:
 
 def _whole(values: Sequence[float | None]) -> tuple[int | None, ...]:
     return tuple(None if value is None else nearest_whole(value) for value in values)
+
+
+def _degrees(values: Sequence[float | None]) -> tuple[float | None, ...]:
+    # Adding 0 turns a negative zero into 0.
+    return tuple(None if value is None else round(value, DEGREE_DECIMALS) + 0.0 for value in values)

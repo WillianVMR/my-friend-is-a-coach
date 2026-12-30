@@ -4123,10 +4123,12 @@ function conditionsLog(
  *   /calendar/activity/key-run                      out and back, with its climbs
  *   /calendar/activity/long-ride?recording=flat     the loop with no climb
  *   /calendar/activity/long-ride?route=apart        the loop with no dot and no climb
+ *   /calendar/activity/long-ride?route=no-tiles     the map with none of its pictures
  *   /calendar/activity/long-ride?route=none         no positions: the server's sentence
  *   /calendar/activity/long-ride?route=away         Intervals.icu could not be reached
- *   /calendar/activity/key-ride                     a virtual road: a figure of eight,
- *                                                   and the sentence that says so
+ *   /calendar/activity/key-ride                     a virtual road: a figure of eight
+ *                                                   with no map, and the sentence that
+ *                                                   says so
  *   /calendar/activity/key-swim                     in a pool: no button
  */
 const RECORDING_SCENES = [
@@ -4878,8 +4880,9 @@ function recording(
  *   none     the recording holds no positions
  *   away     Intervals.icu could not be reached
  *   apart    the line on points of its own: no dot and no climbs
+ *   no-tiles the map's pictures do not come: the line on the empty frame
  */
-const ROUTE_SCENES = ['drawn', 'none', 'away', 'apart'] as const
+const ROUTE_SCENES = ['drawn', 'none', 'away', 'apart', 'no-tiles'] as const
 type RouteScene = (typeof ROUTE_SCENES)[number]
 
 function routeSceneOf(referer: string | undefined): RouteScene {
@@ -4907,6 +4910,8 @@ const routeNotDrawn = (state: keyof typeof NO_ROUTE): ActivityRoute => ({
   point_seconds: 1,
   east_m: [],
   north_m: [],
+  latitude_deg: null,
+  longitude_deg: null,
   width_m: null,
   height_m: null,
   first_point: null,
@@ -4946,6 +4951,29 @@ function placeAt(share: number, road: Road): { east: number; north: number } {
     north: away * Math.sin(angle),
   }
 }
+
+/** The corner of every invented route on a road: a made-up place in the open sea. */
+const AT_SEA = { latitude: 30, longitude: -40 }
+const METRES_A_DEGREE = 111_195
+
+/** So many metres from there, a degree being `share` as long as on the equator. */
+const degrees = (metres: number | null, from: number, share: number) =>
+  mapNull(metres, (one) =>
+    Number((from + one / (METRES_A_DEGREE * share)).toFixed(5)),
+  )
+
+/**
+ * A tile of the map: a plain grid with its place written on it, so that no look
+ * at the mock asks OpenStreetMap for anything (`src/pages/calendar/tiles.ts`).
+ */
+const A_TILE = /^\/mock-tiles\/(\d+)\/(-?\d+)\/(-?\d+)\.svg$/
+const tile = (zoom: string, x: string, y: string) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256">` +
+  `<rect width="256" height="256" fill="#dbe7ec"/>` +
+  `<path d="M0 .5H256M.5 0V256" stroke="#9fb0b7"/>` +
+  `<path d="M0 128H256M128 0V256" stroke="#c3d2d8"/>` +
+  `<text x="8" y="20" font-family="sans-serif" font-size="12" fill="#4a5f67">${zoom}/${x}/${y}</text>` +
+  `</svg>`
 
 /** The part of a ride's points that hold no position, as shares of them all. */
 const ROUTE_HOLE = { from: 0.8, to: 0.83 }
@@ -4997,6 +5025,18 @@ function routeOf(
     point_seconds: recorded.point_seconds,
     east_m: east,
     north_m: north,
+    latitude_deg: virtual
+      ? null
+      : north.map((one) => degrees(one, AT_SEA.latitude, 1)),
+    longitude_deg: virtual
+      ? null
+      : east.map((one) =>
+          degrees(
+            one,
+            AT_SEA.longitude,
+            Math.cos((AT_SEA.latitude * Math.PI) / 180),
+          ),
+        ),
     width_m: furthest(east),
     height_m: furthest(north),
     first_point: places.findIndex((one) => one !== null),
@@ -21447,6 +21487,14 @@ export function mockBackend(): Plugin {
       server.middlewares.use((request, response, next) => {
         const method = request.method ?? 'GET'
         const url = new URL(request.url ?? '/', 'http://localhost')
+        const asked = A_TILE.exec(url.pathname)
+        if (asked) {
+          const gone = routeSceneOf(request.headers.referer) === 'no-tiles'
+          response.statusCode = gone ? 404 : 200
+          response.setHeader('Content-Type', 'image/svg+xml')
+          response.end(gone ? undefined : tile(asked[1]!, asked[2]!, asked[3]!))
+          return
+        }
         // The page that asked, for the scenes of what the rides show, of the
         // history, of the athlete's inputs, of the methodology, of the plan,
         // of publishing and of the sports practiced; and of the coach, read

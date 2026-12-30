@@ -50,6 +50,8 @@ NOTHING_DRAWN = {
     "point_seconds": 1,
     "east_m": [],
     "north_m": [],
+    "latitude_deg": None,
+    "longitude_deg": None,
     "width_m": None,
     "height_m": None,
     "first_point": None,
@@ -95,6 +97,8 @@ SMALL_ROUTE = {
     "point_seconds": 1,
     "east_m": [0, 0, 445, 445],
     "north_m": [0, 222, 222, 111],
+    "latitude_deg": [0.001, 0.003, 0.003, 0.002],
+    "longitude_deg": [0.002, 0.002, 0.006, 0.006],
     "width_m": 445,
     "height_m": 222,
     "first_point": 0,
@@ -268,17 +272,22 @@ def test_a_route_with_holes(
 
     assert body["east_m"] == [None, 0, None, 445]
     assert body["north_m"] == [None, 111, None, 0]
+    assert body["latitude_deg"] == [None, 0.003, None, 0.002]
+    assert body["longitude_deg"] == [None, 0.002, None, 0.006]
     assert (body["width_m"], body["height_m"]) == (445, 111)
     assert (body["first_point"], body["last_point"]) == (1, 3)
 
 
-def test_the_answer_has_no_field_that_says_where_the_route_is() -> None:
+def test_only_the_points_of_the_line_say_where_the_route_is() -> None:
+    """No bounds, no centre and nothing finer than the points (D26)."""
     assert set(ActivityRoute.model_fields) == {
         "state",
         "sentence",
         "point_seconds",
         "east_m",
         "north_m",
+        "latitude_deg",
+        "longitude_deg",
         "width_m",
         "height_m",
         "first_point",
@@ -488,7 +497,13 @@ def test_a_workout_on_a_virtual_road_is_offered_its_route_and_says_so(
     assert recording(api, activity)["route_offered"] is True
     assert server.requests == []
     server.reply(SMALL)
-    assert route(api, activity) == {**SMALL_ROUTE, "virtual": True}
+    # No degrees of a made-up world: there is no map of it, and the page draws the metres.
+    assert route(api, activity) == {
+        **SMALL_ROUTE,
+        "latitude_deg": None,
+        "longitude_deg": None,
+        "virtual": True,
+    }
 
 
 def test_a_virtual_road_indoors_has_a_line_and_still_no_climb_nor_altitude(
@@ -676,6 +691,7 @@ def test_the_read_writes_nothing_and_logs_nothing_of_a_position_or_of_the_shape(
     assert route(api, ride)["state"] == "none"
 
     assert body["north_m"][1] in (13721, 13722)
+    assert body["latitude_deg"] == body["longitude_deg"] == [0.1111, 0.2345]
     logged = caplog.text
     # The request itself is logged, so the log was heard.
     assert "/streams" in logged

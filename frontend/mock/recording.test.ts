@@ -441,6 +441,8 @@ describe('the route', () => {
       expect([route.state, route.virtual]).toEqual(['drawn', true])
       expect([route.shares_the_points, route.climbs]).toEqual([true, null])
       expect(route.east_m).toHaveLength(recording.seconds.length)
+      // Its world has no map.
+      expect([route.latitude_deg, route.longitude_deg]).toEqual([null, null])
     },
   )
 
@@ -449,6 +451,16 @@ describe('the route', () => {
 
     expect(recording.route_offered).toBe(true)
     expect([route.state, route.virtual]).toEqual(['drawn', false])
+    const holes = (values: (number | null)[]) =>
+      values.map((one) => one === null)
+    for (const [degrees, metres, corner] of [
+      [route.latitude_deg!, route.north_m, 30],
+      [route.longitude_deg!, route.east_m, -40],
+    ] as const) {
+      expect(holes(degrees)).toEqual(holes(metres))
+      // At sea, whoever looks at it.
+      expect(Math.min(...degrees.filter((one) => one !== null))).toBe(corner)
+    }
   })
 
   it('is not offered in a pool', () => {
