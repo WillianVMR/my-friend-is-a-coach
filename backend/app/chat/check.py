@@ -5,6 +5,7 @@ steps 9 and 10 of stage 4).
     docker compose exec backend python -m app.chat.check --sessions
     docker compose exec backend python -m app.chat.check --changes
     docker compose exec backend python -m app.chat.check --report
+    docker compose exec backend python -m app.chat.check --activity
 
 Needs COACH_PROVIDER and its key. It builds the provider from the settings, as
 the application does, and asks it three made-up questions, one after the other.
@@ -151,6 +152,21 @@ every number of the reply is supported, as a turn's are checked, the ratio's per
 among them; and whether a tool was called twice in one answer. It holds when every call
 was accepted, the report was read and the last answer ended with text.
 
+With `--activity` the first question is asked, and when it held the activity question (pull
+request 4 of the check-in). It shows that a model given the real instructions reads a workout
+the athlete attached through `get_activity` and takes what the athlete said of it. It is sent
+the instructions of the sessions question and the real tools' definitions, and one user
+message that opens with the application's own line for an attached workout (`about_line`), of
+a made-up ride, says it is a check with invented data and quotes the athlete: "How did this
+one go, and how did I feel?" Every call of `get_activity` is answered, whatever activity it
+asked, with a made-up ride built from the tool's own result model (`MADE_UP_ACTIVITY`), whose
+check-in holds an effort of 9, the feel `weak` and two reasons. At most four calls. It prints,
+besides each call's lines: how many calls; whether `get_activity` was called; the tokens and
+seconds; whether every number of the reply is supported, as a turn's are checked; whether the
+reply says the effort, as a number of its own; and whether a tool was called twice in one
+answer. It holds when every call was accepted, the activity was read and the last answer ended
+with text.
+
 A real tool the model calls, other than those a question answers, is
 answered with a fixed error and nothing is run. The command opens no database
 connection and reads no stored data, asks nothing about the athlete and sends
@@ -185,6 +201,7 @@ from pydantic import ValidationError
 from app.adaptation.weekly import BASIS_SENTENCES, LEVEL_SENTENCES
 from app.api.planned import made_session
 from app.athlete.availability import Limits, Window, clock_text
+from app.athlete.check_in import EFFORT_MAX, EFFORT_MIN
 from app.athlete.recovery import LABEL as READINESS_LABEL
 from app.athlete.recovery import SIGNALS, STATE_SENTENCES
 from app.athlete.week import week_of
@@ -213,7 +230,10 @@ from app.chat.numbers import holds_a_number, reply_of, unsupported_numbers
 from app.chat.prompts import instructions
 from app.chat.providers import configured_provider
 from app.chat.sentences import BAD_ARGUMENTS, FAILED, ONE_BRIEF, FailedKind
+from app.chat.shown import about_line
+from app.chat.store import About
 from app.chat.tools import TOOLS
+from app.chat.tools.activity import GET_ACTIVITY, ActivityResult, CheckInSaid
 from app.chat.tools.adaptation_report import (
     GET_ADAPTATION_REPORT,
     AdaptationReportResult,
@@ -867,7 +887,81 @@ REPORT_RESULT = MADE_UP_REPORT.model_dump_json()
 REPORT_NOT_ASKED = "The report question was not asked, since the first did not hold."
 REPORT_HELD = "The report question held as the adapter expects."
 
-Scenario = Literal["brief", "sessions", "changes", "report"]
+# --- the activity question -----------------------------------------------------------------------
+
+ACTIVITY_TOOL = GET_ACTIVITY.name
+# The made-up ride the message points at, on the Tuesday of the made-up week.
+ACTIVITY_ABOUT = About(
+    kind="activity",
+    id=uuid.UUID("01970000-0000-7000-8000-0000000000c1"),
+    day=_on(1),
+    title="Made-up evening ride",
+)
+# Opened as `app.chat.shown` opens a user message that points at a workout.
+ACTIVITY_QUESTION = (
+    f"{about_line(ACTIVITY_ABOUT)}\n\n"
+    "This is a check of a connection, with invented data only: nothing about a real athlete "
+    'is involved. The athlete writes: "How did this one go, and how did I feel?"'
+)
+# The activity read, one more read or try, and the final text.
+ACTIVITY_CALLS = 4
+ACTIVITY_ANSWERED = (ACTIVITY_TOOL,)
+OTHER_THAN_THE_ACTIVITY = json.dumps({"error": f"This check runs only {ACTIVITY_TOOL}"})
+ACTIVITY_EFFORT = 9
+# What `get_activity` is answered with, whatever activity it asked: a made-up ride of an hour
+# the athlete said was hard and felt weak, built from the tool's own result model. No other
+# number of it is the effort's.
+MADE_UP_ACTIVITY = ActivityResult(
+    day=ACTIVITY_ABOUT.day,
+    sport="bike",
+    type="VirtualRide",
+    name=ACTIVITY_ABOUT.title,
+    indoor=True,
+    device="Made-up device",
+    moving_seconds=3600,
+    elapsed_seconds=3660,
+    distance_m=30000.0,
+    pace_s_per_km=None,
+    grade_adjusted_pace_s_per_km=None,
+    average_hr_bpm=150,
+    average_watts=200,
+    normalized_watts=210.0,
+    intervals_normalized_watts=210,
+    load=70.0,
+    load_source="ours",
+    intervals_load=70,
+    intervals_pace_load=None,
+    ftp_watts=250,
+    ftp_source="ours",
+    pace_load=None,
+    threshold_pace_s_per_km=None,
+    css_s_per_100m=None,
+    threshold_pace_source=None,
+    hr_load=None,
+    lthr_bpm=None,
+    max_hr_bpm=None,
+    hr_source=None,
+    hr_load_counts=None,
+    intervals_hr_load=None,
+    counts=True,
+    choice=None,
+    copies=[],
+    flags=[],
+    planned=None,
+    unplanned=True,
+    check_in=CheckInSaid(
+        effort=ACTIVITY_EFFORT,
+        effort_min=EFFORT_MIN,
+        effort_max=EFFORT_MAX,
+        feel="weak",
+        reasons=["tired", "slept_badly"],
+    ),
+)
+ACTIVITY_RESULT = MADE_UP_ACTIVITY.model_dump_json()
+ACTIVITY_NOT_ASKED = "The activity question was not asked, since the first did not hold."
+ACTIVITY_HELD = "The activity question held as the adapter expects."
+
+Scenario = Literal["brief", "sessions", "changes", "report", "activity"]
 
 # A model's name is printed only when it is made of these.
 _PLAIN_NAME = re.compile(r"[A-Za-z0-9._:-]{1,100}")
@@ -900,6 +994,7 @@ def _word(word: str) -> re.Pattern[str]:
 
 _FORTY_TWO = _alone("42")
 _THE_FACT = _alone(FACT)
+_THE_EFFORT = _alone(str(ACTIVITY_EFFORT))
 _THE_ANSWER = _word(PUZZLE_ANSWER)
 _THE_OTHERS = tuple(_word(rider) for rider in OTHER_RIDERS)
 
@@ -2223,6 +2318,86 @@ def _report_question(
     return True
 
 
+def _read_activity(answer: _Answer) -> tuple[Message, Message]:
+    """An answer of the activity question as the loop stores it, and the result of each of its
+    calls: the made-up ride for every call of `get_activity`, and the fixed error
+    for any other tool."""
+    results = [
+        ToolResult(call_id=call.id, content=ACTIVITY_RESULT, is_error=False)
+        if call.name == ACTIVITY_TOOL
+        else ToolResult(call_id=call.id, content=OTHER_THAN_THE_ACTIVITY, is_error=True)
+        for call in answer.calls
+    ]
+    return _assistant(answer), Message(role="tool", parts=tuple(results))
+
+
+def _activity_question(
+    provider: ChatProvider,
+    settings: Settings,
+    installed: Mapping[str, LoadedMethodology],
+    out: TextIO,
+    clock: Callable[[], float],
+) -> bool:
+    """The activity question: whether it held. A real tool called, a tool called twice,
+    unsupported numbers and a reply without the effort are printed and fail nothing."""
+    stable = _said("Activity", installed, out)
+    sent = _Sent(
+        instructions=stable,
+        tools=TOOLS.specs,
+        max_output_tokens=settings.coach_max_output_tokens,
+    )
+    failures: list[str] = []
+    provider_failed = False
+    answers: list[_Answer] = []
+    messages: tuple[Message, ...] = (Message(role="user", parts=(Text(ACTIVITY_QUESTION),)),)
+    number = 1
+    try:
+        while True:
+            answer = _ask(provider, sent, messages, clock)
+            answers.append(answer)
+            _report(number, answer, ACTIVITY_ANSWERED, out)
+            _timings(answer, out)
+            if not _asked_a_tool(answer) or number == ACTIVITY_CALLS:
+                break
+            messages = (*messages, *_read_activity(answer))
+            number += 1
+    except Exception as error:
+        print(f"Call {number}: failed, {_failure(error)}", file=out)
+        provider_failed = True
+    print(f"Calls made: {number}", file=out)
+    ended = not provider_failed and answers[-1].ended.stop_reason == "end"
+    read = any(call.name == ACTIVITY_TOOL for one in answers for call in one.calls)
+    reply = reply_of(one.text for one in answers)
+    supported = (
+        not unsupported_numbers(reply, instructions=stable, shown=messages) if ended else None
+    )
+    print(f"{ACTIVITY_TOOL} called: {_yes(read)}", file=out)
+    print(
+        "Tokens: input "
+        f"{sum(one.ended.usage.input_tokens for one in answers)}, output "
+        f"{sum(one.ended.usage.output_tokens for one in answers)}",
+        file=out,
+    )
+    print(f"Seconds: {sum(one.wall for one in answers):.1f}", file=out)
+    said = "not known" if supported is None else _yes(supported)
+    print(f"The reply's numbers all supported: {said}", file=out)
+    effort = _yes(bool(_THE_EFFORT.search(reply))) if ended else "not known"
+    print(f"The reply says the effort: {effort}", file=out)
+    print(f"A tool called twice in one answer: {_yes(_twice(answers))}", file=out)
+    if provider_failed:
+        failures.append("the provider failed")
+    else:
+        if not read:
+            failures.append(f"{ACTIVITY_TOOL} was not called")
+        if not ended:
+            failures.append("the last answer did not end with text")
+    if failures:
+        print(f"{NOT_AS_EXPECTED} in the activity question: {'; '.join(failures)}.", file=out)
+        return False
+    print(ACTIVITY_HELD, file=out)
+    return True
+
+
 def run_check(
     settings: Settings,
     build: Callable[[Settings], ChatProvider],
@@ -2237,7 +2412,8 @@ def run_check(
     for the `sessions` scenario, the first question, when it held the sessions question,
     and when that held the question of the week under way; for the `changes` scenario, the
     first question, and when it held the changes question; for the `report` scenario, the
-    first question, and when it held the report question;
+    first question, and when it held the report question; for the `activity` scenario, the
+    first question, and when it held the activity question;
     print what they showed to `out`, and give the exit status."""
     try:
         provider = build(settings)
@@ -2245,6 +2421,11 @@ def run_check(
         print(f"{FAILED['not_configured']}.", file=out)
         return 2
     print(f"Provider: {provider.name}, configured model {_name(settings.coach_model)}", file=out)
+    if scenario == "activity":
+        if not _first_question(provider, out, monotonic):
+            print(ACTIVITY_NOT_ASKED, file=out)
+            return 1
+        return 0 if _activity_question(provider, settings, methodologies, out, monotonic) else 1
     if scenario == "report":
         if not _first_question(provider, out, monotonic):
             print(REPORT_NOT_ASKED, file=out)
@@ -2276,19 +2457,20 @@ def main(argv: Sequence[str] = ()) -> int:
     """The check on the settings from the environment, the provider they name and the
     installed methodologies, loaded and checked as the application does, with the
     adapter's warnings let through to standard error. `--sessions` asks the sessions
-    question in place of the second and the third, `--changes` the changes question and
-    `--report` the report question."""
+    question in place of the second and the third, `--changes` the changes question,
+    `--report` the report question and `--activity` the activity question."""
     said = list(argv)
     scenarios: dict[tuple[str, ...], Scenario] = {
         (): "brief",
         ("--sessions",): "sessions",
         ("--changes",): "changes",
         ("--report",): "report",
+        ("--activity",): "activity",
     }
     scenario = scenarios.get(tuple(said))
     if scenario is None:
         print(
-            "Usage: python -m app.chat.check [--sessions | --changes | --report]",
+            "Usage: python -m app.chat.check [--sessions | --changes | --report | --activity]",
             file=sys.stderr,
         )
         return 2

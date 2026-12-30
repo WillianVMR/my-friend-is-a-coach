@@ -30,8 +30,11 @@ It needs INTERVALS_API_KEY, from the environment or from the file named with --e
 environment wins); no other line of that file is used and no other setting is read. It needs
 Garmin's key in the Mac's keychain (`app.ingestion.keychain`), which macOS may ask to allow. No
 database is opened and nothing is written, here or there: it sends nothing but reads, and the
-request for the token. It is run by a person, since it asks for real training. At most twice a
-day, since Garmin may count the requests for a token.
+request for the token. So which workouts Intervals.icu holds goes by time alone, and one it holds
+without its recording, which the server's fetch takes (`app.ingestion.garmin_take`), counts as held.
+
+It is run by a person, since it asks for real training. At most twice a day, since Garmin may count
+the requests for a token.
 
 It prints counts, yes or no, Garmin's and Intervals.icu's own names of fields, types, sources and
 kinds of file, our reader's fixed reasons, and of an error only its kind, its status and the names

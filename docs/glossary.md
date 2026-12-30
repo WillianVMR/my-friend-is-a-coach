@@ -692,9 +692,13 @@ Rules for every translator.
 | Deletions | "confirm the deletions" `B/words/catalogs/sync.yaml:11` | Exclusões | Eliminaciones | As Delete. |
 | Stored (activities) | "activities stored for this period" `B/words/catalogs/sync.yaml:7` | Salvas | Guardadas |  |
 | Wellness day | "New wellness days" `P/settings/intervalsWords.ts:58` | Dia com dados de bem-estar | Día con datos de bienestar | "Dia de bem-estar" weighed. |
-| Scheduled (a sync) | "the next scheduled sync" `P/settings/garminDoorWords.ts:49` | Programada | Programada | PT: "agendada" weighed. |
-| Let in (by Garmin) | "let in" `P/settings/garminDoorWords.ts:12` | Deixar entrar; entrada permitida | Dejar entrar; entrada permitida | "Acesso" / "acceso" weighed. |
-| Usable (an answer) | "no usable answer" `P/settings/garminDoorWords.ts:16` | Utilizável | Utilizable |  |
+| Scheduled (a fetch) | "the next scheduled fetch" `P/settings/garminDoorWords.ts:115` | Programada | Programada | PT: "agendada" weighed. |
+| Let in (by Garmin) | "let in" `P/settings/garminDoorWords.ts:13` | Deixar entrar; entrada permitida | Dejar entrar; entrada permitida | "Acesso" / "acceso" weighed. |
+| Fetch (from Garmin, the noun) | "The fetch stopped" `P/settings/garminDoorWords.ts:52` | Busca | Descarga | The noun of Fetched. ES: also in "semana de descarga", which is another thing. |
+| Fetched from Garmin (a workout) | "fetched from Garmin" `P/settings/garminDoorWords.ts:132` | Trazido do Garmin | Traído de Garmin | As Bring in, not the verb of Fetched. |
+| Access (Garmin's, given for a day) | "the access it had given" `P/settings/garminDoorWords.ts:56` | Acesso | Acceso | What Garmin gave. That the server got in is Let in. |
+| End (a key) | "The Garmin key ends on" `P/settings/garminDoorWords.ts:92` | Vencer | Vencer |  |
+| Usable (an answer) | "no usable answer" `P/settings/garminDoorWords.ts:17` | Utilizável | Utilizable |  |
 | Exported from | "exported from Garmin Connect" `P/settings/filesWords.ts:9` | Exportado do | Exportado de |  |
 | Kept (a file) | "The file itself is not kept" `P/settings/filesWords.ts:9` | Salvo | Se guarda | PT: "guardado" weighed. |
 | Waiting. (a file) | "Waiting." `P/settings/filesWords.ts:13` | Aguardando. | En espera. |  |

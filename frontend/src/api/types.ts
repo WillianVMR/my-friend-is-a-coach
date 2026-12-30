@@ -924,7 +924,36 @@ export interface GarminTryShown {
   status_code: number | null
 }
 
-/** Whether Garmin lets this server in, as the last tries found (spec 7.5). */
+/** How a fetch from Garmin ended (spec 7.8). */
+export type GarminFetchEnded =
+  | 'done'
+  | 'busy'
+  | 'out_of_time'
+  | 'rate_limited'
+  | 'unauthorized'
+  | 'unreachable'
+  | 'other'
+
+/** The newest fetch from Garmin (spec 7.8). */
+export interface GarminFetchShown {
+  /** When it began: an instant, as ISO 8601 with a time zone. */
+  at: string
+  /** Null for a run that did not end. */
+  ended: GarminFetchEnded | null
+  /** False for a run that did not end or whose list was not read: the counts say nothing. */
+  counts_known: boolean
+  /** The workouts Garmin lists, and what became of them. */
+  listed: number
+  here_already: number
+  from_garmin: number
+  unread: number
+  waiting: number
+  /** What this run alone brought: workouts, and days given a value. */
+  added: number
+  days_filled: number
+}
+
+/** Whether Garmin lets this server in (spec 7.5), and what its last fetch found (7.8). */
 export interface GarminDoor {
   /** Of `counted`, those that were given a token. */
   granted: number
@@ -932,6 +961,12 @@ export interface GarminDoor {
   counted: number
   /** The last 14, newest first. */
   tries: GarminTryShown[]
+  /** Null before the first one. */
+  fetch: GarminFetchShown | null
+  /** The last day of the Garmin key. Null when the service was not told it. */
+  key_ends: string | null
+  /** The server's verdict on that day. Null when there is nothing to warn of. */
+  key_warning: 'soon' | 'ended' | null
 }
 
 export interface SyncStatus {
@@ -965,7 +1000,7 @@ export interface SyncStatus {
    * Null otherwise; `last_error` holds its sentence either way.
    */
   refused: Deletions | null
-  /** The tries at Garmin's door. Null for all but the owner, and while no key is set. */
+  /** The tries at Garmin's door and the last fetch. Null for all but the owner, and while no key is set. */
   garmin: GarminDoor | null
 }
 

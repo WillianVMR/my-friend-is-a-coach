@@ -16,7 +16,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import ColumnElement, Engine, func, select
+from sqlalchemy import ColumnElement, Engine, and_, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.db.locks import try_lock
@@ -148,6 +148,20 @@ def to_fetch() -> tuple[ColumnElement[bool], ...]:
         Activity.deleted_at.is_(None),
         Activity.streams_fetched_at.is_(None),
         Activity.streams_error.is_(None),
+    )
+
+
+def without_recording() -> ColumnElement[bool]:
+    """Known to hold no recording: its streams were refused, or were read and none is stored.
+
+    One not asked for yet is not known to hold none. A refusal counts whatever older samples
+    are still stored. The page of an activity tells the same two states apart, `refused` and
+    `none` (`app.api.recording`); its `none` also takes in a recording with nothing to draw.
+    """
+    stored = select(ActivityStream.id).where(ActivityStream.activity_id == Activity.id)
+    return or_(
+        Activity.streams_error.is_not(None),
+        and_(Activity.streams_fetched_at.is_not(None), ~stored.correlate(Activity).exists()),
     )
 
 

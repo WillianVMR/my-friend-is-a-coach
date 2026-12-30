@@ -318,7 +318,7 @@ def test_the_coachs_panel_says_each_sentence_from_an_entry_of_its_own() -> None:
     assert len(coach.ROUTES) == 7
     assert (len(coach.EDITOR), len(coach.WRITTEN)) == (2, 10)
     assert len(coach.LABELS) == 13
-    assert len(coach.SENT) == 18
+    assert len(coach.SENT) == 19
     assert set(coach.SENTENCES) <= fixed
 
 

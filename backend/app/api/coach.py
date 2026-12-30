@@ -171,9 +171,10 @@ SENT_BY_TOOL: dict[str, str] = {
     ),
     "get_activity": (
         "When it reads an activity: its name, device, lengths, distance, average heart "
-        "rate and power, its loads and the thresholds behind them, its copies, and the "
-        "planned session it carried out with its title, length, load and class, or that "
-        "nothing planned it."
+        "rate and power, its loads and the thresholds behind them, its copies, what you said "
+        "of the workout in its check-in (the effort, how it felt and the reasons you ticked), "
+        "and the planned session it carried out with its title, length, load and class, or "
+        "that nothing planned it."
     ),
     "get_adaptation_report": (
         "When it reads a weekly adaptation report: the week judged, its load against its "
@@ -236,6 +237,8 @@ NEVER_SENT = (
     "your password or your Intervals.icu API key.",
     "Never sent: the values of your sleep, HRV and resting heart rate; only the readiness "
     "verdict worked out from them, and which of them are flagged, is sent.",
+    "Never sent: what you logged as taken during a workout and how your gut felt, and when "
+    "you answered its check-in.",
     "Not read at all yet: your heart-rate weighting.",
 )
 

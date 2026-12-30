@@ -6,7 +6,7 @@ import pytest
 from alembic import command
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
-from sqlalchemy import Engine, func, inspect, select, table, text
+from sqlalchemy import Engine, column, func, inspect, select, table, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -2851,3 +2851,180 @@ def test_migration_0051_adds_two_empty_numbers_and_its_downgrade_takes_them_back
     assert {column["name"] for column in inspect(engine).get_columns("athlete")} == columns
     assert {check["name"] for check in inspect(engine).get_check_constraints("athlete")} == checks
     assert _athlete_rows(engine) == before
+
+
+# --- migration 0052: the tables of Garmin's fetch ---------------------------------------------
+
+BEFORE_GARMIN_FETCH, GARMIN_FETCH = "0051", "0052"
+FETCH_COUNTS = (
+    "listed",
+    "here_already",
+    "from_garmin",
+    "unread",
+    "waiting",
+    "added",
+    "days_filled",
+)
+
+
+def _unread_check(engine: Engine) -> str:
+    (check,) = inspect(engine).get_check_constraints("garmin_unread")
+    return str(check["sqltext"])
+
+
+def _add_unread(engine: Engine, athlete_id: uuid.UUID, garmin_id: int, reason: str) -> None:
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "insert into garmin_unread (id, athlete_id, garmin_id, reason, tried_at) "
+                "values (:id, :athlete, :garmin, :reason, now())"
+            ),
+            {"id": uuid.uuid7(), "athlete": athlete_id, "garmin": garmin_id, "reason": reason},
+        )
+
+
+def _store_an_account(engine: Engine) -> uuid.UUID:
+    account_id = uuid.uuid7()
+    with engine.begin() as connection:
+        connection.execute(
+            text("insert into account (id, name, password_hash) values (:id, 'alice', 'made-up')"),
+            {"id": account_id},
+        )
+    return account_id
+
+
+def test_migration_0052_adds_the_two_empty_tables_of_the_fetch_and_downgrade_removes_them(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), BEFORE_GARMIN_FETCH)
+    before = set(inspect(engine).get_table_names())
+    assert not before & {"garmin_connection", "garmin_fetch"}
+
+    command.upgrade(alembic_config(migrated_database), GARMIN_FETCH)
+
+    assert set(inspect(engine).get_table_names()) == before | {"garmin_connection", "garmin_fetch"}
+
+    def columns(name: str) -> dict[str, tuple[str, bool]]:
+        return {
+            column["name"]: (column["type"].compile(dialect=engine.dialect), column["nullable"])
+            for column in inspect(engine).get_columns(name)
+        }
+
+    assert columns("garmin_connection") == {
+        "account_id": ("UUID", False),
+        "token_sealed": ("BYTEA", False),
+        "expires_at": ("TIMESTAMP WITH TIME ZONE", False),
+        "set_at": ("TIMESTAMP WITH TIME ZONE", False),
+    }
+    assert inspect(engine).get_pk_constraint("garmin_connection")["constrained_columns"] == [
+        "account_id"
+    ]
+    assert columns("garmin_fetch") == {
+        "id": ("UUID", False),
+        "account_id": ("UUID", False),
+        "began_at": ("TIMESTAMP WITH TIME ZONE", False),
+        "ended_at": ("TIMESTAMP WITH TIME ZONE", True),
+        "ended": ("TEXT", True),
+        **dict.fromkeys(FETCH_COUNTS, ("INTEGER", False)),
+        "stopped_at": ("BIGINT", True),
+    }
+    assert [index["column_names"] for index in inspect(engine).get_indexes("garmin_fetch")] == [
+        ["account_id", "began_at"]
+    ]
+    with engine.connect() as connection:
+        for name in ("garmin_connection", "garmin_fetch"):
+            assert connection.scalar(select(func.count()).select_from(table(name))) == 0
+
+    command.downgrade(alembic_config(migrated_database), BEFORE_GARMIN_FETCH)
+    assert set(inspect(engine).get_table_names()) == before
+
+
+def test_a_garmin_fetch_holds_a_known_end_and_no_count_below_zero(engine: Engine) -> None:
+    account_id = _store_an_account(engine)
+
+    def add(**values: object) -> None:
+        row = {"id": uuid.uuid7(), "account_id": account_id, "began_at": func.now(), **values}
+        fetches = table("garmin_fetch", *(column(name) for name in row))
+        with engine.begin() as connection:
+            connection.execute(fetches.insert().values(row))
+
+    add()
+    with engine.connect() as connection:
+        begun = connection.execute(text("select * from garmin_fetch")).mappings().one()
+    assert {name: begun[name] for name in FETCH_COUNTS} == dict.fromkeys(FETCH_COUNTS, 0)
+    assert begun["ended_at"] is begun["ended"] is begun["stopped_at"] is None
+
+    for ended in (
+        "done",
+        "busy",
+        "out_of_time",
+        "rate_limited",
+        "unauthorized",
+        "unreachable",
+        "other",
+    ):
+        add(ended=ended)
+    # Garmin's numbers are past 32 bits.
+    add(stopped_at=2**40)
+
+    for refused in ("stopped", ""):
+        with pytest.raises(IntegrityError, match="ck_garmin_fetch_ended"):
+            add(ended=refused)
+    for name in FETCH_COUNTS:
+        with pytest.raises(IntegrityError, match=f"ck_garmin_fetch_{name}"):
+            add(**{name: -1})
+
+
+def test_a_garmin_token_and_the_fetches_go_with_their_account(engine: Engine) -> None:
+    account_id = _store_an_account(engine)
+    keep = text(
+        "insert into garmin_connection (account_id, token_sealed, expires_at, set_at) "
+        "values (:account, 'made-up', now(), now())"
+    )
+    with engine.begin() as connection:
+        connection.execute(keep, {"account": account_id})
+        connection.execute(
+            text(
+                "insert into garmin_fetch (id, account_id, began_at) values (:id, :account, now())"
+            ),
+            {"id": uuid.uuid7(), "account": account_id},
+        )
+    with (
+        pytest.raises(IntegrityError, match="pk_garmin_connection"),
+        engine.begin() as connection,
+    ):
+        connection.execute(keep, {"account": account_id})
+
+    with engine.begin() as connection:
+        connection.execute(text("delete from account"))
+        for name in ("garmin_connection", "garmin_fetch"):
+            assert connection.scalar(select(func.count()).select_from(table(name))) == 0
+
+
+def test_two_more_reasons_leave_a_workout_unread_and_the_downgrade_forgets_only_those(
+    migrated_database: str, engine: Engine
+) -> None:
+    command.downgrade(alembic_config(migrated_database), BEFORE_GARMIN_FETCH)
+    check = _unread_check(engine)
+    athlete_id = _store_an_athlete(engine)
+    _add_unread(engine, athlete_id, 1, "damaged")
+    for reason in ("reader_fault", "not_answered"):
+        with pytest.raises(IntegrityError, match="ck_garmin_unread_reason"):
+            _add_unread(engine, athlete_id, 2, reason)
+
+    command.upgrade(alembic_config(migrated_database), GARMIN_FETCH)
+
+    _add_unread(engine, athlete_id, 2, "reader_fault")
+    _add_unread(engine, athlete_id, 3, "not_answered")
+    _add_unread(engine, athlete_id, 4, "in_the_future")
+    with pytest.raises(IntegrityError, match="ck_garmin_unread_reason"):
+        _add_unread(engine, athlete_id, 5, "something else")
+
+    command.downgrade(alembic_config(migrated_database), BEFORE_GARMIN_FETCH)
+
+    with engine.connect() as connection:
+        left = connection.execute(
+            text("select garmin_id, reason from garmin_unread order by garmin_id")
+        ).all()
+    assert [tuple(row) for row in left] == [(1, "damaged"), (4, "in_the_future")]
+    assert _unread_check(engine) == check

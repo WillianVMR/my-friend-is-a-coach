@@ -1,3 +1,4 @@
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -37,6 +38,7 @@ def clean_env(monkeypatch: pytest.MonkeyPatch) -> pytest.MonkeyPatch:
         "JOB_SECRET",
         "CREDENTIALS_KEY",
         "GARMIN_API_KEY",
+        "GARMIN_KEY_ENDS",
         "ALLOW_REMOTE_DATABASE",
         "ALLOW_INTERVALS_WRITES",
         "OWNER_NAME",
@@ -144,6 +146,26 @@ def test_the_garmin_key_is_read_stripped_and_secret(clean_env: pytest.MonkeyPatc
 @pytest.mark.parametrize("empty", ["", "  \n"])
 def test_an_empty_garmin_key_means_not_set(empty: str) -> None:
     assert make_settings(garmin_api_key=empty).garmin_api_key is None
+
+
+def test_the_day_the_garmin_key_ends_is_read_and_may_be_missing(
+    clean_env: pytest.MonkeyPatch,
+) -> None:
+    for name, value in REQUIRED_ENV.items():
+        clean_env.setenv(name, value)
+    assert settings_from_env().garmin_key_ends is None
+
+    for empty in ("", "  \n"):
+        clean_env.setenv("GARMIN_KEY_ENDS", empty)
+        assert settings_from_env().garmin_key_ends is None
+
+    clean_env.setenv("GARMIN_KEY_ENDS", "2027-03-31")
+    assert settings_from_env().garmin_key_ends == date(2027, 3, 31)
+
+
+def test_a_garmin_key_end_that_is_no_day_is_refused() -> None:
+    with pytest.raises(ValidationError, match="garmin_key_ends"):
+        make_settings(garmin_key_ends="next spring")
 
 
 JOB_SECRET = "a-job-secret-made-up-for-the-tests-0123456789"
