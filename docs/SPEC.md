@@ -2005,8 +2005,9 @@ draft card reads too (4.6).
   `benchmark.about`; "Steady at 175 W, from an FTP of 250 W.", the two numbers the server's
   `steady_w` and `ftp_w`; and the server's `why_its_ftp`, that its watts come from the FTP its
   series was started with, which may not be the FTP today. A session that is no benchmark says
-  nothing of it. They stand in place of the reason's sentence, which for an easy ride is that it
-  brings the week to its load (R767). Everything else on the page is as for any easy ride, but
+  nothing of it. They stand in place of the reason's sentence, which since the follow-up to step B4
+  (2026-12-30) is the ride's own wherever else it is said (10.1). Everything else on the page is as
+  for any easy ride, but
   for the text to be sent, whose targets are in watts (14.3).
 - **Marks** (step 12 of stage 3, 2026-12-08). Under that line the page says the
   session's marks in words, as its card does: "Changed by hand", "Locked",
@@ -10889,6 +10890,16 @@ week has a long swim. A ride's stay `REASONS`. Since step 10 of stage 3 the API
 says every session's reason through `reason_sentence`, by its sport, on Planning
 and on the page of a planned session alike (16).
 
+Since the follow-up to step B4 of the benchmark rides (2026-12-30) a benchmark ride (10.8) says a
+sentence of its own, "The benchmark ride of your series: the same watts each time.", whether Generate
+planned it or the athlete added it. The reasons stay the three: its reason is `fill`, in the plan in
+memory, in the table and in `reason.case`, and the sentence alone is chosen when read, from the
+session's template id (`is_benchmark`), by `session_reason_sentence` in `app/planner/benchmarks.py`,
+which every reader of a reason's sentence asks and which gives `reason_sentence`'s for any other
+session. So nothing stored changed and no migration came with it, and a ride planned before says the
+new sentence at once. Every other session says what it said. The athlete accepted the sentence and
+this way of doing it on 2026-12-30 (R879).
+
 Since the brick step of stage 3 a planned session also holds its place among the
 legs of its day's brick (`brick` on `PlannedSession`, from 1, or none for a session
 that is no leg, none by default); a place that is not a whole number from 1 to 3 is
@@ -13581,7 +13592,9 @@ checker's" has not been reviewed by the athlete.
   (12.1).
 - **Generate again** drops a skip like every other edit. After the planned ride was deleted or
   skipped by hand it is refused without `replace` (`ALREADY_PLANNED`), and with it plans the ride
-  again in both cases, as a new session, the engine's and not locked. Tests hold both.
+  again in both cases, as a new session, the engine's and not locked. Tests hold both. The athlete
+  accepted it on 2026-12-30, "Fine as built", and with it the Portuguese of the sentence of a ride left
+  out (R875). The answer covers those two things alone.
 - **What did not change.** The ride Generate plans is the ride the athlete adds by hand at the same
   day and start, and its published event and hash are equal; only its origin and its lock differ, the
   engine's and not locked. "Apply thresholds" leaves it on the watts of its series, and a week that
@@ -14046,7 +14059,8 @@ it, publish it or edit it, and ending the series changes no ride already in a we
   `fill`, never the long session, and of category `low`, the zone of its steady part (8.1). Its
   template id is the benchmark's and its title the file's name (`title_of`). No column marks it.
   `S-TARGET` holds each session against its own snapshot, so a ride on the series' FTP breaks no
-  rule of a week made on another, which a property holds. `S-LENGTH` passes it over, since no
+  rule of a week made on another, which a property holds. Its reason's sentence is its own (10.1).
+  `S-LENGTH` passes it over, since no
   template of the week's phase has its id, and so does `W-EVENT`'s length of a lighter day before
   a B event: the editor does not warn that its 75 minutes are more than such a day's. The athlete
   settled on 2026-12-30 that the easy rides' least is not applied to it (R770).
@@ -19187,10 +19201,15 @@ Nor, since step B4, part 2 (2026-12-30), that a recovery week left the benchmark
 result gained a field for that step, and the prompt is as it was. What changed is what a draft can
 hold: while a series runs, a draft of a recovery week not planned yet (`propose_brief`,
 `propose_sessions`) lists the ride the builder planned as one more session, in the fields a session
-always had, titled "Benchmark ride" and with an easy ride's reason. A draft of sessions gives its steps
+always had, titled "Benchmark ride". A draft of sessions gives its steps
 too, whose percents are of the series' FTP and not of the FTP `get_athlete_state` gives (R877). The
 week generated from the draft holds the same ride. The prompt says nothing of a benchmark ride (R876).
 The tools read the file of rides that ships (`store.benchmarks_read`, 10.2, R871).
+Since the follow-up to step B4 (2026-12-30) the reason the coach reads of a benchmark ride is the ride's
+own sentence (10.1), in `get_week`, `get_planned_session`, `propose_brief`'s week and
+`propose_sessions`' draft, where it was the easy rides'. The tools copy the routes' reads, so nothing of
+their shape changed: no tool, argument, description or model, nor the prompt. A draft stored before
+keeps the sentence it was stored with, and still reads.
 Nor anything of an activity's route (`GET /activities/{id}/route` and the recording's
 `route_offered`, 16; D26), which `tests/chat/tools/test_no_route.py` holds.
 One more thing of a workout's answer is told, since pull request 2 of the check-in and accepted by
@@ -22456,8 +22475,10 @@ lengths, worked out when read; `limited_by`, its case and sentence (10.2);
 ("HH:MM" on the athlete's clock), seconds, title, sport, environment, `key`,
 `level`, load and `reason` with its sentence (10.1). Since step 10 of stage 3 a
 session's sport is the bike, the run or the swim, its environment any of the five,
-its reason's sentence said of its sport (`reason_sentence`) and `limited_by`'s of
-the plan's sports (`limited_by_sentence`); and a week gains `by_sport`, each of the
+its reason's sentence said of its sport (`reason_sentence`), or a benchmark ride's
+own since 2026-12-30, whose `case` stays `fill` (10.1), here and in every answer that
+holds a session's `reason`, and `limited_by`'s of the plan's sports
+(`limited_by_sentence`); and a week gains `by_sport`, each of the
 plan's sports in the order bike, run, swim with its `seconds`, its `load` (added
 with `math.fsum`) and its `share` of the week's seconds, a fraction, 0 when the
 week has none, worked out when read from the stored sessions and listed with zeros
@@ -32498,12 +32519,36 @@ of the coach's package (`app/chat`) changed. Risks R871 to R878, and R859 and R8
 
 **What stays the athlete's:**
 
-- **The sentence in the three languages** (R875), and Planning's screen in the mock.
+- **The sentence of a ride left out in Spanish** (R875), which was not shown to them, and Planning's
+  screen in the mock. They accepted its Portuguese on 2026-12-30, and that Generate again brings back a
+  ride deleted or skipped (10.2), "Fine as built". The answer covers nothing else.
 - **The four rulings above**, and those of part 1 not reviewed (R851 to R853, R855), with what
   R857, R859 and R860 leave open.
 - **Whether a second ride in one week should be refused or warned** (R878).
 - **The numbers of the benchmarks' file**, still a proposal (9.10, R681), and the Verify of its text at
   the first publish of a ride (14.3, R682).
+
+**Follow-up to step B4: the ride says its own reason.** Built on 2026-12-30 on `benchmarks/reason`, cut
+from part 2's branch. On Planning, and in what the coach reads, a benchmark ride said the reason of any
+easy ride, "Easy riding that brings the week to its load." Asked that day, the athlete chose that it
+say its own, and accepted the sentence in the three languages and the way it is done:
+
+- English: "The benchmark ride of your series: the same watts each time."
+- Portuguese: "O pedal de referência da sua série: sempre os mesmos watts."
+- Spanish: "La sesión de referencia en bici de tu serie: siempre los mismos vatios."
+
+The stored reason stays `fill`, and the sentence is chosen when read (10.1). No migration, no
+dependency, no field, no new value of a reason, no screen changed, and nothing under
+`backend/app/chat`. The page of the ride said three sentences of its own already, in place of the
+reason's (4.1). Risks R879 and R880, and R767, R875 and R876 brought in line, in
+[`risks/fuel-benchmarks.md`](risks/fuel-benchmarks.md).
+
+- **Checks.** To be filled by the checker.
+
+**What stays the athlete's:**
+
+- **To see the sentence on a screen**: they read the three on a card (R880).
+- **Whether the coach's prompt should speak of a benchmark ride** (R876).
 
 ### Fuelling
 
