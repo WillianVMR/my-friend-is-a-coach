@@ -1,4 +1,4 @@
-"""Take a workout from Garmin, only when it is not here (spec 7.8).
+"""Take a workout from Garmin, only when it is not here with its recording (spec 7.8).
 
 `sort_out` counts what became of the workouts Garmin lists, and `wanted` answers which of
 them are worth their download, by the same rule. `take_file` stores what one file recorded,
@@ -28,6 +28,7 @@ from app.ingestion.fit import NotAnActivityFile
 from app.ingestion.garmin import ListedActivity
 from app.ingestion.origin import GARMIN
 from app.ingestion.recordings import store_recording
+from app.ingestion.streams import without_recording
 from app.ingestion.sync import hold_the_sync_lock
 
 logger = logging.getLogger("app.ingestion")
@@ -60,7 +61,7 @@ class Sorted:
 
     # The ids to download, newest first.
     wanted: tuple[int, ...]
-    # Covered by stored training.
+    # Covered by stored training that holds its recording, or may.
     here_already: int
     # Taken before, hidden or not.
     from_garmin: int
@@ -71,7 +72,10 @@ class Sorted:
 def wanted(
     session: Session, athlete_id: uuid.UUID, listed: Sequence[ListedActivity], *, now: datetime
 ) -> list[int]:
-    """The ids of the workouts to download, newest first: what `sort_out` says is wanted."""
+    """The ids of the workouts to download, newest first: what `sort_out` says is wanted.
+
+    One that is here without its recording is among them.
+    """
     return list(sort_out(session, athlete_id, listed, now=now).wanted)
 
 
@@ -83,7 +87,8 @@ def sort_out(
     Never a leg's: the file of the whole workout holds them all. One taken before is left
     out, hidden or not, and so is one whose file could not be read, and one that a stored
     activity covers: it shares enough of its time, or starts with it and shares some. An
-    activity marked deleted covers nothing.
+    activity marked deleted covers nothing, and neither does one known to hold no recording,
+    since Garmin's file has what it lacks. One whose recording was not asked for yet covers.
 
     A leg, a workout typed by hand, one with no length and one that starts too far ahead are
     in no count.
@@ -148,7 +153,8 @@ def _covered(
 ) -> Callable[[ListedActivity], bool]:
     """Whether a stored activity covers one of these, whatever its sport.
 
-    It shares enough of its time, or starts within `MAX_START_GAP` of it and shares some.
+    It shares enough of its time, or starts within `MAX_START_GAP` of it and shares some. One
+    known to hold no recording covers nothing (`streams.without_recording`).
     """
     # Nothing that starts further from them than the longest of them lasts can cover one.
     reach = max(timedelta(seconds=one.elapsed_seconds or 0) for one in parts) + MAX_START_GAP
@@ -156,6 +162,7 @@ def _covered(
         select(Activity.start_time, Activity.elapsed_seconds, Activity.moving_seconds).where(
             Activity.athlete_id == athlete_id,
             Activity.deleted_at.is_(None),
+            ~without_recording(),
             Activity.start_time >= min(one.start for one in parts) - reach,
             Activity.start_time <= max(one.start for one in parts) + reach,
         )

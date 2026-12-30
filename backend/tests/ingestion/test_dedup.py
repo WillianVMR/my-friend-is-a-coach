@@ -2,12 +2,29 @@
 
 import itertools
 import uuid
+from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
+import pytest
 from hypothesis import given
 from hypothesis import strategies as st
+from sqlalchemy import Engine, select, update
+from sqlalchemy.orm import Session
 
-from app.ingestion.dedup import Recording, Verdict, find_duplicates, share_enough
+from app.db.models import Activity
+from app.ingestion.dedup import (
+    Recording,
+    Verdict,
+    find_duplicates,
+    mark_duplicates,
+    share_enough,
+)
+from app.ingestion.fit import Recording as FileRecording
+from app.ingestion.origin import FILE, INTERVALS
+from tests.ingestion.fit_files import run
+from tests.ingestion.test_recordings import an_athlete, store, the_one
 
 START = datetime(2026, 11, 21, 10, 0, tzinfo=UTC)
 HOUR = 3600
@@ -26,6 +43,7 @@ def recording(
     intervals: bool = True,
     alone: bool = False,
     preferred_after: float | None = None,
+    holds_one: bool = True,
 ) -> Recording:
     """A recording that starts `starts_after` seconds into the test hour."""
     return Recording(
@@ -42,6 +60,7 @@ def recording(
         preferred_at=(
             None if preferred_after is None else START + timedelta(seconds=preferred_after)
         ),
+        recording=holds_one,
     )
 
 
@@ -266,6 +285,39 @@ def test_with_nothing_to_tell_them_apart_the_first_one_stored_wins() -> None:
     assert canonical(find_duplicates([recording(2), recording(1)])) == {1}
 
 
+# What the copy without a recording has over the one with it, each enough to be the one that
+# counts between two copies that both hold a recording.
+BETTER: dict[str, tuple[dict[str, Any], dict[str, Any]]] = {
+    "trainer power": ({"trainer_power": True}, {}),
+    "heart rate": ({}, {"heart_rate": False}),
+    "from Intervals.icu": ({}, {"intervals": False}),
+    "longer": ({"seconds": HOUR + 200}, {}),
+    "arrived earlier": ({}, {"arrived_after": 900}),
+    "all of them": (
+        {"trainer_power": True, "seconds": HOUR + 200},
+        {"heart_rate": False, "intervals": False, "arrived_after": 900},
+    ),
+}
+
+
+@pytest.mark.parametrize(("lacking", "holding"), BETTER.values(), ids=BETTER.keys())
+def test_a_copy_with_a_recording_wins_over_one_without_whatever_else_that_one_has(
+    lacking: dict[str, Any], holding: dict[str, Any]
+) -> None:
+    # Stored last, so between two that hold a recording only what it has over the other wins.
+    without, with_one = recording(2, **lacking), recording(1, **holding)
+    assert canonical(find_duplicates([without, with_one])) == {2}
+
+    assert canonical(find_duplicates([replace(without, recording=False), with_one])) == {1}
+
+
+def test_two_copies_without_a_recording_are_ranked_as_two_with_one() -> None:
+    upload = recording(1, seconds=HOUR + 1, intervals=False, holds_one=False)
+    copy = recording(2, arrived_after=900, holds_one=False)
+
+    assert canonical(find_duplicates([upload, copy])) == {2}
+
+
 # --- groups ---------------------------------------------------------------------------------
 
 
@@ -378,6 +430,13 @@ def test_between_two_chosen_recordings_the_later_choice_counts() -> None:
     assert canonical(find_duplicates([second, first])) == {2}
 
 
+def test_a_chosen_copy_counts_though_it_holds_no_recording() -> None:
+    upload = recording(1, trainer_power=True, intervals=False)
+    chosen = recording(2, starts_after=28, holds_one=False, preferred_after=HOUR)
+
+    assert canonical(find_duplicates([upload, chosen])) == {2}
+
+
 def test_a_choice_on_a_recording_with_no_copy_changes_nothing() -> None:
     lone = recording(1, preferred_after=10)
 
@@ -409,10 +468,13 @@ def the_preference_before_uploads(one: Recording) -> tuple[object, ...]:
 
 
 @st.composite
-def recordings_of_intervals(draw: st.DrawFn) -> list[Recording]:
-    """Up to six recordings of Intervals.icu's of one morning, close enough to be copies."""
+def recordings_of_intervals(draw: st.DrawFn, *, uploads: bool = False) -> list[Recording]:
+    """Up to six recordings of Intervals.icu's of one morning, close enough to be copies.
+
+    With `uploads`, drawn last, any of them may have come another way.
+    """
     minutes = st.integers(0, 12).map(lambda count: count * 60)
-    return [
+    drawn = [
         recording(
             number,
             starts_after=draw(minutes),
@@ -426,10 +488,19 @@ def recordings_of_intervals(draw: st.DrawFn) -> list[Recording]:
         )
         for number in range(1, draw(st.integers(0, 6)) + 1)
     ]
+    if uploads:
+        drawn = [replace(one, intervals=draw(st.booleans())) for one in drawn]
+    return drawn
 
 
 @given(recordings_of_intervals())
 def test_with_no_upload_the_copy_that_counts_is_the_one_of_before(drawn: list[Recording]) -> None:
+    assert_the_copies_that_count_are_the_first_by(the_preference_before_uploads, drawn)
+
+
+def assert_the_copies_that_count_are_the_first_by(
+    preference: Callable[[Recording], tuple[Any, ...]], drawn: list[Recording]
+) -> None:
     """The groups never read the preference, so the copy that counts is all there is to hold."""
     verdicts = find_duplicates(drawn)
 
@@ -437,5 +508,120 @@ def test_with_no_upload_the_copy_that_counts_is_the_one_of_before(drawn: list[Re
     for one in drawn:
         groups.setdefault(verdicts[one.id].group_id, []).append(one)
     counting = {one.id for one in groups.pop(None, [])}
-    counting |= {min(copies, key=the_preference_before_uploads).id for copies in groups.values()}
+    counting |= {min(copies, key=preference).id for copies in groups.values()}
     assert {one for one, verdict in verdicts.items() if verdict.is_canonical} == counting
+
+
+# --- what a copy without a recording did not change -------------------------------------------
+
+
+def the_preference_between_recordings(one: Recording) -> tuple[Any, ...]:
+    """The order of preference between copies that all hold a recording."""
+    chosen = one.preferred_at
+    return (
+        chosen is None,
+        -chosen.timestamp() if chosen is not None else 0.0,
+        not one.trainer_power,
+        not one.heart_rate,
+        not one.intervals,
+        -(one.seconds or 0),
+        one.arrived or datetime.max.replace(tzinfo=UTC),
+        one.id,
+    )
+
+
+def without_the_field(one: Recording) -> Recording:
+    """The same, made by one that says nothing of whether it holds a recording."""
+    return Recording(
+        id=one.id,
+        sport=one.sport,
+        type=one.type,
+        start=one.start,
+        seconds=one.seconds,
+        trainer_power=one.trainer_power,
+        heart_rate=one.heart_rate,
+        arrived=one.arrived,
+        intervals=one.intervals,
+        alone=one.alone,
+        preferred_at=one.preferred_at,
+    )
+
+
+@given(recordings_of_intervals(uploads=True))
+def test_with_a_recording_in_every_copy_or_in_none_the_order_is_the_one_of_before(
+    drawn: list[Recording],
+) -> None:
+    every = [replace(one, recording=True) for one in drawn]
+    none = [replace(one, recording=False) for one in drawn]
+
+    assert find_duplicates(every) == find_duplicates([without_the_field(one) for one in drawn])
+    assert find_duplicates(every) == find_duplicates(none)
+    assert_the_copies_that_count_are_the_first_by(the_preference_between_recordings, every)
+
+
+# --- the copies marked --------------------------------------------------------------------------
+
+
+NOW = datetime(2026, 11, 22, 15, 0, tzinfo=UTC)
+
+
+def an_upload_and_its_copy(engine: Engine, **streams: Any) -> uuid.UUID:
+    """A run uploaded, and Intervals.icu's copy of the same time. The athlete's id."""
+    athlete_id = an_athlete(engine)
+    uploaded: FileRecording = the_one(run())
+    store(engine, athlete_id, uploaded)
+    with Session(engine) as session, session.begin():
+        session.add(
+            Activity(
+                athlete_id=athlete_id,
+                origin=INTERVALS,
+                intervals_id="i900001",
+                sport=uploaded.sport,
+                type=uploaded.type,
+                start_time=uploaded.start,
+                local_date=uploaded.local_date,
+                elapsed_seconds=uploaded.elapsed_seconds,
+                average_heartrate=uploaded.average_heart_rate,
+                raw={},
+                **streams,
+            )
+        )
+    return athlete_id
+
+
+def counting_after_a_pass(engine: Engine, athlete_id: uuid.UUID) -> list[str]:
+    """Where the copy that counts is from, with the two in one group."""
+    with Session(engine) as session, session.begin():
+        mark_duplicates(session, athlete_id)
+    with Session(engine) as session:
+        both = session.scalars(select(Activity)).all()
+    assert len(both) == 2
+    assert len({one.dedup_group_id for one in both} - {None}) == 1
+    return [one.origin for one in both if one.is_canonical]
+
+
+@pytest.mark.db
+@pytest.mark.parametrize(
+    "streams",
+    [{"streams_error": "HTTP 404"}, {"streams_fetched_at": NOW}],
+    ids=["refused", "read and empty"],
+)
+def test_an_upload_counts_beside_a_copy_of_intervals_without_its_recording(
+    engine: Engine, streams: dict[str, Any]
+) -> None:
+    assert counting_after_a_pass(engine, an_upload_and_its_copy(engine, **streams)) == [FILE]
+
+
+@pytest.mark.db
+def test_a_copy_whose_recording_was_not_asked_for_yet_counts_until_it_is_refused(
+    engine: Engine,
+) -> None:
+    athlete_id = an_upload_and_its_copy(engine)
+    assert counting_after_a_pass(engine, athlete_id) == [INTERVALS]
+
+    with engine.begin() as connection:
+        connection.execute(
+            update(Activity).where(Activity.origin == INTERVALS).values(streams_error="HTTP 404")
+        )
+
+    assert counting_after_a_pass(engine, athlete_id) == [FILE]

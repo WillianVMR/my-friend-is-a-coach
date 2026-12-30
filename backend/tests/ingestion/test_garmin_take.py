@@ -34,6 +34,7 @@ from app.ingestion.garmin_take import (
     wanted,
 )
 from app.ingestion.origin import FILE, GARMIN, INTERVALS, Origin
+from app.ingestion.streams import store_channels
 from tests.chat.tools.world import every_row
 from tests.ingestion.fit_files import (
     FILE_TYPES,
@@ -79,9 +80,13 @@ def add(
     seconds: int | None = HOUR,
     *,
     origin: Origin = INTERVALS,
+    samples: bool = True,
     **values: Any,
 ) -> uuid.UUID:
-    """One stored activity, an hour of riding at Intervals.icu unless told otherwise."""
+    """One stored activity, an hour of riding at Intervals.icu unless told otherwise.
+
+    It holds its recording, as little of one as there can be, unless `samples` is False.
+    """
     number = next(_numbers)
     named = {"intervals_id": f"i{number}"} if origin == INTERVALS else {"origin_id": f"{number}:1"}
     with Session(engine) as stored, stored.begin():
@@ -102,6 +107,8 @@ def add(
         )
         stored.add(row)
         stored.flush()
+        if samples:
+            store_channels(stored, row, {"time": [0.0, 1.0]})
         return row.id
 
 
@@ -385,6 +392,55 @@ def test_what_another_athlete_holds_leaves_nothing_out(
     assert sorted(ask(engine, athlete_id, *workouts)) == [900001, 900002, 900003]
 
 
+# --- a stored one without its recording ----------------------------------------------------------
+
+
+# What Intervals.icu's copy says of its streams.
+REFUSED: dict[str, Any] = {
+    "streams_error": "HTTP 404",
+    "streams_fetched_at": None,
+    "samples": False,
+}
+READ_AND_EMPTY: dict[str, Any] = {"samples": False}
+NOT_ASKED_FOR: dict[str, Any] = {"streams_fetched_at": None, "samples": False}
+HOLDS_ONE: dict[str, Any] = {}
+
+
+@pytest.mark.parametrize("theirs", [REFUSED, READ_AND_EMPTY], ids=["refused", "empty"])
+@pytest.mark.parametrize("minutes_after", [0, 6], ids=["starts with it", "shares its time"])
+def test_a_stored_one_known_to_hold_no_recording_covers_nothing(
+    engine: Engine, athlete_id: uuid.UUID, theirs: dict[str, Any], minutes_after: int
+) -> None:
+    add(engine, athlete_id, START + timedelta(minutes=minutes_after), **theirs)
+
+    with Session(engine) as stored:
+        assert sort_out(stored, athlete_id, [listed()], now=NOW) == Sorted((900001,), 0, 0, 0)
+
+
+@pytest.mark.parametrize(
+    ("origin", "theirs"),
+    [(INTERVALS, NOT_ASKED_FOR), (INTERVALS, HOLDS_ONE), (FILE, HOLDS_ONE)],
+    ids=["not asked for yet", "holds one", "an upload"],
+)
+def test_a_stored_one_that_holds_its_recording_or_may_covers_the_workout(
+    engine: Engine, athlete_id: uuid.UUID, origin: Origin, theirs: dict[str, Any]
+) -> None:
+    add(engine, athlete_id, origin=origin, **theirs)
+
+    with Session(engine) as stored:
+        assert sort_out(stored, athlete_id, [listed()], now=NOW) == Sorted((), 1, 0, 0)
+
+
+def test_one_that_holds_its_recording_covers_beside_one_that_does_not(
+    engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    add(engine, athlete_id, **REFUSED)
+    add(engine, athlete_id, origin=FILE)
+
+    with Session(engine) as stored:
+        assert sort_out(stored, athlete_id, [listed()], now=NOW) == Sorted((), 1, 0, 0)
+
+
 # --- a workout of several sports -----------------------------------------------------------------
 
 
@@ -416,6 +472,16 @@ def test_a_leg_that_is_missing_brings_the_whole_workout_by_its_own_id(
     add(engine, athlete_id, seconds=3 * HOUR)
 
     assert ask(engine, athlete_id, *brick()) == [10]
+
+
+def test_a_leg_here_without_its_recording_brings_the_whole_workout(
+    engine: Engine, athlete_id: uuid.UUID
+) -> None:
+    add(engine, athlete_id, seconds=3 * HOUR)
+    add(engine, athlete_id, RUN_STARTS, 25 * MINUTE, **REFUSED)
+
+    with Session(engine) as stored:
+        assert sort_out(stored, athlete_id, brick(), now=NOW) == Sorted((10,), 0, 0, 0)
 
 
 @pytest.mark.parametrize(("minutes_after", "answer"), [(2, []), (6, [10])])

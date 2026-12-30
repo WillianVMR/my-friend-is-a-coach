@@ -260,6 +260,39 @@ def test_a_run_lists_fills_the_days_takes_the_files_and_writes_its_counts(
     }
 
 
+def test_a_workout_here_without_its_recording_is_fetched_and_garmins_copy_counts(
+    engine: Engine, athlete_id: uuid.UUID, garmin: FakeGarmin, run: Run
+) -> None:
+    start = NOW - DAY
+    rides(garmin, 1, newest=start)
+    with Session(engine) as stored, stored.begin():
+        stored.add(
+            Activity(
+                athlete_id=athlete_id,
+                origin=INTERVALS,
+                intervals_id="i1",
+                sport="bike",
+                type="Ride",
+                start_time=start,
+                local_date=TODAY - DAY,
+                elapsed_seconds=LASTS,
+                average_heartrate=140,
+                streams_error="HTTP 404",
+                raw={},
+            )
+        )
+
+    assert run() == "done"
+
+    assert files(garmin) == [1]
+    (row,) = runs(engine)
+    assert counts(row) == {"listed": 1, "from_garmin": 1, "added": 1}
+    with Session(engine) as stored:
+        both = {one.origin: one for one in stored.scalars(select(Activity))}
+    assert {origin: one.counts for origin, one in both.items()} == {GARMIN: True, INTERVALS: False}
+    assert both[GARMIN].dedup_group_id == both[INTERVALS].dedup_group_id is not None
+
+
 def test_the_14_days_end_today_on_the_athletes_calendar(
     engine: Engine, garmin: FakeGarmin, run: Run
 ) -> None:

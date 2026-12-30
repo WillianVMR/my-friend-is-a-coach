@@ -13,11 +13,19 @@ from app.db.locks import wait_for_lock
 from app.db.models import Activity, ActivityStream
 from app.ingestion.encoding import decode_samples
 from app.ingestion.intervals import IntervalsClient, IntervalsUnavailable
-from app.ingestion.streams import StreamsAlreadyRunning, StreamsResult, fetch_missing_streams
+from app.ingestion.streams import (
+    StreamsAlreadyRunning,
+    StreamsResult,
+    fetch_missing_streams,
+    without_recording,
+)
 from app.ingestion.sync import reconcile
 from tests.accounts import whose
 from tests.ingestion import payloads
 from tests.ingestion.fake import FakeIntervals
+from tests.ingestion.fit_files import run
+from tests.ingestion.test_recordings import store as store_upload
+from tests.ingestion.test_recordings import the_one
 from tests.ingestion.uploads import add_upload
 
 pytestmark = pytest.mark.db
@@ -435,3 +443,84 @@ def test_an_empty_reply_keeps_the_stored_channels(
     assert after == before
     # Read, so it is not asked about again.
     assert activity(engine, TRAINER_RIDE).streams_fetched_at == LATER
+
+
+# --- known to hold no recording -------------------------------------------------------------------
+
+
+def known_to_hold_none(engine: Engine) -> bool:
+    """What the condition says of the one activity there is, as a column and as a filter alike."""
+    with Session(engine) as session:
+        said = session.scalars(select(without_recording().label("none"))).one()
+        kept = session.scalars(select(Activity.id).where(without_recording())).all()
+        left = session.scalars(select(Activity.id).where(~without_recording())).all()
+    assert (len(kept), len(left)) == ((1, 0) if said else (0, 1))
+    return said
+
+
+def test_a_recording_not_asked_for_yet_is_not_known_to_be_missing(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    store(engine, client, server, [payloads.TRAINER_RIDE])
+
+    assert not known_to_hold_none(engine)
+
+
+def test_a_recording_that_was_read_is_held(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    store(engine, client, server, [payloads.TRAINER_RIDE])
+    server.reply([{"type": "time", "data": [0, 1, 2]}])
+    fetch(engine, client)
+
+    assert set(stream_rows(engine, TRAINER_RIDE)) == {"time"}
+    assert not known_to_hold_none(engine)
+
+
+def test_a_recording_read_and_empty_is_none(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    store(engine, client, server, [payloads.TRAINER_RIDE])
+    server.reply([])
+    fetch(engine, client)
+
+    assert known_to_hold_none(engine)
+
+
+def test_a_recording_that_was_refused_is_none(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    store(engine, client, server, [payloads.TRAINER_RIDE])
+    server.reply(status=404, text="gone")
+    fetch(engine, client)
+
+    assert known_to_hold_none(engine)
+
+
+def test_a_refusal_counts_whatever_older_samples_are_stored(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    store(engine, client, server, [payloads.TRAINER_RIDE])
+    server.reply(payloads.TRAINER_RIDE_STREAMS)
+    fetch(engine, client)
+    with engine.begin() as connection:
+        # What the sync does when the activity itself changed.
+        connection.execute(update(Activity).values(streams_fetched_at=None))
+    assert not known_to_hold_none(engine)
+
+    server.reply(status=404, text="gone")
+    fetch(engine, client)
+
+    assert len(stream_rows(engine, TRAINER_RIDE)) == 7
+    assert known_to_hold_none(engine)
+
+
+def test_an_upload_holds_its_recording(
+    engine: Engine, client: IntervalsClient, server: FakeIntervals
+) -> None:
+    store(engine, client, server, [])
+    athlete_id = whose(engine)
+    assert athlete_id is not None
+    store_upload(engine, athlete_id, the_one(run()))
+
+    assert not known_to_hold_none(engine)
