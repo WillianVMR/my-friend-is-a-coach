@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
 import { afterEach, beforeEach, expect, vi } from 'vitest'
+import { forgetTheVersionInATest } from '../api/version'
 import { takeUnexpectedRequests } from './backend'
 import { onlyEnglish } from './language'
 import { installViewport } from './viewport'
@@ -10,6 +11,8 @@ beforeEach(() => {
   installViewport()
   // In English, with nothing else offered, unless the test says so.
   onlyEnglish()
+  // As a page just loaded: no newer version seen, none looked for.
+  forgetTheVersionInATest()
 })
 
 afterEach(() => {

@@ -9,6 +9,7 @@ import {
 } from 'vitest'
 import type {
   ActivityDetail,
+  ActivityRoute,
   ClimbRow,
   PlannedSessionDetail,
   Recording,
@@ -417,5 +418,55 @@ describe('the climbs of a recording of the mock', () => {
       agrees(ride)
       agrees(run)
     }
+  })
+})
+
+describe('the route', () => {
+  function routeAt(named: string, scene = '') {
+    const { activity, recording, page } = open(named, scene)
+    const path = `/api/v1/activities/${activity.id}/route`
+    return { activity, recording, route: read<ActivityRoute>(path, page) }
+  }
+
+  it.each(['key-ride', 'steady-ride'])(
+    'of %s is of a virtual road, with nothing of climbs',
+    (named) => {
+      const { activity, recording, route } = routeAt(named)
+
+      expect([activity.type, activity.indoor]).toEqual(['VirtualRide', true])
+      expect([recording.route_offered, recording.altitude]).toEqual([
+        true,
+        null,
+      ])
+      expect([route.state, route.virtual]).toEqual(['drawn', true])
+      expect([route.shares_the_points, route.climbs]).toEqual([true, null])
+      expect(route.east_m).toHaveLength(recording.seconds.length)
+      // Its world has no map.
+      expect([route.latitude_deg, route.longitude_deg]).toEqual([null, null])
+    },
+  )
+
+  it.each(['long-ride', 'key-run'])('of %s is of a real road', (named) => {
+    const { recording, route } = routeAt(named)
+
+    expect(recording.route_offered).toBe(true)
+    expect([route.state, route.virtual]).toEqual(['drawn', false])
+    const holes = (values: (number | null)[]) =>
+      values.map((one) => one === null)
+    for (const [degrees, metres, corner] of [
+      [route.latitude_deg!, route.north_m, 30],
+      [route.longitude_deg!, route.east_m, -40],
+    ] as const) {
+      expect(holes(degrees)).toEqual(holes(metres))
+      // At sea, whoever looks at it.
+      expect(Math.min(...degrees.filter((one) => one !== null))).toBe(corner)
+    }
+  })
+
+  it('is not offered in a pool', () => {
+    const { recording, route } = routeAt('key-swim')
+
+    expect(recording.route_offered).toBe(false)
+    expect([route.state, route.virtual]).toEqual(['indoors', false])
   })
 })

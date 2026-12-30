@@ -154,6 +154,9 @@ it. On the login page every password is accepted but `wrong`.
 
 `?language=pt`, `?language=es` or `?language=en` in the address starts the mock in that language.
 
+`?version=new` on any page shows the notice that a new version is out. The mock never looks for
+one, and Reload with the same address shows the notice again.
+
 What the rides show on **Settings** has a scene for each state, chosen in the
 address: <http://localhost:5174/settings?rides=below>. Without one, a new FTP is
 proposed.

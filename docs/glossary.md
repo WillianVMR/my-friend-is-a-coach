@@ -193,9 +193,12 @@ Rules for every translator.
 | Height gained | "Height gained" `P/calendar/recordingWords.ts:229` | Ganho de altitude | Desnivel | From a climb's start to its top. |
 | Gradient | "Gradient" `P/calendar/recordingWords.ts:230` | Inclinação | Pendiente | Of a climb, an average: "inclinação média" / "pendiente media" in a sentence. Also at one point of a recording, where it is no average of a climb. |
 | Height gained per hour | "Height gained per hour" `P/calendar/recordingWords.ts:232` | Ganho de altitude por hora | Desnivel por hora | Follows Height gained. In m/h. |
-| Route | "Route" `P/calendar/recordingWords.ts:336` | Percurso | Recorrido | The line of a workout outdoors, a shape with no map. |
+| Route | "Route" `P/calendar/recordingWords.ts:336` | Percurso | Recorrido | The line of a workout outdoors, on a map, or on a virtual road, a shape with no map. |
+| Map (of a route) | "The route on a map" `P/calendar/recordingWords.ts:355` | Mapa | Mapa | OpenStreetMap's, under the line. Its "pictures", never "tiles": "imagens" / "imágenes". |
+| Zoom in / Zoom out | "Zoom in" `P/calendar/recordingWords.ts:358` | Aproximar / Afastar | Acercar / Alejar | The names of the map's two buttons. |
 | Start (of a route) | "Start" `P/calendar/recordingWords.ts:337` | Início | Inicio | Beside its mark on the line. As Start of a session. |
 | Finish (of a route) | "Finish" `P/calendar/recordingWords.ts:338` | Fim | Fin | Beside its mark on the line. As End of a window. |
+| Virtual road (of a route) | "The road is a virtual one" `P/calendar/recordingWords.ts:349` | Percurso virtual | Recorrido virtual | Zwift's and others'. The road is the route here, as in Altitude profile. |
 | Worked out again (a load) | "is worked out again" `P/settings/thresholdsSectionWords.tsx:198` | Recalculada | Se vuelve a calcular | "Calculada de novo" / "recalculada" weighed. |
 | Constant (of a load) | "The constant of the heart-rate load" `P/settings/profileWords.ts:19` | Constante | Constante |  |
 | Beats per minute | "beats per minute" `B/words/catalogs/thresholds.yaml:11` | Batimentos por minuto | Latidos por minuto | In a sentence and in a field's name; beside a figure the unit is bpm. As Beats. |
@@ -764,6 +767,7 @@ Rules for every translator.
 | Undo / Revert | "Undo" `P/planning/HistoryPart.tsx:181` | Desfazer / Reverter | Deshacer / Revertir | Two words on purpose: Undo is for the newest change. |
 | Save / Cancel / Close | "Save" `P/settings/EventForm.tsx:295` | Salvar / Cancelar / Fechar | Guardar / Cancelar / Cerrar |  |
 | The page starts again (when a language is saved) | "starts the page again" `P/settings/languageWords.ts:10` | A página recomeça | La página vuelve a empezar | **?** "Recarrega" / "se recarga" weighed: the page is not loaded again. |
+| A new version (of the application) is out / Reload | "A new version is out." `S/layout/frameWords.ts:15` | Saiu uma versão nova / Recarregar | Hay una versión nueva / Recargar | Here the page is loaded again, so "recarregar" is the word. |
 | Log in / Log out | "Log out" `S/layout/AppShell.tsx:86` | Entrar / Sair | Iniciar sesión / Cerrar sesión |  |
 | Ask the coach about this | "Ask the coach about this" `S/layout/coach/AskAboutThis.tsx:6` | Perguntar ao treinador sobre isto | Preguntar al entrenador sobre esto |  |
 | Account | "no API key is set for this account" `B/api/intervals.py:31` | Conta | Cuenta |  |

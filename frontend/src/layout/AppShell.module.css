@@ -122,9 +122,12 @@
 }
 
 .main {
+  /* The blank band above a screen's title, where a new version is said (NewVersion.module.css). */
+  --space-above: 1.75rem;
+  position: relative;
   max-width: 72rem;
   margin: 0 auto;
-  padding: 1.75rem 1.25rem
+  padding: var(--space-above) 1.25rem
     calc(var(--bar-height) + env(safe-area-inset-bottom) + 2rem);
 }
 
@@ -166,7 +169,8 @@
   }
 
   .main {
-    padding: 2.5rem 2rem 4rem;
+    --space-above: 2.5rem;
+    padding: var(--space-above) 2rem 4rem;
   }
 }
 

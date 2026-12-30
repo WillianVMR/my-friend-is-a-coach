@@ -259,7 +259,7 @@ const panel = () => {
 }
 const box = () => screen.getByRole('textbox', { name: 'Message to the coach' })
 /** The live region the finished reply is given to, beside the panel. */
-const heardRegion = () => document.querySelector('[aria-live="polite"]')
+const heardRegion = () => document.querySelector('main ~ [aria-live="polite"]')
 const statusLine = () => within(panel()).getByRole('status')
 /**
  * The coach's replies in the panel after the one stored reply of ANSWERED, in

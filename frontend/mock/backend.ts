@@ -4123,9 +4123,13 @@ function conditionsLog(
  *   /calendar/activity/key-run                      out and back, with its climbs
  *   /calendar/activity/long-ride?recording=flat     the loop with no climb
  *   /calendar/activity/long-ride?route=apart        the loop with no dot and no climb
+ *   /calendar/activity/long-ride?route=no-tiles     the map with none of its pictures
  *   /calendar/activity/long-ride?route=none         no positions: the server's sentence
  *   /calendar/activity/long-ride?route=away         Intervals.icu could not be reached
- *   /calendar/activity/key-ride                     indoors: no button
+ *   /calendar/activity/key-ride                     a virtual road: a figure of eight
+ *                                                   with no map, and the sentence that
+ *                                                   says so
+ *   /calendar/activity/key-swim                     in a pool: no button
  */
 const RECORDING_SCENES = [
   'drawn',
@@ -4856,7 +4860,10 @@ function recording(
         { heart, power, speed: run ? ran : null },
         detail.flags,
       ),
-    route_offered: hilly && way !== null && detail.origin === 'intervals',
+    route_offered:
+      (hilly || onAVirtualRoad(detail)) &&
+      way !== null &&
+      detail.origin === 'intervals',
   }
 }
 
@@ -4868,12 +4875,14 @@ function recording(
  * `/calendar/activity/long-ride?route=none`; it is read like `rides=` and goes
  * with any of the other scenes. The addresses are listed above `RECORDING_SCENES`.
  *
- *   (none)   the line, on the points of the charts
+ *   (none)   the line, on the points of the charts; of a virtual road on a
+ *            virtual ride, as `/calendar/activity/key-ride`
  *   none     the recording holds no positions
  *   away     Intervals.icu could not be reached
  *   apart    the line on points of its own: no dot and no climbs
+ *   no-tiles the map's pictures do not come: the line on the empty frame
  */
-const ROUTE_SCENES = ['drawn', 'none', 'away', 'apart'] as const
+const ROUTE_SCENES = ['drawn', 'none', 'away', 'apart', 'no-tiles'] as const
 type RouteScene = (typeof ROUTE_SCENES)[number]
 
 function routeSceneOf(referer: string | undefined): RouteScene {
@@ -4901,20 +4910,34 @@ const routeNotDrawn = (state: keyof typeof NO_ROUTE): ActivityRoute => ({
   point_seconds: 1,
   east_m: [],
   north_m: [],
+  latitude_deg: null,
+  longitude_deg: null,
   width_m: null,
   height_m: null,
   first_point: null,
   last_point: null,
   shares_the_points: false,
   climbs: null,
+  virtual: false,
 })
 
+/** As the server tells it, by the type alone. */
+const onAVirtualRoad = (detail: ActivityDetail) =>
+  detail.type?.startsWith('Virtual') === true
+
+type Road = 'loop' | 'out and back' | 'virtual'
+
 /**
- * An invented shape `share` of the way along: a lopsided loop for a ride, and
- * for a run a bending way out and the same way back. Of no place, in no unit.
+ * An invented shape `share` of the way along: a lopsided loop for a ride, a
+ * bending way out and the same way back for a run, and a figure of eight on a
+ * virtual road. Of no place, in no unit.
  */
-function placeAt(share: number, run: boolean): { east: number; north: number } {
-  if (run) {
+function placeAt(share: number, road: Road): { east: number; north: number } {
+  if (road === 'virtual') {
+    const angle = share * 2 * Math.PI
+    return { east: 1.7 * Math.sin(angle), north: 0.8 * Math.sin(2 * angle) }
+  }
+  if (road === 'out and back') {
     const out = 1 - Math.abs(1 - 2 * share)
     return {
       east: out + 0.03 * Math.sin(out * 9),
@@ -4929,6 +4952,29 @@ function placeAt(share: number, run: boolean): { east: number; north: number } {
   }
 }
 
+/** The corner of every invented route on a road: a made-up place in the open sea. */
+const AT_SEA = { latitude: 30, longitude: -40 }
+const METRES_A_DEGREE = 111_195
+
+/** So many metres from there, a degree being `share` as long as on the equator. */
+const degrees = (metres: number | null, from: number, share: number) =>
+  mapNull(metres, (one) =>
+    Number((from + one / (METRES_A_DEGREE * share)).toFixed(5)),
+  )
+
+/**
+ * A tile of the map: a plain grid with its place written on it, so that no look
+ * at the mock asks OpenStreetMap for anything (`src/pages/calendar/tiles.ts`).
+ */
+const A_TILE = /^\/mock-tiles\/(\d+)\/(-?\d+)\/(-?\d+)\.svg$/
+const tile = (zoom: string, x: string, y: string) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256">` +
+  `<rect width="256" height="256" fill="#dbe7ec"/>` +
+  `<path d="M0 .5H256M.5 0V256" stroke="#9fb0b7"/>` +
+  `<path d="M0 128H256M128 0V256" stroke="#c3d2d8"/>` +
+  `<text x="8" y="20" font-family="sans-serif" font-size="12" fill="#4a5f67">${zoom}/${x}/${y}</text>` +
+  `</svg>`
+
 /** The part of a ride's points that hold no position, as shares of them all. */
 const ROUTE_HOLE = { from: 0.8, to: 0.83 }
 
@@ -4939,20 +4985,27 @@ function routeOf(
   scene: RouteScene,
 ): ActivityRoute {
   if (detail.origin !== 'intervals') return routeNotDrawn('not_from_intervals')
-  if (detail.indoor === true) return routeNotDrawn('indoors')
+  const virtual = onAVirtualRoad(detail)
+  if (!virtual && (detail.indoor === true || detail.type === 'Swim'))
+    return routeNotDrawn('indoors')
   const { distance_m: reached } = recorded
   if (scene === 'none' || reached === null) return routeNotDrawn('none')
-  const run = detail.sport === 'run'
+  const road: Road = virtual
+    ? 'virtual'
+    : detail.sport === 'run'
+      ? 'out and back'
+      : 'loop'
   const whole = reached.findLast((at) => at !== null) || 1
   const places = reached.map((at, index) => {
     const share = index / reached.length
-    const hole = !run && share >= ROUTE_HOLE.from && share < ROUTE_HOLE.to
-    return at === null || hole ? null : placeAt(at / whole, run)
+    const hole =
+      road === 'loop' && share >= ROUTE_HOLE.from && share < ROUTE_HOLE.to
+    return at === null || hole ? null : placeAt(at / whole, road)
   })
   const found = places.filter((one) => one !== null)
   // As long as the way recorded, roughly: a loop is some ten of these units
-  // round, and a way out and back two.
-  const metres = whole / (run ? 2 : 10)
+  // round, as is the figure of eight, and a way out and back two.
+  const metres = whole / (road === 'out and back' ? 2 : 10)
   const west = Math.min(...found.map(({ east }) => east))
   const south = Math.min(...found.map(({ north }) => north))
   const east = places.map((one) =>
@@ -4972,6 +5025,18 @@ function routeOf(
     point_seconds: recorded.point_seconds,
     east_m: east,
     north_m: north,
+    latitude_deg: virtual
+      ? null
+      : north.map((one) => degrees(one, AT_SEA.latitude, 1)),
+    longitude_deg: virtual
+      ? null
+      : east.map((one) =>
+          degrees(
+            one,
+            AT_SEA.longitude,
+            Math.cos((AT_SEA.latitude * Math.PI) / 180),
+          ),
+        ),
     width_m: furthest(east),
     height_m: furthest(north),
     first_point: places.findIndex((one) => one !== null),
@@ -4984,6 +5049,7 @@ function routeOf(
             last_point: pointOf(climb.ends_at),
           }))
         : null,
+    virtual,
   }
 }
 
@@ -21421,6 +21487,14 @@ export function mockBackend(): Plugin {
       server.middlewares.use((request, response, next) => {
         const method = request.method ?? 'GET'
         const url = new URL(request.url ?? '/', 'http://localhost')
+        const asked = A_TILE.exec(url.pathname)
+        if (asked) {
+          const gone = routeSceneOf(request.headers.referer) === 'no-tiles'
+          response.statusCode = gone ? 404 : 200
+          response.setHeader('Content-Type', 'image/svg+xml')
+          response.end(gone ? undefined : tile(asked[1]!, asked[2]!, asked[3]!))
+          return
+        }
         // The page that asked, for the scenes of what the rides show, of the
         // history, of the athlete's inputs, of the methodology, of the plan,
         // of publishing and of the sports practiced; and of the coach, read

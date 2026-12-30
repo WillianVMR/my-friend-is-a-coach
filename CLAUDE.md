@@ -610,20 +610,30 @@ both sides on every push.
     against real rides: read-only, counts only, on columns of migration 0006. A person runs it,
     never a test, CI or you. Intervals.icu's value is read there and nowhere else.
 - An activity's route (`GET /activities/{id}/route`, `app/api/route.py`, spec 4.1, 16, D26) is a
-  shape made from positions asked of Intervals.icu at the athlete's press.
+  line made from positions asked of Intervals.icu at the athlete's press.
   - Its positions come through `IntervalsClient.get_activity_positions`, inside
     `intervals_client`, once a press: nothing asks a second time. They and the shape are never
     stored, logged or given to a tool of the coach, and tests hold each
     (`test_the_read_writes_nothing_and_logs_nothing_of_a_position_or_of_the_shape` in
     `tests/api/test_activity_route.py`, and `tests/chat/tools/test_no_route.py`). Storing any of
     it is the athlete's decision (D26).
-  - Positions become metres in `app/adaptation/route_shape.py` alone, pure, on the points of the
-    charts (`thinned.thin`). No field may say where the route is: no corner in degrees, no bounds,
-    no centre, no middle latitude and no scale. Its width and height in metres are the plane's.
+  - Positions become the line in `app/adaptation/route_shape.py` alone, pure, on the points of the
+    charts (`thinned.thin`): metres, and since D26 changed on 2026-12-30 each point's own degrees
+    too. Nothing else may say where the route is, no bounds and no centre, and of a virtual road the
+    route answers no degrees. Its width and height in metres are the plane's.
   - Which half is the latitude is `POSITION_ORDER` in `route.py` alone, unconfirmed until the
-    athlete has looked at a route they know (R797): a line mirrored or on its side means the
+    athlete has looked at a route on its map (R797): a line in another part of the world means the
     other value, there alone. A position of exactly 0 and 0 is no fix, a default the athlete has
     not reviewed (R801).
+  - Only `src/pages/calendar/RouteMap.tsx` imports Leaflet, and it is itself only imported with
+    `import()`, so nothing of the map loads before a route is asked for. When it does not come, as
+    on a tab older than a deploy, the line alone is drawn.
+  - The tiles' address is in `src/pages/calendar/tiles.ts` alone, under OpenStreetMap's tile
+    policy (spec 5.2): the credit always on the map, the `Referer` left as browsers send it (no
+    `Referrer-Policy` header of ours, and each tile names the browsers' own default), no
+    prefetching, no proxy.
+  - No test and no look at the mock may ask OpenStreetMap for anything: `tilesIn` gives both the
+    mock's grid. A map whose pictures do not come is the mock's `?route=no-tiles`.
   - `no_route` (`app/api/recording.py`) alone decides which activity may have one, for the offer
     and for the route's own read, and `offers_route` adds a stored distance above 0
     (`route_offered` on the recording). The screen shows the button from that field and decides
@@ -3033,6 +3043,14 @@ both sides on every push.
   coach until its stream begins, which its `client_id` makes safe; nothing else
   may be sent again by itself. A week's History (`GET /changes`) is a read and
   goes through it too; a revert is a preview and an apply like any change.
+- A new version of the application is told by `src/api/version.ts` alone (spec 4): the entry
+  script `/` names now against the page's own. It looks only when somebody comes back to the
+  tab, never on a timer, since a request wakes the host, and a failure says nothing. Change how
+  the build names its entry and you change `ENTRY_SCRIPT`: no test would say (R888).
+  - The notice (`src/layout/NewVersion.tsx`) lies in the blank band above a screen's title
+    (`--space-above` in `AppShell.module.css`): put nothing else there. Never reload by itself.
+  - A test's page has no such script, so nothing is asked; `setup.ts` forgets what was seen.
+    Look at it in the mock with `?version=new`.
 - What went wrong is put into words in one place, `src/api/explain.ts`. It repeats
   the server's fixed sentences for a refusal (409), for what is not there (404),
   for a value that cannot be (422) and for Intervals.icu, and nothing else a
@@ -3354,7 +3372,7 @@ both sides on every push.
   The altitude profile over distance is on those two, and `steady-ride`, `key-ride` and
   `key-swim` have none.
   The route goes by `/calendar/activity/long-ride` and `/calendar/activity/key-run`, after a press
-  of "Show the route", with `?route=none|away|apart` (the same list; the scenes are
+  of "Show the route", with `?route=none|away|apart|no-tiles` (the same list; the scenes are
   `ROUTE_SCENES`).
   The check-in goes by `?check-in=asked|given|badly|hard|aside|none|fuel|fuel-alone` on the
   page of an activity, with any other scene (the list is above `CHECK_IN_SCENES`); what is

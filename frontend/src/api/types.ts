@@ -1577,16 +1577,15 @@ export interface Recording {
   climbs: RecordingClimbs | null
   /**
    * Whether to offer the route, which is asked for by itself and only on a press. False
-   * unless drawn, indoors, in a pool, without a distance and for a recording that did not
-   * come from Intervals.icu.
+   * unless drawn, indoors unless on a virtual road, in a pool, without a distance and for a
+   * recording that did not come from Intervals.icu.
    */
   route_offered: boolean
 }
 
 /**
- * The shape of an activity's route, north up, with no place: metres from its own most
- * western and most southern point. The two lists of a drawn one are as long as each other,
- * both null at a point where the route has a hole.
+ * The line of an activity's route, north up. The lists of a drawn one are as long as each
+ * other, all null at a point where the route has a hole.
  */
 export interface ActivityRoute {
   state: 'drawn' | 'none' | 'not_from_intervals' | 'indoors'
@@ -1594,9 +1593,15 @@ export interface ActivityRoute {
   sentence: string | null
   /** What one point stands for. 1 unless drawn. */
   point_seconds: number
-  /** Whole metres to the east and to the north. Empty unless drawn. */
+  /** Whole metres to the east and to the north of its own corner. Empty unless drawn. */
   east_m: (number | null)[]
   north_m: (number | null)[]
+  /**
+   * Where each point is, for the line on a map, to about a metre. A longitude goes past 180
+   * on a route across that meridian. Both null on a virtual road, and unless drawn.
+   */
+  latitude_deg: (number | null)[] | null
+  longitude_deg: (number | null)[] | null
   /** Whole metres from side to side and from bottom to top. Null unless drawn. */
   width_m: number | null
   height_m: number | null
@@ -1610,6 +1615,8 @@ export interface ActivityRoute {
    * climb is looked for.
    */
   climbs: RouteClimb[] | null
+  /** Whether the road is a virtual one, such as Zwift's. False unless drawn. */
+  virtual: boolean
 }
 
 /** One climb on the line: the points that hold its start and its top. */

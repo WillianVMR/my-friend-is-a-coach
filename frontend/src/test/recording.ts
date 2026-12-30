@@ -44,10 +44,13 @@ export const noRoute: ActivityRoute = {
   point_seconds: 1,
   east_m: [],
   north_m: [],
+  latitude_deg: null,
+  longitude_deg: null,
   width_m: null,
   height_m: null,
   first_point: null,
   last_point: null,
   shares_the_points: false,
   climbs: null,
+  virtual: false,
 }

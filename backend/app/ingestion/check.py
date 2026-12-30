@@ -58,7 +58,7 @@ from app.ingestion.schemas import (
     PositionShape,
 )
 from app.ingestion.sport import is_pool_swim as is_pool_swim_type
-from app.ingestion.sport import sport_of
+from app.ingestion.sport import is_virtual, sport_of
 from app.publishing import probe
 from app.settings import get_settings
 
@@ -671,8 +671,7 @@ DEGREES_MOST = 180
 
 def is_outdoors(activity: Activity) -> bool:
     """Not marked as indoors, not of a virtual type and not in a pool."""
-    virtual = activity.type is not None and activity.type.startswith("Virtual")
-    return not (activity.trainer or virtual or is_pool_swim(activity))
+    return not (activity.trainer or is_virtual(activity.type) or is_pool_swim(activity))
 
 
 def within_degrees(answer: ActivityPositions) -> bool | None:

@@ -35,6 +35,7 @@ from app.adaptation.inweek import (
 )
 from app.adaptation.measured import measure
 from app.adaptation.repeats import HR_END_SECONDS, HR_RISE_MIN_SECONDS, repeats
+from app.adaptation.route_shape import route_shape
 from app.adaptation.weekly import (
     BASIS_SENTENCES,
     COUNTS_SENTENCE,
@@ -352,7 +353,7 @@ def test_the_recordings_example_has_the_road_its_own_points_hold() -> None:
 
 def test_the_routes_example_is_of_the_recordings_own_points() -> None:
     """An invented shape with a hole, on the points of the recording's example, its climb that
-    example's."""
+    example's. Its place is made up, in the open sea, and its degrees give its metres."""
     example = json.loads((_examples() / "activity-route.json").read_text())
     drawn = json.loads((_examples() / "activity-recording.json").read_text())
 
@@ -366,6 +367,17 @@ def test_the_routes_example_is_of_the_recordings_own_points() -> None:
     for metres, extent in (("east_m", "width_m"), ("north_m", "height_m")):
         placed = [one for one in example[metres] if one is not None]
         assert (min(placed), max(placed)) == (0, example[extent])
+    of_the_degrees = route_shape(
+        drawn["seconds"],
+        list(zip(example["latitude_deg"], example["longitude_deg"], strict=True)),
+        order="latitude_first",
+    )
+    assert of_the_degrees is not None
+    for metres in ("east_m", "north_m"):
+        for said, worked_out in zip(example[metres], getattr(of_the_degrees, metres), strict=True):
+            assert (said is None) == (worked_out is None)
+            # Five decimals of a degree are about a metre.
+            assert said is None or abs(said - worked_out) <= 2
     assert example["climbs"] == [
         {
             "first_point": one["starts_at"] // drawn["point_seconds"],
