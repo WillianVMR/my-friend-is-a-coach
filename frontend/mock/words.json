@@ -880,9 +880,9 @@
     "es": "Cuando lee tu plan: sus fases, el tipo y la carga objetivo de cada semana, el nombre y el día de tu prueba, las otras pruebas que el plan tuvo en cuenta y las de su semana generada, con sus días, sus prioridades y sus días más suaves, los datos a partir de los que se hizo el plan, tu propio reparto por deporte si se hizo con uno, si tu prueba cambió desde entonces, las indicaciones con las que se hizo su semana generada, quién las completó y el motivo indicado, los días de doble umbral que deseaste y que esa semana no tiene, el deporte del enfoque de un objetivo de umbral en una fase y en esa semana, si es la semana de test del objetivo, con el test planificado o dejado fuera, y si la semana que «Generar» crea ahora ya está planificada y si se modificó a mano."
   },
   {
-    "en": "When it reads an activity: its name, device, lengths, distance, average heart rate and power, its loads and the thresholds behind them, its copies, and the planned session it carried out with its title, length, load and class, or that nothing planned it.",
-    "pt": "Quando ele lê uma atividade: o nome, o dispositivo, as durações, a distância, a frequência cardíaca e a potência médias, as cargas e os limiares em que elas se baseiam, as cópias dela, e o treino planejado que foi feito com ela, com o título, a duração, a carga e a classe, ou que ela está fora do plano.",
-    "es": "Cuando lee una actividad: su nombre, su dispositivo, sus duraciones, su distancia, su frecuencia cardíaca y su potencia medias, sus cargas y los umbrales en los que se basan, sus copias, y la sesión planificada que se hizo con ella, con su título, su duración, su carga y su clase, o que está fuera del plan."
+    "en": "When it reads an activity: its name, device, lengths, distance, average heart rate and power, its loads and the thresholds behind them, its copies, what you said of the workout in its check-in (the effort, how it felt and the reasons you ticked), and the planned session it carried out with its title, length, load and class, or that nothing planned it.",
+    "pt": "Quando ele lê uma atividade: o nome, o dispositivo, as durações, a distância, a frequência cardíaca e a potência médias, as cargas e os limiares em que elas se baseiam, as cópias dela, o que você disse do treino em “Como foi” (o esforço, como você se sentiu e os motivos que você marcou), e o treino planejado que foi feito com ela, com o título, a duração, a carga e a classe, ou que ela está fora do plano.",
+    "es": "Cuando lee una actividad: su nombre, su dispositivo, sus duraciones, su distancia, su frecuencia cardíaca y su potencia medias, sus cargas y los umbrales en los que se basan, sus copias, lo que dijiste del entrenamiento en «Cómo fue» (el esfuerzo, cómo te sentiste y los motivos que marcaste), y la sesión planificada que se hizo con ella, con su título, su duración, su carga y su clase, o que está fuera del plan."
   },
   {
     "en": "When it reads a weekly adaptation report: the week judged, its load against its target, each planned session with its title, length, load and class and the activity that carried it out, the activities nothing planned, the changes for the next week each with its rule's sentence, the FTP, threshold pace and CSS proposals that stand, and the level of each key template, with whether each session of its run counted and why, a session you rated 9 or 10 for effort among them, and never the effort, how it felt or the reasons themselves.",
@@ -933,6 +933,11 @@
     "en": "Never sent: the values of your sleep, HRV and resting heart rate; only the readiness verdict worked out from them, and which of them are flagged, is sent.",
     "pt": "Nunca são enviados: seus valores de sono, HRV e frequência cardíaca em repouso; só são enviados o veredito da prontidão, calculado a partir deles, e quais deles estão sinalizados.",
     "es": "Nunca se envían: tus valores de sueño, HRV y frecuencia cardíaca en reposo; solo se envían el veredicto de la disposición, calculado a partir de ellos, y cuáles de ellos están señalados."
+  },
+  {
+    "en": "Never sent: what you logged as taken during a workout and how your gut felt, and when you answered its check-in.",
+    "pt": "Nunca são enviados: o que você registrou como consumido durante um treino, como seu intestino ficou nem quando você respondeu “Como foi”.",
+    "es": "Nunca se envían: lo que registraste como tomado durante un entrenamiento, cómo sentiste el intestino ni cuándo respondiste «Cómo fue»."
   },
   {
     "en": "Not read at all yet: your heart-rate weighting.",

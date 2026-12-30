@@ -94,8 +94,9 @@ def test_a_marked_ride_is_given_as_it_was_before_it_was_marked(
 def test_a_ride_marked_hot_by_its_check_in_is_given_as_it_was_before(
     engine: Engine, installed: Installed, rows: Rows
 ) -> None:
-    """Heat among a check-in's reasons marks the ride hot on its page. That mark is the reason
-    under another name, and no tool says a check-in's reasons (spec 15.3)."""
+    """Heat among a check-in's reasons marks the ride hot on its page. No tool gives that mark:
+    `get_activity` gives the reasons themselves (`check_in`), and nothing else is told
+    otherwise (spec 15.3)."""
     ride = add(
         engine,
         rows.athlete_id,
@@ -107,7 +108,7 @@ def test_a_ride_marked_hot_by_its_check_in_is_given_as_it_was_before(
         average_temp=33.625,
     )
 
-    def told() -> list[object]:
+    def told() -> list[dict[str, object]]:
         return [
             call(engine, installed, rows.athlete_id, TOOLS[name], arguments)
             for name, arguments in (
@@ -134,4 +135,13 @@ def test_a_ride_marked_hot_by_its_check_in_is_given_as_it_was_before(
     assert shown is not None
     assert (shown.conditions.hot.marked, shown.conditions.hot.by) == (True, "check_in")
 
-    assert told() == before
+    (activity, week), (activity_before, week_before) = told(), before
+    assert activity.pop("check_in") == {
+        "effort": None,
+        "effort_min": 1,
+        "effort_max": 10,
+        "feel": "poor",
+        "reasons": ["heat"],
+    }
+    assert activity_before.pop("check_in") is None
+    assert (activity, week) == (activity_before, week_before)

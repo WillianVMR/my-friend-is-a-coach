@@ -366,6 +366,17 @@ def test_what_is_sent_names_the_report_the_match_and_readiness_without_values() 
     assert "Not read at all yet: sleep" not in never
 
 
+def test_what_is_sent_names_what_the_athlete_said_of_a_workout_and_not_what_was_taken() -> None:
+    # Pull request 4 of the check-in: `get_activity` alone gives the effort, the feel and the
+    # reasons (`check_in`).
+    said = "what you said of the workout in its check-in"
+    assert [name for name, sent in SENT_BY_TOOL.items() if said in sent] == ["get_activity"]
+    assert "the effort, how it felt and the reasons you ticked" in SENT_BY_TOOL["get_activity"]
+    never = " ".join(NEVER_SENT)
+    assert "what you logged as taken during a workout" in never
+    assert "when you answered its check-in" in never
+
+
 def test_the_frontends_example_lists_what_is_sent_as_the_server_does() -> None:
     # The example Settings and the mock read (frontend/src/test/examples/coach.json).
     example = json.loads((EXAMPLES / "coach.json").read_text())
