@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { Browser } from 'leaflet'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ActivityRoute } from '../../api/types'
 import { besideAnActivity } from '../../test/activityPage'
@@ -289,5 +290,76 @@ describe('moving the map', () => {
 
     fireEvent.mouseLeave(map)
     expect(scrolls()).toBe(true)
+  })
+})
+
+describe('leaving the page while the map moves', () => {
+  // What Leaflet had still to do when the map went must not throw. Its timers
+  // are held here, and run once the map is gone: an error in one is thrown by
+  // the line that runs it, whatever the speed of the machine.
+  const holdTimers = () =>
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  const frame = () =>
+    new Promise((done) => {
+      requestAnimationFrame(done)
+    })
+
+  /** A map that zooms and glides, which the test environment has none of. */
+  async function movingMap() {
+    vi.spyOn(window, 'matchMedia').mockReturnValue({
+      matches: false,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    } as unknown as MediaQueryList)
+    vi.spyOn(Browser, 'any3d', 'get').mockReturnValue(true)
+    return mapOf()
+  }
+
+  it('does not zoom from a turn of the wheel still to be taken', async () => {
+    const map = await mapOf()
+    fireEvent.click(map, { clientX: 1, clientY: 1 })
+    holdTimers()
+    fireEvent.wheel(map, { deltaY: 100 })
+    expect(vi.getTimerCount()).toBeGreaterThan(0)
+
+    cleanup()
+
+    expect(() => vi.runAllTimers()).not.toThrow()
+  })
+
+  it('does not finish a zoom that was under way', async () => {
+    const map = await movingMap()
+    holdTimers()
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }))
+    await frame()
+    await frame()
+    expect(map.querySelector('.leaflet-zoom-anim')).not.toBeNull()
+
+    cleanup()
+
+    expect(() => vi.runAllTimers()).not.toThrow()
+  })
+
+  it('does not glide on after a drag', async () => {
+    const map = await movingMap()
+    // The clock too: how fast the map was dragged is worked out from it.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const errors: unknown[] = []
+    const heard = (event: ErrorEvent) => errors.push(event.error)
+    window.addEventListener('error', heard)
+    fireEvent.mouseDown(map, { which: 1, clientX: 300, clientY: 200 })
+    for (const clientX of [310, 330, 350]) {
+      vi.setSystemTime(Date.now() + 10)
+      fireEvent.mouseMove(map, { clientX, clientY: 200 })
+    }
+    expect(document.body).toHaveClass('leaflet-dragging')
+    fireEvent.mouseUp(map, { clientX: 350, clientY: 200 })
+
+    cleanup()
+    // After the frame in which the map would have begun to glide.
+    await frame()
+
+    window.removeEventListener('error', heard)
+    expect(errors).toEqual([])
   })
 })
