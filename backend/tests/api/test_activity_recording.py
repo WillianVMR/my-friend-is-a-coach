@@ -53,6 +53,7 @@ NOTHING_DRAWN = {
     "gradient_window_m": None,
     "work": None,
     "climbs": None,
+    "route_offered": False,
 }
 
 
@@ -156,7 +157,7 @@ def test_each_account_reads_its_own_recording(two: TwoAccounts) -> None:
 
 
 def test_a_ride_is_drawn(api: TestClient, engine: Engine, athlete: Athlete) -> None:
-    ride = recorded(engine, athlete, flags=[("power_spike", 2.0, 2.0)])
+    ride = recorded(engine, athlete, flags=[("power_spike", 2.0, 2.0)], distance_m=24.0)
 
     response = api.get(path(ride))
 
@@ -188,6 +189,7 @@ def test_a_ride_is_drawn(api: TestClient, engine: Engine, athlete: Athlete) -> N
         "gradient_window_m": None,
         "work": None,
         "climbs": None,
+        "route_offered": True,
     }
 
 
@@ -341,6 +343,8 @@ def test_an_upload_from_a_file_is_drawn_as_any_other(two: TwoAccounts) -> None:
     assert body["power"] == {"mean": [200] * 401, "highest": [200] * 401, "axis_highest": 200}
     assert body["heart_rate"] == {"mean": [140] * 401, "highest": [140] * 401}
     assert (body["pace"], body["altitude"]) == (None, None)
+    # Its positions, if it had any, were never kept.
+    assert body["route_offered"] is False
 
 
 def test_a_workout_from_garmin_is_drawn_as_any_other(two: TwoAccounts) -> None:
@@ -357,6 +361,7 @@ def test_a_workout_from_garmin_is_drawn_as_any_other(two: TwoAccounts) -> None:
     assert (body["state"], body["sentence"], body["point_seconds"]) == ("drawn", None, 3)
     assert body["power"] == {"mean": [200] * 401, "highest": [200] * 401, "axis_highest": 200}
     assert body["heart_rate"] == {"mean": [140] * 401, "highest": [140] * 401}
+    assert body["route_offered"] is False
 
 
 def test_the_read_writes_nothing(api: TestClient, engine: Engine, athlete: Athlete) -> None:

@@ -16,6 +16,9 @@ export const steadyWords = catalog({
       'Decoupling: how much the power you held for each heartbeat changed between the two halves of the steady part. A rise in heart rate at the same power shows as a fall.',
     measuredFrom: (start: string, end: string) =>
       `Measured from ${start} to ${end} of the recording.`,
+    /** Only beside a number: theirs is shown nowhere here, and not compared. */
+    mayDiffer:
+      'The app works this number out its own way, so it may differ from the decoupling Intervals.icu shows for the same ride.',
     /** The name of the table of the two halves, and its heads. */
     halves: 'The two halves of the steady part',
     half: 'Half',
@@ -34,6 +37,8 @@ export const steadyWords = catalog({
     whatItIs:
       'Desacoplamento: quanto mudou, entre as duas metades da parte constante, a potência que você manteve para cada batimento. Uma frequência cardíaca que sobe com a mesma potência aparece como uma queda.',
     measuredFrom: (start, end) => `Medido de ${start} a ${end} do registro.`,
+    mayDiffer:
+      'O aplicativo tem um cálculo próprio para este número, por isso ele pode ser diferente do desacoplamento que o Intervals.icu mostra para o mesmo pedal.',
     halves: 'As duas metades da parte constante',
     half: 'Metade',
     averagePower: 'Potência média',
@@ -50,6 +55,8 @@ export const steadyWords = catalog({
     whatItIs:
       'Desacoplamiento: cuánto cambió, entre las dos mitades de la parte constante, la potencia que mantuviste por cada latido. Una frecuencia cardíaca que sube con la misma potencia aparece como una bajada.',
     measuredFrom: (start, end) => `Medido de ${start} a ${end} del registro.`,
+    mayDiffer:
+      'La aplicación tiene un cálculo propio para este número, por eso puede ser distinto del desacoplamiento que Intervals.icu muestra para la misma sesión en bici.',
     halves: 'Las dos mitades de la parte constante',
     half: 'Mitad',
     averagePower: 'Potencia media',

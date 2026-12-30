@@ -2410,6 +2410,21 @@
     "es": "Intervals.icu no entregó el registro de esta actividad."
   },
   {
+    "en": "This recording holds no positions, so there is no route to draw.",
+    "pt": "Este registro não contém posições, por isso não há percurso para desenhar.",
+    "es": "Este registro no contiene posiciones, por eso no hay recorrido que dibujar."
+  },
+  {
+    "en": "This recording did not come from Intervals.icu, so it has no route.",
+    "pt": "Este registro não veio do Intervals.icu, por isso não tem percurso.",
+    "es": "Este registro no vino de Intervals.icu, por eso no tiene recorrido."
+  },
+  {
+    "en": "This workout was indoors, so it has no route.",
+    "pt": "Este treino foi feito em ambiente fechado, por isso não tem percurso.",
+    "es": "Este entrenamiento se hizo en interior, por eso no tiene recorrido."
+  },
+  {
     "en": "intensity_distribution.zones, the pyramidal shape and the moderate target; key_sessions.per_week, one threshold and one high session a week",
     "pt": "intensity_distribution.zones, a forma piramidal e o alvo da intensidade moderada; key_sessions.per_week, um treino de limiar e um de intensidade alta por semana",
     "es": "intensity_distribution.zones, la forma piramidal y el objetivo de la intensidad moderada; key_sessions.per_week, una sesión de umbral y una de intensidad alta por semana"

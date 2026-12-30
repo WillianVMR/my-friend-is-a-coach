@@ -129,6 +129,7 @@ step D2 each brings in its own training with an Intervals.icu key of its own.
 | D23 | App languages | English, Brazilian Portuguese (`pt`) and one neutral Spanish (`es`). The language belongs to the account and is chosen in Settings. The server works in English inside and words its sentences as they leave, in the language the request asks for. Built in steps, and the three are offered since step 14 (2026-12-29, below). Decided by the athlete on 2026-12-22 | One place words a sentence, and nothing that compares, stores or computes depends on a language |
 | D24 | Nutrition | In, narrowly: grams of carbohydrate an hour for a planned session, from a table by its length and intensity (9.9, 10.7), and later a log of what was taken and how the gut felt. Out for good: calories, energy balance and energy availability; deficits and weight goals; a food diary, meals and daily carbohydrate; carbohydrate burned; fasted or "train low" prompts. Out for now, each a later decision of its own: fluid and a sweat test, sodium, caffeine, the race day's fuel, raising a target from what a log shows, strength. Decided by the athlete on 2026-12-29 | The published guidance goes by a session's length and intensity, which the plan already holds |
 | D25 | Strength | A log of what was done and nothing more: a strength session is told apart from the other sports in Statistics' weekly volume, with its own color, hours and load (4.3). No strength session is planned, judged or published, and there is no exercise builder. No load, fitness, plan or rule changes. Decided by the athlete on 2026-12-29 | The training done is shown whole at little cost. A plan of strength would need rules for where it may stand beside the key sessions, with sources and a plan of its own, and exercise builders are done well elsewhere |
+| D26 | Positions | Passed through, never stored. When the athlete asks for the route of one activity, the server asks Intervals.icu for that activity's positions, turns them into a shape, answers and forgets: nothing of them reaches the database, its backups or a log. What leaves the server is that shape, in whole metres from the route's own corner, and never a coordinate, nor where the corner is. Decided by the athlete on 2026-12-29, before the route was built (4.1, 16, 17) | Positions show where the athlete lives and trains. A plain line of the route needs none of them kept, and names no place |
 
 **D1 and D2 since step C4 of the coach** (2026-12-11). The athlete wrote "If the AI is
 limited to create sessions based on code, its a useless platform for serious
@@ -1793,6 +1794,37 @@ panel over the month, and the Calendar stays marked in the navigation.
       time."; and "The gradient at a point is read over a stretch of 100 m of road with the
       point in its middle." The metres are the server's. Near the two ends of the road the point
       is not in the middle (13.1, R630).
+  - **The route** (step P4b of the page of an activity, 17; 2026-12-29; D26) is a line of the
+    workout's own shape, under "Show as table" and before the repeats. Nothing of it is asked
+    for until the athlete presses **"Show the route"**, which stands only where the server
+    offers it (`route_offered`, 16): a drawn recording that came from Intervals.icu, outdoors,
+    not in a pool, with a distance. Whether the workout has positions is not known before the
+    press.
+    - **While it is asked** the button says "Asking Intervals.icu for the route…". Then the
+      heading "Route" stands in the button's place, with the focus on it, over what came.
+    - **The picture** is one line in one color, with north at the top and a metre as long to
+      the east as to the north. It breaks where the route has no position, and is not joined
+      across. The start is a ring and the finish a square, each with its name beside it; the
+      climbs are thicker, darker stretches of the line. There is no map behind it, and no
+      coordinate reaches the browser.
+    - **A dot is the moment shown in the charts**, both ways: it follows the charts, and a
+      mouse or a finger on the picture chooses the moment nearest to it. Where the road is
+      passed twice it takes the pass nearest the moment already shown, so the pointer stays on
+      the way it is on. The dot and the climbs are there only when the server says that the
+      line is on the charts' points (`shares_the_points`, 16); without that the line stands
+      alone.
+    - **The notes** under it: "The line is the shape of the route, with north at the top.
+      There is no map under it, and nothing here says where it is."; with a dot, "The dot is
+      the moment shown in the charts."; and with a climb, "The thicker, darker stretches of the
+      line are the climbs." A screen reader has the picture said as one sentence: that it is
+      the shape of the route, north at the top, with what is marked.
+    - **With no positions** the server's sentence stands under the heading: "This recording
+      holds no positions, so there is no route to draw." When Intervals.icu fails, its fixed
+      sentence stands there with "Try again". The rest of the page is as it was, and nothing
+      asks again by itself.
+    - **Once read**, a route is kept in the browser's memory with the activity's other reads,
+      until that is dropped: after the page is reloaded or has been left for some minutes, the
+      button is there again.
 - **Steady work** (since 2026-12-29; 8.10) is a section after Recording and before what a
   stream check flagged. It says how far power over heart rate fell, or rose, in a ride on the
   trainer. It is read by itself (`GET /activities/{id}/steady`, 16), and the page works out
@@ -1804,6 +1836,10 @@ panel over the month, and the Calendar stays marked in the navigation.
     recording.", on its own clock, pauses included; and a table, "The two halves of the
     steady part", with the average power and the average heart rate of the first and the
     second. It is not judged: no limit, no color, no word of good or bad (8.10).
+  - **Beside a number**, and only there, one fixed sentence of the page's own stands before the
+    table: "The app works this number out its own way, so it may differ from the decoupling
+    Intervals.icu shows for the same ride." It compares nothing, and Intervals.icu's number is
+    not shown (8.10, R680).
   - **Not measured**, it is the heading and the server's one sentence of why (16).
   - **Of a ride that carried out a benchmark**, the steady part is the benchmark's steady hour
     where the recording holds it whole (8.10), so the page and Statistics (4.3) say one number.
@@ -1839,7 +1875,7 @@ page, with these differences:
 - **Remove this upload** asks first: "Remove this upload? It is erased here. You can
   upload the file again." Then the Calendar opens on the activity's day.
 - Its recording is drawn in the same way, and is forgotten with the upload when that is
-  removed.
+  removed. No route is offered on it, since positions are never read from a file (7.6).
 - It is asked how it went in the same way, and the answer is erased with the upload. So is
   what was said of its conditions.
 - Which recording counts is chosen as for any two copies (below).
@@ -5542,7 +5578,7 @@ safe to match on even if the database is rebuilt from scratch (R5).
 | `threshold` | sport, kind (ftp, threshold_pace, css, lthr, max_hr), value, source (manual, imported, estimated), valid_from, confirmed at | Versioned: one row per value the athlete confirmed, and rows are only ever added (3.1). The value that holds on a day is worked out from them: the latest `valid_from` not after it, and of several for one day the one confirmed last. Plans read the value that holds on the plan date. The table takes every kind named here; which can be confirmed is the application's to say: since step 2 of stage 3 the seven of 3.1, the bike's FTP, LTHR and maximum heart rate, the run's threshold pace, LTHR and maximum heart rate, and the swim's CSS, with no migration; since step 4 of stage 3 nine, the swim's LTHR and maximum heart rate added, again with no change to the table. `value` is in the unit of its kind: watts for an FTP, beats per minute for a heart rate, whole seconds per kilometre for a threshold pace, and seconds per 100 m for a CSS, whole or half (decided by the athlete on 2026-12-06, step 2 of stage 3) |
 | `benchmark_series` | athlete, the benchmark's id in its file (`benchmark_id`), the FTP it was started with in whole watts (`ftp`), the watts of the ride's steady part on it (`steady_w`), the hash of the ride as it was that day (`ride_sha256`), its first day (`started_on`) and its last (`ended_on`, empty while it runs) | One row for each series of the benchmark ride the athlete started (10.8). Migration 0050 (step B2 of the benchmark rides, 2026-12-29), empty; no other table changed, and the downgrade drops it. Written by `app/athlete/benchmark_series.py` alone: a row is added when a series starts and given its last day when it ends, and nothing else of it is changed or deleted. `steady_w` is worked out once, as the series starts. The table holds that the FTP and the watts are above 0 (`ck_benchmark_series_ftp`, `ck_benchmark_series_steady_w`), that a series does not end before it starts (`ck_benchmark_series_ended_on`) and that an athlete has one series running at most for a benchmark (`uq_benchmark_series_open`, a unique index over the rows with no last day). No planned session points at its series. Deleting the athlete deletes it |
 | `activity` | where it came from (`origin`: `intervals`, `file` or `garmin`), its Intervals.icu id (`intervals_id`) or, for one from elsewhere, its own (`origin_id`), sport (bike, run, swim, other) and Intervals.icu's finer type, start time, local date, durations, distance, average power, average HR, indoor flag, measured-power flag, source, device, raw payload, deleted-at, when its streams were read and why a request for them was refused, when a pool swim's laps were read and why a request for them was refused, and the pool's length (`laps_fetched_at`, `laps_error`, `pool_length_m`, migration 0038, step A3 of stage 5), duplicate group, canonical flag. Intervals.icu's own normalized power and load, and the FTP it used, are kept in `intervals_` columns, and since migration 0018 (step 3 of stage 3) the threshold pace it used and its load from pace (`intervals_threshold_pace`, `intervals_pace_load`). Our own normalized power sits next to them, with the version of the formulas that produced it, and our own load with the FTP it was worked out with and whose that FTP was (`load_ftp`, `load_ftp_source`: `ours` or `intervals`), or for a run or a swim the threshold pace and whose it was (`load_pace`, `load_pace_source`), or for a heart-rate load the LTHR, maximum and resting heart rate and whose the first two were (`load_lthr`, `load_max_hr`, `load_rest_hr`, `load_hr_source`). Since migration 0020 (step 4 of stage 3) Intervals.icu's heart-rate load and the LTHR, maximum and resting heart rate it recorded (`intervals_hr_load`, `intervals_lthr`, `intervals_max_hr`, `intervals_resting_hr`), and the time at each heart rate (`hr_time`). Since migration 0046 (pull request B of the Statistics lane) the time at each power of a ride and at each speed of a run (`power_time`, `speed_time`). Since migration 0048 (pull request 2 of the heat and altitude log) the average temperature by the device and by the weather record, in °C, and the mean altitude, in metres (`average_temp`, `average_weather_temp`, `average_altitude`) | Our normalized power is computed from the stored streams (section 8). Our load is derived: it follows from the stored normalized power, the moving time and the FTP of the activity's day, is rebuilt whole and written only where it differs (8.5, 8.9). The FTP and whose it was are set with it by the same rebuild, and are both empty when there is no load of ours. A run's or a swim's load follows instead from the moving time, the distance and the threshold pace of its day (8.5), and `load_pace`, in seconds per kilometre for a run and per 100 m for a swim, and `load_pace_source`, `ours` or `intervals`, are set with it in the same way. Migration 0018 (step 3 of stage 3, 2026-12-07) added the four columns: `intervals_threshold_pace`, a speed in metres per second as Intervals.icu sends it, and `intervals_pace_load` were filled from the stored payload where it holds them as JSON numbers, and the sync keeps them the same way, so the first sync after the migration writes nothing; `load_pace` and `load_pace_source` started empty. The table holds that `load_pace_source` is one of the two words (`ck_activity_load_pace_source`), that the two are set together (`ck_activity_load_pace_with_source`), that `load_pace` is above zero (`ck_activity_load_pace`), and that no row holds both `load_pace` and `load_ftp` (`ck_activity_load_pace_or_ftp`). Migration 0020 (`0020_activity_heart_rate_load`, step 4 of stage 3, 2026-12-07) added nine columns: `intervals_hr_load`, `intervals_lthr`, `intervals_max_hr` and `intervals_resting_hr`, doubles filled from the stored payload's `hr_load`, `lthr`, `athlete_max_hr` and `icu_resting_hr` where it holds them as JSON numbers, as they were sent, and kept by the sync the same way, so the first sync after the migration writes nothing (7.1); `hr_time`, bytes, empty until the pass that computes our numbers fills it (8.9); and `load_lthr`, `load_max_hr`, `load_rest_hr` (doubles, beats per minute) and `load_hr_source` (`ours` or `intervals`), empty until the rebuild of the loads sets them. A heart-rate load's resting heart rate is always the wellness record's of the day, so `load_hr_source` says whose the LTHR and the maximum were. `hr_time` holds the seconds spent at each whole heart rate, item b being the seconds at b beats a minute, from 0 to the highest heart rate with time, packed as a channel is (little-endian float64 compressed with zlib, `encode_hr_time`); an activity whose heart-rate stream has no sample that counts holds the empty list, which is not empty: empty means not worked out yet, or no time and heart-rate stream. The table holds that `load_hr_source` is one of the two words (`ck_activity_load_hr_source`), that the four are set together (`ck_activity_load_hr_with_source`), that the resting heart rate is above zero, below the LTHR, and the LTHR below the maximum (`ck_activity_load_hr_order`), and that no row holds `load_hr_source` beside `load_ftp` (`ck_activity_load_hr_or_ftp`) or beside `load_pace` (`ck_activity_load_hr_or_pace`); the columns' names and the checks, their form and their names are rulings of step 4 of stage 3, the columns themselves decided by the athlete with the step's plan. Migration 0037 (`0037_activity_grade`, step A1 of stage 5, 2026-12-18) added two doubles, nullable: `intervals_gap`, Intervals.icu's grade-adjusted pace of the activity, its `gap` field, filled from the stored payload where it holds a JSON number, as it was sent, and kept by the sync the same way, so the first sync after the migration writes nothing; its unit is not known (7.1, **Verify**) and the number is kept as it comes; and `grade_factor`, ours, empty until the pass that computes our numbers fills it for a run that is not indoors and has a time, a distance and an altitude stream (8.3, 8.9). No load reads either yet. Its downgrade drops the two columns, the payload still holding every `gap`. `dedup_group_id` is shared by the copies of one workout and `is_canonical` marks the one that counts (7.3); an activity counts when it is canonical and not deleted. Migration 0044 (`0044_activity_origin`, step G4 of the Garmin connection, 2026-12-23) added `origin`, whose default is `intervals`, so every activity stored before is Intervals.icu's and the version of the code before it can still store one; added `origin_id`; and let `intervals_id` be null. An upload's `origin_id` is the SHA-256 of the unpacked FIT, a colon and the recording's place in the file, from 1 (7.7). The table holds that `origin` is one of its words, three since migration 0045 (`ck_activity_origin`), that an activity of Intervals.icu has an `intervals_id` and any other none (`ck_activity_origin_intervals_id`), that any other has an `origin_id` and an activity of Intervals.icu none (`ck_activity_origin_origin_id`), and that an athlete has one `origin_id` of an origin once (`uq_activity_athlete_id_origin_origin_id`). Its downgrade is refused by the database while an upload is stored. An upload's `raw` holds one thing, `created`, when it was stored; its `intervals_` columns, name, source and external id are empty. Migration 0045 (`0045_garmin_origin`, step G5 of the Garmin connection, 2026-12-23) let `origin` be `garmin` too, with no row changed (7.8). The `origin_id` of a workout from Garmin is its number at Garmin, a colon and the recording's place in the file, from 1; the rest of its row is as an upload's. The downgrade of 0045 is refused by the database while one is stored, hidden or not. Migration 0046 (`0046_activity_zone_times`, pull request B of the Statistics lane, 2026-12-23) added `power_time` and `speed_time`, bytes, nullable, empty until the pass that computes our numbers fills them (8.1, 8.9): the first for a ride with measured power that has a time and a power stream, the second for a run that has a time and a speed stream. `power_time` holds the seconds at each whole watt, item w being the seconds at w watts; `speed_time` the seconds at each hundredth of a metre per second, item b being the seconds at b × 0.01 m/s. Each runs from 0 to the highest value with time and is packed as a channel is (`encode_samples`); as with `hr_time`, the empty list means worked out and no time that counts, and empty means not worked out yet or nothing to work it out from. Neither holds a threshold. Since pull request C of the lane (2026-12-28) `GET /stats/distribution` reads both, and nothing else does (8.1, 16). Its downgrade drops the two columns, which the pass can work out again from the streams. Migration 0048 (`0048_activity_conditions`, pull request 2 of the heat and altitude log, 2026-12-29) added three doubles, nullable, never rounded when stored: `average_temp`, `average_weather_temp` and `average_altitude`, filled from the stored payload where it holds each as a JSON number, as it was sent, and kept by the sync the same way, so the first sync after the migration writes nothing (7.1). For an activity read from a file the first is the file's own and the third the mean of its altitude readings (7.6), and the weather's stays empty. One stored from a file before the migration has none of the three (R749). No number of ours is worked out from them, so a changed one makes no activity due again. Its downgrade drops the three: the payload still holds those of Intervals.icu, and those of a file are lost |
-| `activity_stream` | activity, channel (time, power, heart rate, cadence, speed, distance, altitude), sample count, compressed array | One row per activity and channel. The array is little-endian float64 compressed with zlib; a missing sample is NaN, so every channel is as long as `time`. `time` is stored because sampling is uneven (7.1). Altitude is kept for the run model (8.3). Positions, torque and temperature are not stored: nothing uses them, and positions show where the athlete lives and trains |
+| `activity_stream` | activity, channel (time, power, heart rate, cadence, speed, distance, altitude), sample count, compressed array | One row per activity and channel. The array is little-endian float64 compressed with zlib; a missing sample is NaN, so every channel is as long as `time`. `time` is stored because sampling is uneven (7.1). Altitude is kept for the run model (8.3). Positions, torque and temperature are not stored. Positions show where the athlete lives and trains: the page of an activity draws its route from positions asked for at the athlete's press, and no table holds them nor the shape made of them (D26, 4.1, 16) |
 | `activity_lap` | activity, position (from 0), kind (work, recovery, other), distance in metres, moving and elapsed seconds, first and last sample | A pool swim's intervals as Intervals.icu draws them, its sets and its rests (7.1), one row per interval in the swim's order, unique with the activity. Migration 0038, step A3 of stage 5. Intervals.icu's `WORK` and `RECOVERY` are stored as `work` and `recovery`, anything else as `other`; a value it did not give is stored empty. Written only by the pass of the laps (7.2), whole: the same laps write nothing, laps that differ replace the swim's rows. Since step A4 of stage 5 the CSS proposed from laps reads them (8.4). Since step G4 of the Garmin connection the laps of an uploaded pool swim are stored here too, with the upload, and the CSS does not read those (7.7) |
 | `activity_curve` | activity, kind (power, pace), durations, best values | Mean-maximal curve per activity. Kinds stored: `power` (8.2); since step A2 of stage 5, `run_distance` and `run_distance_flat`, a run's furthest distance in metres in each duration from 3 to 30 minutes, as recorded and flat-equivalent (8.3). `kind` is free text held by no constraint, so the step added no migration |
 | `activity_flag` | activity, kind (power_spike, hr_dropout, gap), start and end in seconds from the start of the recording | A stretch of the recording that a stream check does not trust (7.4). A stretch is flagged once for each kind. Derived from the stored streams: written only by the pass that computes our numbers (8.9), and only where it differs |
@@ -5724,7 +5760,7 @@ account, so that case stays marked **Verify**.
 |---|---|---|
 | Athlete | `GET /athlete/0` | `id`, `name`, `timezone` |
 | Activity list | `GET /athlete/0/activities?oldest=&newest=` | Local ISO dates; newest first. `start_date` is UTC, `start_date_local` is wall-clock time. Power as `icu_average_watts` and `icu_weighted_avg_watts` (normalized), load as `icu_training_load`, indoor as `trainer`. Two years can be asked for in one call. Activities without a power meter have no power fields but still carry a load. A run's or a swim's `icu_training_load` is its heart-rate load: measured on 2026-12-07 on the local copy of a year, it equals `hr_load` on all 7 runs and all 66 swims that count. A swim also carries the threshold pace Intervals.icu used, `threshold_pace`, a speed in metres per second (all 66; R49), and its load from pace, `pace_load` (65, with `pace_load_type` `SWIM`); no run in the copy carries either. Since step 3 of stage 3 the sync keeps the two, where they are JSON numbers, as `intervals_threshold_pace` and `intervals_pace_load` (6, 8.5). An activity also carries Intervals.icu's heart-rate load, `hr_load`, and the LTHR, maximum heart rate and resting heart rate it was worked out with, `lthr`, `athlete_max_hr` and `icu_resting_hr`; on the local copy read on 2026-12-07 all four are JSON numbers where present, and `hr_load_type` is `HRSS` on every activity with a heart-rate load. Since step 4 of stage 3 the sync keeps the four, where they are JSON numbers, as `intervals_hr_load`, `intervals_lthr`, `intervals_max_hr` and `intervals_resting_hr` (6, 8.5, 8.8); anything else there, text or nothing, is kept as nothing. A run also carries Intervals.icu's grade-adjusted pace, `gap`; since step A1 of stage 5 the sync keeps it, where it is a JSON number, as `intervals_gap` (6, 8.3). Its unit is not documented: **Verify**. The measuring command of 8.3 prints, as counts, where its values lie against each run's own average speed read as metres per second, seconds per kilometre and minutes per kilometre, and reads it as metres per second, the unit of the record's other speeds, until that is settled. Some derived fields (`icu_ctl`, `icu_atl`, `icu_rolling_ftp` and the like) change between two fetches of the same activity, so "has this activity changed" must look only at the fields that are stored. Intervals.icu's own zone times were a **Verify** of the Statistics lane, three names that were guesses; settled in part on 2026-12-23 by the athlete's run of `zones_check` (8.1) on the local copy, counts only: of 269 activities that count, `icu_zone_times` is a list on 134, all of them rides, and `icu_hr_zone_times` on 267 (141 rides, 7 runs, 66 swims, 53 others), none of the lists empty. `pace_zone_times` is on none, which does not settle the name, since no run in the copy carries a threshold pace: still **Verify**. Only that the lists are there was looked at, never what they hold, and the sync keeps none of the three in a column of its own. Every record names its streams in `stream_types`. **Verify** on Strava stubs |
-| Activity streams | `GET /activity/{id}/streams?types=` | A list of `{type, data}`; `types` takes a comma-separated list, and only the named streams that exist come back. A Zwift ride has `time`, `watts`, `heartrate`, `cadence`, `velocity_smooth`, `distance`, `altitude`, `torque` and `latlng`; a pool swim has `time`, `heartrate`, `cadence`, `distance` and `velocity_smooth`. Every stream of an activity has the same number of samples. `time` holds each sample's offset from the start in elapsed seconds, and its last value is the activity's elapsed time. A pause shows as a jump in `time`, not as empty samples. **Sampling is not always one per second** (measured on 38 activities on 2026-11-30): Zwift rides, pool swims and runs have one sample per second, but the watch records other activities (outdoor rides, Pilates, strength work) at uneven steps, mostly 2 to 10 seconds. Nothing may assume a fixed rate without reading `time`. The `latlng` stream is asked for by name only by the probe `check --positions` (below), and never by the sync |
+| Activity streams | `GET /activity/{id}/streams?types=` | A list of `{type, data}`; `types` takes a comma-separated list, and only the named streams that exist come back. A Zwift ride has `time`, `watts`, `heartrate`, `cadence`, `velocity_smooth`, `distance`, `altitude`, `torque` and `latlng`; a pool swim has `time`, `heartrate`, `cadence`, `distance` and `velocity_smooth`. Every stream of an activity has the same number of samples. `time` holds each sample's offset from the start in elapsed seconds, and its last value is the activity's elapsed time. A pause shows as a jump in `time`, not as empty samples. **Sampling is not always one per second** (measured on 38 activities on 2026-11-30): Zwift rides, pool swims and runs have one sample per second, but the watch records other activities (outdoor rides, Pilates, strength work) at uneven steps, mostly 2 to 10 seconds. Nothing may assume a fixed rate without reading `time`. The `latlng` stream is asked for by name in two places only: the probe `check --positions` (below) and, since step P4b of the page of an activity, the route of an activity at the athlete's press (`GET /activities/{id}/route`, 16). The sync never asks for it |
 | Activity intervals | `GET /activity/{id}/intervals` | Added in step A3 of stage 5 (2026-12-18). An object with `id`, `analyzed`, `icu_intervals` and `icu_groups`; an interval has, among 84 fields, `type` (`WORK`, `RECOVERY`), `distance`, `moving_time`, `elapsed_time`, `average_speed`, `start_index`, `end_index` and `label`. The client reads those, each optional, a number sent as anything else being read as nothing, and the names of the fields that came with a value; of the groups only how many. The activity's record gives, for a swim, `pool_length`, `lengths` and `icu_lap_count`, read where they are JSON numbers; the sync stores `pool_length` as `pool_length_m` (6). **Settled on 2026-12-18** by the athlete's run of `check --laps` (below), counts only: of 42 swims in 90 days, 40 pool swims, all 40 answered and none refused; the record carried `pool_length` on 40, `lengths` on 39 and `icu_lap_count` on 40, as numbers; a swim had one interval on 3, 2 to 5 on 16, 6 to 20 on 15 and 21 to 60 on 6; 190 intervals were `WORK` and 177 `RECOVERY`; as many intervals as `icu_lap_count` on 29 of 40, as many as `lengths` on 0 of 39; every interval carried a distance on 3 swims of 40, every moving time was above zero on 40 of 40; an interval of 200 m or longer on 30 swims, of 400 m or longer on 24. So a pool swim's intervals are its sets and its rests, on most swims the device's own laps, never its lengths. Since step A3 they are stored as given (`activity_lap`, 6; 7.2). Whether a work interval's distance is a whole number of pool lengths, a **Verify** then, was answered by the probe's further questions: 177 of 182 were (R361, R418) |
 | Original file | `GET /activity/{id}/file` | The file the activity was made from. Asked by the check of 7.6 alone. The run of 2026-12-23, counts only: it answered for 97 of 97 activities of 90 days, 66 from Garmin and 31 from Zwift, and every one was a plain FIT as the client hands it over, not a gzip; whether the reply is packed on its way was not looked at. The client's method is `get_activity_file`: it asks for any type of content, reads the reply in pieces and stops with an error past the limit it is given, which the check sets to 25 MB. **Verify**: that a GPX or a TCX comes back for an activity made from one, and that there is none for a Strava import. Neither was in the 90 days |
 | Wellness | `GET /athlete/0/wellness?oldest=&newest=` | One record per local day, the day as its `id`. `restingHR`, `hrv`, `sleepSecs`, `sleepScore`, and Intervals.icu's own `ctl`, `atl`, `rampRate`, which are present on every day |
@@ -5803,12 +5839,20 @@ So, of what was open:
 - **Confirmed**: it has as many entries as `time`. So a position belongs to a sample of the
   recording, at the recording's own uneven steps (the row of the streams above), not to a
   second.
-- Some points are empty, 38 of the 2,866, so a route has holes and must be drawn through them.
+- Some points are empty, 38 of the 2,866, so a route has holes. A point of its line takes the last
+  position inside it, and the line breaks where a point has none (16).
 - **Verify**, still open: positions still come after 2026-12-31, when the terms change (R796).
-  A second run by the athlete after that day is owed, and P4b is not built before it.
+  A second run by the athlete after that day is owed. The line of the route was built before it,
+  on the athlete's choice of 2026-12-29 (17, step P4b).
 
 That run was made before the probe counted the positions that are exactly 0 and 0, so it says
 nothing of such pairs; the second run, after 2026-12-31, will (R801).
+
+**The route of an activity** (step P4b, 17; D26) is the second caller of this read
+(`get_activity_positions` in `app/ingestion/intervals.py`), and the only one in the application:
+one call at each press of "Show the route", for that activity alone, and never at a sync, at
+the opening of a page or by a job. It takes positions in both shapes, `data` as the latitudes
+(R797), and stores nothing of them.
 
 The check and both probes take `--env-file PATH`, so that they can be run where there is no
 `.env`. With it the key is read as the command of 14.2 reads its own: `INTERVALS_API_KEY`
@@ -8147,8 +8191,11 @@ The command says how many records hold both, prints neither value, and works wit
 
 **It was run for the first time on 2026-12-29**, with parts 1 to 4 alone. Parts 5 and 6 were
 added after that run and because of it, and the athlete ran the command with them later that
-day. Part 7 was added after that second run and because of it, and has not been run on real
-training. The counts of both runs, and what they settle, are in 8.10.
+day. Part 7 was added after that second run and because of it. The athlete ran the command with
+it on 2026-12-29 too, the third run, from the code of `development` at commit `0df7193b`: of 132
+rides asked, 6 were measured, 3 of them within 1 point of Intervals.icu's number, none over 1 to
+2, 2 over 2 to 5 and 1 over 5, and 2 of the 6 of opposite signs. The counts of the three runs,
+and what they settle, are in 8.10.
 
 **Measured on 2026-11-30**, on the local copy of a year of trainer rides:
 
@@ -8403,7 +8450,7 @@ within it.
 
 **No source gives any of the limits.** The cool-down of 0 leaves nothing out. The other five
 are defaults until the athlete accepts each of them, which has not happened (R666). The counts
-of the two runs, below, settle none of them.
+of the three runs, below, settle none of them.
 
 - **Plain mean power**, not normalized power. It is how Intervals.icu describes its own, so
   ours can be held against theirs; TrainingPeaks uses normalized power. On a stretch this
@@ -8428,7 +8475,8 @@ and not from the 600th second to the end of the ride. The other limits are the d
   does not measure another stretch in its place.
 - **Any other activity is as before**, a benchmark whose hour is not whole included, whose page may
   then give the number of the usual stretch while Statistics says it was cut short.
-- This is a ruling of the checker's, which the athlete has not reviewed (R836).
+- This is a ruling of the checker's, which the athlete accepted on 2026-12-29, as built. It can be
+  changed if real rides show it is wrong (R836).
 
 **The first run of the check.** The command of 8.8 was run on 2026-12-29 by another working
 session of this project, called lane A, and not by the athlete. It read the local development
@@ -8519,8 +8567,40 @@ What they do not settle:
   and it is not shown to be theirs.
 - **The value of any limit.**
 
-Part 7 of the command (8.8) is there for the comparison that matters to a benchmark, the steady
-rides. It needs a third run, which is the athlete's.
+Part 7 of the command (8.8) was added for the comparison that matters to a benchmark, the steady
+rides.
+
+**The third run.** The athlete ran the command themselves on 2026-12-29, with part 7 in it, from
+the code of `development` at commit `0df7193b`. Only part 7's counts are recorded here. What the
+other parts printed in that run is not recorded, so nothing is said of whether it changed.
+
+Part 7 asks every ride with a time, a power and a heart-rate stream whose record names both
+lengths. A ride is measured when it passes our default limits with the record's two lengths left
+out in place of our ten minutes. Rides asked: 132. Measured: 6. Ours against theirs on those, in
+points whatever the sign of the difference:
+
+| Compared | Within 1 | Over 1 to 2 | Over 2 to 5 | Over 5 | Of opposite signs |
+|---|---|---|---|---|---|
+| 6 | 3 | 0 | 2 | 1 | 2 |
+
+What follows is the checker's reading of these counts, not the athlete's:
+
+- **Six rides are too few to conclude anything.** As far as they go, they are not agreement:
+  half of them differ by more than 2 points and two have opposite signs. So the difference is
+  not confined to rides that are not steady (R680).
+- **Whether our formula is Intervals.icu's is still open.** Ours follows the definition written
+  above. It is not shown to be wrong, and it is not shown to be Intervals.icu's number.
+- **None of the five limits is settled**: `WARM_UP_SECONDS`, `KEPT_SECONDS_MIN`,
+  `MISSING_SHARE_MAX`, `HALVES_APART_MAX` and `VARIABILITY_MAX` stay defaults the athlete has
+  not accepted (R666). The checker proposes that they stay as they are.
+- **No part of the command measures a benchmark's steady hour.** The page of an activity that
+  carried out a benchmark does, since step B3 (above, and 10.8), so these counts say nothing of
+  that number.
+
+One question was asked of the athlete: whether the page of an activity should say, in one fixed
+sentence under Steady work, that its decoupling may differ from the number Intervals.icu shows.
+The checker recommended adding it, and the athlete answered on 2026-12-29: add it. The page says
+it since that step (4.1, 17). Our formula is still not verified against theirs (R680).
 
 ---
 
@@ -13647,7 +13727,8 @@ good or bad.
   athlete's series on the FTP and at the watts of the steady part the session was stored with
   (`steady_part`, which the page of the session reads too), it is the one started latest on or
   before the session's day. A series that has ended still takes one. With no such series the
-  benchmark belongs to none and is listed apart (R834).
+  benchmark belongs to none and is listed apart. The athlete accepted this on 2026-12-29, as built
+  (R834).
 - **Where the steady hour lies** (`steady_hour`). It is the session's one work step as the measuring
   of a key session places it on a recording (`measure` in `app/adaptation/measured.py`, 13.1): the
   stretch of the step's length with the greatest sum of power, the earliest of equal ones, on
@@ -13657,8 +13738,9 @@ good or bad.
 - **On the line** (`ridden`): the hour is whole and measured, and the mean power of each of its two
   halves is within `HELD_WITHIN`, 3%, of the session's stored watts, both ends inside, compared
   before any rounding. Both halves, and not the hour's mean alone, so that an hour that takes in
-  part of the warm-up or of the cool-down is more often told. **No source gives the 3%, and the
-  athlete has not accepted it** (R833).
+  part of the warm-up or of the cool-down is more often told. **No source gives the 3%.** The
+  athlete accepted it on 2026-12-29, as built, and it can be changed if real rides show it is wrong
+  (R833).
 - **Off the line otherwise**, with one sentence, the first of these that holds:
 
   | When | Name | Sentence |
@@ -13677,7 +13759,7 @@ good or bad.
   alone. In a longer one a steady part that ended early still has an hour placed, which takes in
   some of the warm-up or of the cool-down. A half off its watts, or a power not steady, then tells
   most such rides, with the sentence of that and not "cut short". One short by a few minutes can
-  still be on the line (R835).
+  still be on the line. The athlete accepted this on 2026-12-29, as built (R835).
 
 Tested on made-up rides with each value worked out by hand: each case, the order pair by pair, the 3%
 on both sides and on the bound, the choice of the series, and an hour moved by a stop before it.
@@ -18648,6 +18730,8 @@ and that the two numbers change nothing the coach is told. Nor the benchmark rid
 Nor, since step B3, the benchmark rides done along their series (`GET /stats/benchmarks`, 16), which
 `tests/chat/tools/test_benchmark_points.py` holds: no tool returns a model or a distinctive field of
 the answer, and none is described with a sentence of why a ride is off the line.
+Nor anything of an activity's route (`GET /activities/{id}/route` and the recording's
+`route_offered`, 16; D26), which `tests/chat/tools/test_no_route.py` holds.
 One more thing of a workout's answer is told, since pull request 2 of the check-in and accepted by
 the athlete with its plan: `get_adaptation_report` gives a key session's outcome as stored, and
 `rated_hard` says that its effort was rated 9 or 10, without saying which (13.2). `GET /coach`
@@ -20142,6 +20226,7 @@ would have to change the same number; the table is the list:
 | `RaceLegToPublish.cannot_sentence`, `PublishStatus.cannot_sentence` (step 4) | `api/publish.py` | `GET /publish/status` |
 | `EditViolation.sentence` (step 5) | `api/planned.py` | `GET /plan/weeks`, `GET /calendar`, `POST /commands/preview`, `POST /commands/apply`, `POST /adaptation/week/preview`, `POST /adaptation/week/apply`, `GET /changes`, and a conversation of the coach, in its drafts of changes |
 | `Recording.sentence` (step P1 of the page of an activity) | `api/recording.py` | `GET /activities/{id}/recording` |
+| `ActivityRoute.sentence` (step P4b of the page of an activity) | `api/route.py` | `GET /activities/{id}/route` |
 | `SteadyWork.sentence` (since 2026-12-29) | `api/steady.py` | `GET /activities/{id}/steady` |
 | `CheckIn.not_asked`, `CheckIn.changes` (pull request 1 of the check-in) | `api/check_in.py` | `GET`, `PUT` and `DELETE /activities/{id}/check-in` |
 | `WeekFound.sentence`, `WeekProposal.sentence`, `WeekAdaptation.nothing`, `WeekAdaptation.again` (step 6) | `api/adapt_week.py` | `POST /adaptation/week/preview` |
@@ -20339,7 +20424,7 @@ error." A test over the application's own catalogs holds it
 | Plan | `GET /plan` (what Generate would make now, what is missing, and the newest plan), `POST /plan/generate`, `GET /plan/weeks?from=&to=` (the weeks generated). Built in step 11 of stage 2. `GET /plan/sessions/{id}` (one planned session, its steps and its workout text), built in step 12. `GET /plan/brief?week_start=` (what a brief of the week Generate makes may hold, and what the methodology fills), built in the week brief of stage 3 |
 | Sessions | `GET /sessions/{id}`. Not built: one planned session is read at `GET /plan/sessions/{id}` (Plan) |
 | Commands | `POST /commands/preview` (the week before and after a list of commands, and the token; writes nothing), `POST /commands/apply` (stores the change), `GET /commands/options?week_start=` (what an edit of a generated week may hold now; writes nothing), `GET /changes?week_start=` (the history of a generated week; writes nothing). The first two are built in step 11 of stage 3, the options in step 12, the history in step 13. A revert is the eleventh command, `revert_change`, sent through the preview and the apply: the `POST /changes/{id}/revert` once listed here is not built and will not be, since a revert is a command like the others and gets the same preview, token and stored change (a ruling approved with the plan of step 13 of stage 3). Since step 14 of stage 3 "Make again" and "Apply thresholds" are the commands `regenerate_week` and `apply_threshold`, through the same two routes, with no route of their own |
-| Activities | `GET /activities/{id}` (the detail of one activity), `POST /activities/{id}/dedup` (the athlete's word on its copies). Since 2026-12-23, `GET /activities/{id}/recording` (what was recorded of it, thinned for its charts, since 2026-12-28 the planned work found on it, and since 2026-12-29 the climbs of its road and the gradient at each point; writes nothing). Since 2026-12-29, `GET /activities/{id}/steady` (how far power over heart rate fell in a steady ride on the trainer; writes nothing). Since step G4 of the Garmin connection, `POST /activities/files` (store what a FIT file recorded, 7.7) and `DELETE /activities/{id}` (remove an upload; since step G5 also hide a workout from Garmin, 7.8). Since 2026-12-29, `GET`, `PUT` and `DELETE /activities/{id}/check-in` (how the athlete said the workout went and, since step F2, what they took during it: read it, keep an answer, remove it), and `PUT /activities/{id}/conditions` (keep what the athlete says of its conditions: hot, at altitude, a temperature). A list of activities is what `GET /calendar` gives |
+| Activities | `GET /activities/{id}` (the detail of one activity), `POST /activities/{id}/dedup` (the athlete's word on its copies). Since 2026-12-23, `GET /activities/{id}/recording` (what was recorded of it, thinned for its charts, since 2026-12-28 the planned work found on it, and since 2026-12-29 the climbs of its road and the gradient at each point; writes nothing). Since step P4b of that page, `GET /activities/{id}/route` (the line of its route as a shape with no place; asks Intervals.icu each time and writes nothing). Since 2026-12-29, `GET /activities/{id}/steady` (how far power over heart rate fell in a steady ride on the trainer; writes nothing). Since step G4 of the Garmin connection, `POST /activities/files` (store what a FIT file recorded, 7.7) and `DELETE /activities/{id}` (remove an upload; since step G5 also hide a workout from Garmin, 7.8). Since 2026-12-29, `GET`, `PUT` and `DELETE /activities/{id}/check-in` (how the athlete said the workout went and, since step F2, what they took during it: read it, keep an answer, remove it), and `PUT /activities/{id}/conditions` (keep what the athlete says of its conditions: hot, at altitude, a temperature). A list of activities is what `GET /calendar` gives |
 | Calendar | `GET /calendar?from=&to=` (planned, completed, matches, week summaries; since step 12 of stage 2 the planned sessions and the completed activities, and week summaries of both sides; the matches since step 2 of stage 4; readiness on today since step 4 of stage 4) |
 | Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods, and since 2026-12-29 the critical power of the last 90 days), `/stats/pace-curve` (the outdoor runs' best pace per duration over the same periods, hill-corrected and as recorded, and the critical speed of the last 90 days, built on 2026-12-29, 17), `/stats/thresholds` (not built: since step 5 of stage 3 the screen's thresholds over time read `GET /athlete/thresholds`, 4.3), `/stats/volume?weeks=` (the hours and load of each week by sport, beside what was planned) and `/stats/compliance?weeks=` (the planned sessions of each week counted by the class the matching gives them), both built on 2026-12-23 (17), with `weeks` from 1 to 52, 12 when not said, `/stats/benchmarks` (the benchmark rides done, each on the line of its series or with why it is not; takes nothing, built on 2026-12-29 in step B3 of the benchmark rides, 17), `/stats/distribution?weeks=` (the time done in each zone in each week, counted in two ways, beside the planned time and the aim, built on 2026-12-28, 17, with the same `weeks`), `/stats/wellness?days=` (HRV, resting heart rate and sleep on each day, with the lines readiness judges them by, built on 2026-12-28, 17, with `days` from 1 to 366, 90 when not said), `/stats/conditions?weeks=` (the workouts marked hot or at altitude, with the athlete's two numbers and two counts, built on 2026-12-29, 17, with the same `weeks` as `/stats/volume`), `/stats/data-check` (days and rides, from stored data, with loads worked out with Intervals.icu's FTP when read, and `rides_on_another_ftp`, 8.8; since step 3 of stage 3 also `runs_and_swims`: the tolerance, `runs` and `swims` each as compared and agreeing, `on_another_threshold`, and every run and swim compared, newest first, with its day, name, Intervals.icu id, sport, our load on Intervals.icu's threshold, `intervals_pace_load`, the difference and whether it agrees, and no `met`, 8.8; since step 4 of stage 3 also `heart_rate`: `weighting_set`, the tolerance, `rides_with_power`, `outdoor_rides`, `runs`, `swims` and `others` each as compared and agreeing, `on_other_heart_rates`, and every activity compared, newest first, with its day, name, Intervals.icu id, group, our heart-rate load on Intervals.icu's heart rates, `intervals_hr_load`, the difference and whether it agrees, and no `met`; with no weighting set the counts are none and the list is empty, and the weighting itself is never in it, 8.8; since step A1 of stage 5 also `grade_adjusted_pace`: `pace_tolerance_share`, `load_tolerance_share`, `load_tolerance_points`, `paces`, `loads_on_recorded_distance` and `loads_on_graded_distance` each as compared and agreeing, and every run compared, newest first, with its day, name, Intervals.icu id, `grade_factor`, `grade_adjusted_pace`, `intervals_grade_adjusted_pace`, `pace_difference` and `pace_agrees` (null without a `gap`), `intervals_pace_load`, and each load of ours with whether it agrees (null without a load from pace), and no `met`, 8.8), `/stats/data-check/power-curve` (asks Intervals.icu; since 2026-12-22 the screen asks this route and `/stats/data-check` only once its group of data checks is opened, 4.3; 409, 502 or 503 when it cannot; it also lists the rides set aside for flagged power, 8.8) |
 | Intervals.icu key | `GET /intervals/connection`, `PUT /intervals/key`, `DELETE /intervals/key` (step D2 of stage 5; the session's account's, below) |
@@ -20607,6 +20692,60 @@ recording") the answer has two fields more:
   given exactly when the gradients are.
 
 They run no statement of their own either.
+
+Since step P4b of the page of an activity (2026-12-29) the answer has one field more,
+`route_offered`: whether the page offers to ask for the route (below). It is true only for a
+drawn recording of an activity from Intervals.icu that is not indoors, is no swim in a pool and
+has a stored distance above 0; an activity that does not say whether it was indoors counts as
+outdoors, as for its climbs. It is decided from stored columns, so it does not say that
+there are positions.
+
+**`GET /activities/{id}/route`** (step P4b of the page of an activity, 2026-12-29; 4.1, D26)
+answers the line of one activity's route as a shape, or why there is none. It asks
+Intervals.icu for the activity's times and positions at each call (7.1), and is the one route
+that does. It writes nothing, logs nothing of the answer, keeps nothing of it, and holds no
+database connection while Intervals.icu is asked. It is held to the session's athlete, asks with
+that account's key, and answers 404 with the detail's sentence wherever the detail does; a copy
+set aside is found, and drawn.
+
+- `state` and `sentence`, null when drawn. The first two are decided from the stored columns,
+  with Intervals.icu asked nothing:
+
+  | `state` | When | Sentence |
+  |---|---|---|
+  | `not_from_intervals` | An upload or a workout from Garmin (7.7, 7.8) | "This recording did not come from Intervals.icu, so it has no route." |
+  | `indoors` | Its `indoor` is true, or it is a swim in a pool | "This workout was indoors, so it has no route." |
+  | `none` | What came holds no line: no positions, positions in a shape nobody described or not as many as the times, or fewer than two that are a fix | "This recording holds no positions, so there is no route to draw." |
+  | `drawn` | Anything else | |
+
+- `point_seconds`: what one point stands for, 1 unless drawn. The points are made as the
+  recording's are, at most 600, on the recording's own clock.
+- `east_m` and `north_m`: one a point, whole metres east and north of the route's own most
+  western and most southern place, so never below 0; both null at a point with no fix. A point
+  takes the last fix inside it. Both are empty unless drawn.
+- `width_m` and `height_m`: whole metres from side to side and from bottom to top.
+- `first_point` and `last_point`: the first and the last point that hold a place, the start and
+  the finish. These four are null unless drawn.
+- `shares_the_points`: true only when the recording is drawn, the times that came with the
+  positions are its stored times value for value, and both are thinned to the same points. Then
+  point k is point k of the charts.
+- `climbs`: the climbs of the recording as `GET /activities/{id}/recording` gives them, each as
+  the `first_point` and the `last_point` that hold its start and its top; an empty list for a
+  road with none. Null unless the points are shared, and where no climb is looked for.
+
+**How a position becomes metres** (`app/adaptation/route_shape.py`, pure). A fix is two finite
+numbers, a latitude within plus or minus 90 and a longitude within plus or minus 180. A position
+of exactly 0 and 0 is read as no fix, a default the athlete has not reviewed (R801). The plane
+has its corner at the lowest latitude and the lowest longitude: north is the Earth's mean radius,
+6,371,008.8 m, times the latitude above that corner, and east the same times the longitude above
+it and the cosine of the middle latitude, in radians (R805). A route across the 180th meridian is
+read as one piece. The rounding to whole metres comes last. Which of the two lists is the
+latitude is one constant, `POSITION_ORDER` in `app/api/route.py`, not confirmed yet (R797).
+
+**What never leaves:** the corner, the bounds, a centre, the middle latitude or a scale, since
+with one of them the metres could be turned back towards a place. A failure of Intervals.icu is
+no state: it is the error and the fixed sentence of any call that asks it. No tool of the coach
+returns anything of it (15.3), which a test holds.
 
 **`GET /activities/{id}/steady`** (since 2026-12-29; 4.1, 8.10) answers how far power over heart
 rate fell in a steady ride on the trainer, or why that is not measured. It reads stored rows,
@@ -31504,7 +31643,7 @@ were run again on the merged head `905b786d`, after which only this paragraph ch
 passed.
 
 **Step P4a, the check of positions.** Built on 2026-12-29 on `activity-page/positions-check`,
-cut from `development`, for a line of the route that is still to build: a read of an
+cut from `development`, for the line of the route, step P4b below: a read of an
 activity's times and positions (`get_activity_positions` in `app/ingestion/intervals.py`),
 the model of its answer, which takes any shape (`ActivityPositions` in
 `app/ingestion/schemas.py`), the probe `check --positions`, and `--env-file` for the check
@@ -31533,18 +31672,81 @@ pull request.
 - **The probe against the real service** was run once, by the athlete, on 2026-12-29; its counts
   are in 7.1. No test, CI run or assistant ran it.
 
-**Planned and not built:** P4b, the line of the route, with decision D26 (positions passed
-through and never stored) written in section 2 in its pull request. It waits for the athlete's
-second run of the probe, after 2026-12-31.
-
-**Not built and not planned in detail:** the table for a session that is not key; and a link to
-the repeats from the page of the planned session.
-
 **Added on 2026-12-29, after the first run:** the probe also counts the positions that are
 exactly 0 and 0, in all and by source, on `activity-page/positions-zero`. Risk R801. The
 backend's lint, format check and type check were clean; the probe's tests passed with a
 database and once more with none reachable; the whole suites are CI's; the probe was not run
 against the real service since, which is the athlete's to do.
+
+**Step P4b, the line of the route.** Built on 2026-12-29 on `activity-page/route`, cut from
+`development`: the arithmetic (`app/adaptation/route_shape.py`), the read (`app/api/route.py`,
+16), the recording's `route_offered` and the one rule of which activity may have a route
+(`no_route` and `offers_route` in `app/api/recording.py`), the times themselves beside the
+positions in the client's answer (`app/ingestion/schemas.py`), three sentences of the server's
+in the three languages (`sessions.yaml`), and on the page the button and the picture
+(`src/pages/calendar/RouteLine.tsx`, 4.1) with their words (`routeWords`). No migration, no
+dependency, nothing stored, nothing published, no command, `MODEL_VERSION` unchanged, and no
+tool of the coach gains a field. Decision D26. Risks R802 to R810, and R796, R797, R799 and
+R801 changed.
+
+**The athlete's picks** of 2026-12-29, all as recommended, with the plan's own numbers:
+
+- **9.1** Positions are passed through and never stored.
+- **9.2** A shape leaves the server, not coordinates.
+- **9.3** A plain line, with no map behind it.
+- **9.4** Positions are asked for only on a press of "Show the route".
+- **9.5** One color, the start and the finish marked, the climbs marked, and a dot at the moment
+  chosen on the charts.
+- **9.6** The coach is given nothing of it.
+
+**Built before the second run of the probe, on the athlete's choice of 2026-12-29.** The plan had
+it wait for that run, after 2026-12-31. Asked whether to build now or to wait, the athlete chose
+to build now, accepting that if Intervals.icu stops passing positions after that day new
+workouts show no route and the work would need another source (R796). What such a workout then
+shows is a sentence and never a page of error (4.1).
+
+- **Defaults of the builder**, not the athlete's decisions:
+  - outdoors is the stored rule, `indoor` not true, and a swim in a pool is answered as indoors;
+  - no route is offered without a stored distance above 0, so strength work or yoga is offered
+    none;
+  - an upload and a workout from Garmin have none, because positions are never read from a file
+    (7.6);
+  - a position of exactly 0 and 0 is no fix, decided without the count the probe now gives (R801);
+  - the dot and the climbs are drawn only when the line is on the charts' points, which the
+    server decides by comparing the times (`shares_the_points`);
+  - the climbs on the line are the recording's own (13.1), found by no second rule;
+  - the dot works both ways, through the moment the charts already share;
+  - one side of the picture is at least a quarter of the other, so that a road straight out and
+    back is not a hairline (R809);
+  - a route once read is kept in the browser until its memory of the page is dropped.
+- **Tests hold** the shape on made-up positions with answers worked out by hand: holes at the
+  start, inside and at the end, one fix, none, a fix that cannot be, 0 and 0, uneven steps with a
+  pause, more samples than points, the 180th meridian and a place near a pole; each state through
+  the route; that no field says where the route is; that two accounts ask with their own keys and
+  neither finds the other's; that a failure is asked once; that no connection to the database is
+  held while Intervals.icu is asked; that every table is the same after the read and nothing of a
+  position or of the shape is logged; that only the probe and this route call the client for
+  positions; and that no tool of the coach has a field of it (`tests/chat/tools/test_no_route.py`).
+  The page's hold that nothing is asked before the press, nor again by itself.
+- **The mock** has invented shapes: a loop with a hole and a climb at
+  `/calendar/activity/long-ride`, out and back at `/calendar/activity/key-run`, and
+  `?route=none`, `?route=away` and `?route=apart` for no positions, Intervals.icu away and a line
+  that shares no points. `key-ride`, indoors, has no button.
+
+**Checks**, on 2026-12-29. The backend's lint, format check and type check were clean. The tests
+of the files touched and of what reads them passed with a test database, and the backend's test
+files added or changed once more with none to reach. The frontend's type check, lint and format
+check were clean, and its whole suite passed once. The whole suites are CI's, on the pull
+request. The page was looked at in the mock, on invented shapes, at a wide screen and at phone
+width, in the three languages.
+
+- **Not run and not seen:** a route of a real workout. No assistant, test or CI run asks the real
+  service, so the athlete's first press in production is the first real one, and it settles which
+  list is the latitude (R797). The athlete has not read the Portuguese or the Spanish (R810).
+  `CLAUDE.md` is not changed by this step.
+
+**Not built and not planned in detail:** the table for a session that is not key; and a link to
+the repeats from the page of the planned session.
 
 **Steady work, the decoupling of a steady ride.** Built on 2026-12-29 on
 `benchmarks/decoupling`, the first pull request of the lane of the benchmark sessions, whose
@@ -31587,6 +31789,22 @@ and leaving out the same seconds does not make our number Intervals.icu's. So th
 its part 7 (8.8), which holds the two together on the rides that are steady by our own limits,
 over the lengths each record names. Nothing an athlete sees changed, and no limit is settled
 (R666). The next run is the athlete's.
+
+**The third run of the check.** Recorded on `benchmarks/third-run`, in the documents alone. The
+athlete ran the command with part 7 in it on 2026-12-29, and that part's counts are recorded in
+8.10: 6 of the 132 rides asked were measured, too few to conclude anything, and as far as they go
+they are not agreement. No limit is settled (R666). Whether the page of an activity should say
+that its decoupling may differ from the number Intervals.icu shows was asked of the athlete,
+who answered the same day: add it (R680, the next step).
+
+**The sentence that the two may differ.** Built on 2026-12-29 on
+`benchmarks/decoupling-sentence`, in the frontend alone. Where Steady work
+shows a number, the page says in one fixed sentence that it may differ from the decoupling
+Intervals.icu shows for the same ride (4.1), in the three languages. The athlete approved that
+there be a sentence; its wording is the checker's. The server, the rule and its limits are as
+they were, and our formula is still not verified against theirs (R680). The same branch
+records that the athlete accepted four rulings of step B3 that day (R833 to R836, below), with no
+change of code for them.
 
 ### The benchmark rides
 
@@ -31646,9 +31864,11 @@ of the coach gains a field. Risks R833 to R840, in
 - **In the mock**, `/statistics?benchmark=` takes the scenes of Settings' series: `none` and `no-ftp`
   have no series; `running` one, with a ride off the line for its watts; `moved` two to choose from,
   and a ride of no series; `changed` one whose rides are all off the line.
-- **Rulings of the checker**, which the athlete has not reviewed: that the page of a benchmark's
-  activity measures the steady hour (R836); that each half must hold the watts, and not the hour's mean
-  alone; and what ties a ride to its series (R834).
+- **Rulings of the checker**, which the athlete accepted on 2026-12-29, as built: that the page of a
+  benchmark's activity measures the steady hour (R836); that each half must hold the watts within 3%,
+  and not the hour's mean alone (R833); what ties a ride to its series (R834); and that "cut short" is
+  said only of a recording shorter than the steady part (R835). Each can be changed if real rides show
+  it is wrong.
 
 **Not done:**
 
@@ -31657,10 +31877,8 @@ of the coach gains a field. Risks R833 to R840, in
 
 **What stays the athlete's:**
 
-- **Every number.** The 3% (R833), those of the file (9.10, R681) and the limits of decoupling (8.10,
-  R666). None is accepted by being built.
-- **Whether the page should say that Intervals.icu's own decoupling may differ** (R680), asked and not
-  answered.
+- **The numbers of the file** (9.10, R681) and the limits of decoupling (8.10, R666). None is accepted
+  by being built.
 - **The wording** in the three languages, the sentence on effort included (R838, R839).
 
 ### Fuelling
