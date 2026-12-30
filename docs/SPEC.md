@@ -2484,6 +2484,14 @@ history as built", below).
   instead." The mock's plan scene `double` shows the `norwegian` scene's week with
   a double day on Tuesday, a ride in the morning and a swim in the evening, and
   Thursday's left out.
+- **A benchmark ride left out** (step B4 of the benchmark rides, part 2, 2026-12-30; 10.2). A
+  generated recovery week that was asked for the ride and has no room for it says the server's
+  sentence (`benchmark_left_out`, 16) as given, after the double days left out and before the rules the
+  week breaks; the screen compares nothing and adds no word. A ride
+  that is planned is shown as any session. The mock's plan scenes `benchmark-planned`, a recovery week
+  with the ride the engine planned on Sunday, and `benchmark-left-out`, one that says the sentence,
+  show the two, a series running at 250 W under both; the scene `benchmark` is still the ride added by
+  hand, locked.
 - **A marker goal** (step 16 of stage 3, part 2, 2026-12-10; the words and where
   they stand are rulings of the step). Planning works out no day, no focus and no
   test itself and says what the server answers (10.2, "A plan with a marker goal,
@@ -10835,7 +10843,7 @@ what its caller gives it (`WeekInputs`), and reads no table:
   its series in whole watts, none by default: a shipped benchmark, an FTP above 0, the bike
   among the week's sports and no `test`, else a `ValueError` (10.2, "The benchmark ride in a
   recovery week, as built (part 1)"). With none the week is built byte for byte as before.
-  Nothing in the application gives one yet.
+  Generate gives one since part 2, while a series runs.
 
 A marker goal as the planner reads it (`MarkerGoalRead` in `app/planner/model.py`,
 step 16 of stage 3, part 2) is its marker (`ftp`, `threshold_pace`, `css`), its
@@ -13436,8 +13444,7 @@ the ride for the planner is `app/planner/benchmarks.py`, pure, which the week bu
 plan ask; none writes one again.
 
 **Part 1 is the builder alone.** It can be asked for the ride (`WeekInputs.benchmark`,
-`PlanInputs.benchmark`), and nothing in the application asks it: until part 2 no plan an athlete
-generates holds a benchmark ride (last point below).
+`PlanInputs.benchmark`), and nothing in part 1 asks it. Generate asks since part 2 (below).
 
 What holds in every case, promised in the plan:
 
@@ -13517,10 +13524,9 @@ What it does not hold:
 - **A test on the Monday after** is not known when the week is built, so "never the day before a
   test" is held only inside the week (R857).
 
-**What part 1 does not do**, and part 2 is for: Generate reading the running series, the copy of
-the plan's inputs, which does not write the benchmark yet (R860), "Make again", the entry of the
-sentence in the catalogs with its translations, the answer of the API that carries it, and
-Planning, which says it.
+**What part 1 does not do**, and does since part 2 (below): Generate reading the running series, the
+copy of the plan's inputs, "Make again", the entry of the sentence in the catalogs with its
+translations, the answer of the API that carries it, and Planning, which says it.
 
 **What must not change, and how it was proved.** Inputs drawn by the strategies of 11.2 as they
 were before the step, for the weeks of one sport and of several, with bricks, a brief, kept
@@ -13529,6 +13535,54 @@ sessions, double days, a focus and events, and for whole plans, were pickled, bu
 answer is the same. The heaviest weeks behind the ceilings were compared too. The fifteen reference
 fixtures of before are unchanged and the sixteenth is new (11.3). Properties hold the promises from
 now on (11.2).
+
+**The benchmark ride in a recovery week, as built (part 2)** (step B4 of the benchmark rides,
+2026-12-30; 10.8, 12.1, 16). Since part 2 the application asks the builder for the ride: while the
+athlete's series runs, Generate plans it in a recovery week by itself, and a week with no room for it
+says so on Planning. The plan and its picks are those of part 1. A point marked "a ruling of the
+checker's" has not been reviewed by the athlete.
+
+- **What Generate reads.** `store.own_benchmark` is the one place that decides whether a plan reads
+  a series: the installed ride and the FTP of the athlete's running series, when that series still
+  takes a ride (`ride_offered`, 10.8) and the bike is among the plan's sports; else none, and the
+  plan is made as with no series. `week_reading` puts it in `PlanInputs.benchmark`, so Generate, the
+  coach's drafts, the brief's options and `GET /plan` read the same. Which week is then asked for the
+  ride is `benchmark_asked`'s, as in part 1.
+- **Which file of rides is read.** Every route hands these readers the installed rides
+  (`app.state.benchmarks`). The coach's tools hand none, and `store.benchmarks_read`, the one place
+  that says it, then reads the file that ships. So do the reads of a week to edit made for the coach
+  or by the rules inside the week, for "Make again" alone. In production the file that ships is the
+  one installed, so a draft and the week generated from it cannot differ; a test that installs
+  another file shows the one case where they do. A ruling of the checker's, so that nothing of the
+  coach's code changed for the step (R871).
+- **The plan's copy** (`parameters`). `"benchmark"`, `{"id", "ftp", "ride_sha256"}`, is written only
+  for a plan whose week was asked for the ride, held or not: the ride's id, the FTP of its series in
+  whole watts, and the hash a series is held to (`sha256_of`, 9.10), which says whether the installed
+  ride of that id is still the same one. The steps are not copied, nor anything else of the series.
+  `benchmark_planned` reads it back and refuses every other shape. A plan of any other week writes
+  nothing of a series, running or not, so its copy is byte for byte as before and
+  `PARAMETERS_VERSION` stays 1.
+- **The same plan.** The key is compared (`same_inputs`). A series started, ended or started anew on
+  another FTP, or a ride whose numbers changed, makes another plan of a recovery week that wishes the
+  ride, and the same plan of any other week.
+- **A plan made before the series started** says nothing and offers nothing once one runs, a ruling
+  of the checker's (R874). Generate again meets another plan: it asks before it replaces the week,
+  as ever, and the new one holds the ride if it has room.
+- **A ride left out, said when read.** `stored.benchmark_left_out`, pure, is true when the copy says
+  the week was asked and none of its standing sessions is the ride, and a test holds it equal to part
+  1's reading of the plan made. `store.benchmark_left_out_of` answers it for a stored week, and false
+  for an edited one: a ride the athlete skipped, deleted or replaced is not said left out, and
+  neither is anything once another session of the week was changed by hand. Nothing is stored. The
+  API's field is `benchmark_left_out` (16), and Planning says its sentence as given (4.2).
+- **"Make again"** plans a deleted ride again, keeps a standing one and leaves a skipped one alone
+  (12.1).
+- **Generate again** drops a skip like every other edit. After the planned ride was deleted or
+  skipped by hand it is refused without `replace` (`ALREADY_PLANNED`), and with it plans the ride
+  again in both cases, as a new session, the engine's and not locked. Tests hold both.
+- **What did not change.** The ride Generate plans is the ride the athlete adds by hand at the same
+  day and start, and its published event and hash are equal; only its origin and its lock differ, the
+  engine's and not locked. "Apply thresholds" leaves it on the watts of its series, and a week that
+  holds it is not marked as made on thresholds that changed because of it.
 
 **Built in step 6 of stage 3** (2026-12-06): the plan in memory holds a run and a
 swim. Each point is a ruling of step 6 of stage 3, approved by the athlete with
@@ -13940,9 +13994,8 @@ on the page of the activity that carried it out; what was taken on the same two 
 ### 10.8 A benchmark session and its series
 
 A benchmark ride (step B2 of the benchmark rides, built on 2026-12-29) is the one session of
-9.10, ridden every few weeks at the same watts. The athlete puts it in a week by hand (12.3);
-the week builder can put it in a recovery week since step B4, part 1, and nothing asks it to yet
-(below).
+9.10, ridden every few weeks at the same watts. The athlete puts it in a week by hand (12.3),
+and since step B4, part 2, Generate plans it in a recovery week while a series runs (below).
 What was done of one is compared along its series since step B3 (below), and nothing is judged.
 
 **A series** (`benchmark_series`, 6; `app/athlete/benchmark_series.py`) is what keeps the watts
@@ -13995,17 +14048,25 @@ it, publish it or edit it, and ending the series changes no ride already in a we
   a B event: the editor does not warn that its 75 minutes are more than such a day's. The athlete
   settled on 2026-12-30 that the easy rides' least is not applied to it (R770).
   Every sum of the week counts it as any other session.
-- **Only the athlete puts one in a week, until part 2 of step B4.** Part 1, built on 2026-12-30,
-  is the week builder planning the ride in a recovery week when it is asked to (10.2, "The benchmark
-  ride in a recovery week, as built (part 1)"). Nothing in the application asks it: Generate does
-  not read the series, so no week it makes holds the ride. Part 2 reads it. A read of the week for
-  the engine or for the coach holds no benchmark, so a change drafted by either that adds one, or
+- **Who puts one in a week.** The athlete, by hand, in any week; and, since step B4, part 2
+  (2026-12-30), Generate, in a recovery week, while a series runs that takes a ride (10.2, "The
+  benchmark ride in a recovery week, as built", parts 1 and 2). Nobody else: a read of the week for
+  the engine or for the coach offers no benchmark, so a change drafted by either that adds one, or
   puts one in another session's place, is refused as naming no template of the week (12.3, 15.3).
-- **What is done to a week that holds one.** "Make again" keeps it, "Apply thresholds" passes it
+  One Generate planned is the engine's and not locked; it says nowhere that it is another ride than
+  one added by hand, and it is not.
+- **No rule holds a week to one.** The editor offers the ride while the series takes one, whatever the
+  week holds, so one can be added by hand beside the one Generate planned; the week then holds two.
+  A test shows the offer and the add. No rule warns that there is a second. What "Make again" does with
+  two standing rides is not tested (R878).
+- **What is done to a week that holds one.** "Make again" keeps it, and since step B4, part 2, plans
+  a deleted one again when the plan was asked for it (12.1). "Apply thresholds" passes it
   over (12.3), and "Adapt the rest of this week" neither replaces it with a session made up nor
   makes the week again for it alone (13.2). Generating the week again is another plan and keeps
   nothing of the one before (10.2): it is refused while the week holds a locked session, and a
-  benchmark is locked when it is added; one the athlete unlocked goes with the rest.
+  benchmark is locked when it is added; one the athlete unlocked goes with the rest, and so does one
+  Generate planned. In a recovery week the new plan is then asked for the ride itself, while the
+  series runs.
 
 Tested on made-up rows and drawn weeks: the series' rules, the two athletes who never see or end
 each other's, the steps and the load worked out by hand on an FTP of 230 W, and the properties of
@@ -16137,6 +16198,26 @@ applied is the engine's (D1, D2).
   of them for an event added since: such a week is not made again, refused with the
   builder's `no_week_passes` (`W-KEYS` in the way), and the options answer
   `regenerates` false (ruling of the checker 20, R98).
+- **The benchmark ride of a week made again** (step B4 of the benchmark rides, part 2,
+  2026-12-30; 10.2). `_benchmark_rebuilt`, in `app/editing/store.py`, is the one place that decides
+  it, by the threshold test's rule. The plan's copy binds: the rebuild is asked for the ride the plan
+  was asked for, on the FTP the copy holds. The three cases:
+  - **a standing ride** is kept, locked or not, on any day, whoever put it there, and no second is
+    planned;
+  - **a deleted one**, or one replaced by hand, is planned again where the builder's rules put it,
+    which may be another day, or not at all in a week with no room. It is the engine's and not
+    locked;
+  - **a skipped one** is not planned again: the athlete said it is not done that week. Only "Make
+    again" honours the skip; Generate again plans the ride anew (10.2).
+
+  Besides a skipped ride, the rebuild is asked for none in three cases: the plan was asked for none;
+  the installed ride of the copy's id is no longer the one the week was asked for, by its hash; or an
+  event is now on one of the week's days, or the week now comes after an A event (`wished`, with the
+  events read now, as the rest of the rebuild reads them; the marker goal is not read again). An event
+  added since does not take away a ride that stands, which is kept as above. Two rulings of the
+  checker's, not reviewed by the athlete: the series is not read again, so one ended or started anew
+  since the plan was made changes nothing here (R872); and the events are the ones of now (R873). A
+  week made again counts as changed by hand, so it never says that the ride was left out.
 - **Thresholds applied** (`ApplyThreshold`). It names nothing (R10, a ruling
   approved with the plan): the server reads the thresholds in force today for the
   plan's sports with Generate's own reader (`store.snapshot_in_force`, renamed from
@@ -16302,8 +16383,9 @@ key session and edited as one; the editor knows it only by its template id.
 - **What a stored one takes** is what a session of no template of its phase takes: move, swap,
   replace, skip, delete, lock and unlock; no resize and no change of level. A move and a swap
   leave its steps and its snapshot as they were.
-- **"Make again"** (`RegenerateWeek`) keeps a standing one, locked or not: the athlete put it
-  there, and nothing asks the builder for one yet (10.2, step B4, part 1). The other legs of a
+- **"Make again"** (`RegenerateWeek`) keeps a standing one, locked or not, whether the athlete put
+  it there or, since step B4, part 2, Generate did; what it does with a deleted or a skipped one is
+  in 12.1 ("The benchmark ride of a week made again"). The other legs of a
   brick it is a leg of are kept with it, as with a locked leg.
 - **"Apply thresholds"** (`ApplyThreshold`) leaves it out of the sessions it sets, so that its
   watts stay the series'. The change never holds one, which matters because the week's thresholds
@@ -19092,6 +19174,15 @@ and that the two numbers change nothing the coach is told. Nor the benchmark rid
 Nor, since step B3, the benchmark rides done along their series (`GET /stats/benchmarks`, 16), which
 `tests/chat/tools/test_benchmark_points.py` holds: no tool returns a model or a distinctive field of
 the answer, and none is described with a sentence of why a ride is off the line.
+Nor, since step B4, part 2 (2026-12-30), that a recovery week left the benchmark ride out
+(`benchmark_left_out`, 16), which `test_benchmark.py` holds too. No tool, argument, description or
+result gained a field for that step, and the prompt is as it was. What changed is what a draft can
+hold: while a series runs, a draft of a recovery week not planned yet (`propose_brief`,
+`propose_sessions`) lists the ride the builder planned as one more session, in the fields a session
+always had, titled "Benchmark ride" and with an easy ride's reason. A draft of sessions gives its steps
+too, whose percents are of the series' FTP and not of the FTP `get_athlete_state` gives (R877). The
+week generated from the draft holds the same ride. The prompt says nothing of a benchmark ride (R876).
+The tools read the file of rides that ships (`store.benchmarks_read`, 10.2, R871).
 Nor anything of an activity's route (`GET /activities/{id}/route` and the recording's
 `route_offered`, 16; D26), which `tests/chat/tools/test_no_route.py` holds.
 One more thing of a workout's answer is told, since pull request 2 of the check-in and accepted by
@@ -20585,6 +20676,7 @@ would have to change the same number; the table is the list:
 | `CeilingUnchecked.sentence` | `api/matched.py` | `GET /plan/sessions/{id}` |
 | `SessionTest.after` | `api/plan.py` | `GET /plan/sessions/{id}` |
 | `SessionBenchmark.about`, `SessionBenchmark.why_its_ftp` (step B2 of the benchmark rides) | `api/plan.py` | `GET /plan/sessions/{id}` |
+| `PlannedWeek.benchmark_left_out`, `MadeWeek.benchmark_left_out` (step B4 of the benchmark rides, part 2) | `api/plan.py` | `GET /plan/weeks`, `POST /commands/apply`, `POST /adaptation/week/apply`; the week of a draft (`MadeWeek`) is answered by no route |
 | `RaceLeg.sentences`, `RaceLeg.published_sentence`, `RaceWarmup.sentences`, `RaceDay.basis` | `api/race_day.py` | `GET /goals/{id}/race-day` |
 | `Missing.sentence`, `PlanPhase.no_week`, `Plan.not_meant_for_goal`, `MadeFromBasis.sentence`, `MadeFromTemplate.sentence` (step 4) | `api/plan.py` | `GET /plan`, `POST /plan/generate`, and the three routes that take a draft of the coach (`.../drafts/{draft_id}/generate`, `.../sessions-drafts/{draft_id}/use`, `.../changes-drafts/{draft_id}/use`) |
 | `WeekLimitedBy.sentence`, `LeftOut.sentence`, `DoubleLeftOut.sentence`, `WeekTest.sentence` (step 4) | `api/plan.py` | `GET /plan/weeks`, `POST /commands/apply`, `POST /adaptation/week/apply` |
@@ -22445,6 +22537,14 @@ an edited week and for a file not installed with the plan's hash. The week of a
 coach's draft (`MadeWeek`) answers the same `double` and `doubles_left_out`, from
 the plan's inputs (`made_session`, `stored.doubles_left_out`). The answer of
 `POST /commands/apply` carries them too.
+
+Since step B4 of the benchmark rides, part 2 (2026-12-30), a week also answers
+`benchmark_left_out`: null, or the fixed sentence of a recovery week that was asked for the benchmark
+ride of the athlete's running series and holds none, "This recovery week has no room for the
+benchmark ride, so it is planned without it." (`LEFT_OUT`, 10.2), in the language of the request.
+It is null for a week asked for none, one that holds the ride and an edited week, worked out when
+read (`store.benchmark_left_out_of`) and stored nowhere. A week made and not stored (`MadeWeek`)
+answers it by the same rule, and the answer of `POST /commands/apply` carries it too.
 
 Since step 16 of stage 3, part 2 (2026-12-10), a week also answers `focus`, the
 sport of the focus block of the marker goal its plan's copy holds when the week is
@@ -32263,8 +32363,8 @@ R770, in [`risks/fuel-benchmarks.md`](risks/fuel-benchmarks.md).
 - **The athlete has not accepted the file's numbers** (9.10, R681).
 - **Step B3, the section on Statistics**: the heart rate of each ride of a series, over time. Built
   since (below).
-- **Step B4, the week builder** planning one in recovery weeks. It gets a plan of its own. Its part 1
-  is built since (below).
+- **Step B4, the week builder** planning one in recovery weeks. It got a plan of its own, and is
+  built since, in two parts (below).
 - **What was done against what the series asks.** A benchmark is matched with its activity as any
   session is (13.1), by time and load; nothing says whether its watts were the series' (R769). Since
   step B3 Statistics does.
@@ -32294,8 +32394,8 @@ of the coach gains a field. Risks R833 to R840, in
 
 **Not done:**
 
-- **Step B4, the week builder** planning a benchmark in recovery weeks. It gets a plan of its own. Its
-  part 1 is built since (below).
+- **Step B4, the week builder** planning a benchmark in recovery weeks. It got a plan of its own, and
+  is built since, in two parts (below).
 - **Nothing marks a ride left off the line anywhere else**, on the Calendar or on its page.
 
 **What stays the athlete's:**
@@ -32343,6 +32443,7 @@ was, and no tool of the coach gains a field. Risks R851 to R860, in
 
 - **Part 2, Generate reads the series**: the read of the running series, the plan's copy, "Make
   again", the sentence's entry in the catalogs and its translations, the API's answer and Planning.
+  Built since (below).
 
 **What stays the athlete's:**
 
@@ -32350,6 +32451,50 @@ was, and no tool of the coach gains a field. Risks R851 to R860, in
   before.
 - **The rulings above**, and whether a small week should go above its target for the ride, the other
   answer to pick 3 (R855).
+
+**Step B4, part 2: Generate reads the series.** Built on 2026-12-30 on `benchmarks/generate`, cut
+from part 1's branch, under the plan the athlete approved that day. While a series runs, Generate
+plans the ride in a recovery week, and a week with no room for it says so on Planning. It adds the
+read of the series (`own_benchmark`, `benchmarks_read` in `app/planner/store.py`); the plan's copy and
+the ride left out (`parameters`, `benchmark_planned`, `benchmark_left_out` in
+`app/planner/stored.py`); "Make again" (`_benchmark_rebuilt` in `app/editing/store.py`, 12.1);
+`benchmark_left_out` on a generated week (16); the sentence's entry in the three languages
+(`benchmarks.yaml`); and on the screens Planning's generated week, with the mock's plan scenes
+`benchmark-planned` and `benchmark-left-out` (4.2). No migration, no dependency, `MODEL_VERSION` and
+`PARAMETERS_VERSION` as they were, no other week's copy changed, nothing published changed, and no file
+of the coach's package (`app/chat`) changed. Risks R871 to R878, and R859 and R860 brought in line, in
+[`risks/fuel-benchmarks.md`](risks/fuel-benchmarks.md).
+
+- **Rulings of the checker**, which the athlete has not reviewed: the coach's tools read the file
+  that ships (R871); "Make again" holds to the plan's copy and does not read the series again (R872),
+  and reads the events as they are now (R873); and a plan made before a series started says and offers
+  nothing once one runs (R874).
+- **Confirmed by tests.** The ride Generate plans equals the one added by hand, its published event
+  and hash too; "Apply thresholds" leaves it as it is; the week generated from a draft of the coach's
+  holds the ride the draft showed, within the tools' models as they are, and a draft stored before
+  still reads; one athlete's series never reaches another's plan.
+- **Checks.** By the checker, on this content: the backend's lint, format and types are clean; the
+  API's, the coach's and the publishing tests, run whole with a local test database, and part 2's own
+  database tests passed; the test files added or changed passed once more with no database; the
+  frontend's lint, format, types, whole suite and build passed; and both new scenes of the mock were
+  looked at in Portuguese, at phone width and wide, with nothing overflowing. No file under
+  `backend/app/chat` differs from `development`. By the backend's writer, also with a database: the
+  planner's, the editor's, the words' and the methodology's tests. Not run locally: the rest of the
+  backend's suite, which is CI's. The real-call check of the coach's provider was not run: the rule as
+  written asks for none here, and a real run is the athlete's to ask for.
+
+**Not done:**
+
+- **The prompt says nothing of a benchmark ride** (R876). Whether it should is the athlete's decision,
+  and a change to it needs their real-call check first.
+
+**What stays the athlete's:**
+
+- **The sentence in the three languages** (R875), and Planning's screen in the mock.
+- **The four rulings above**, and those of part 1 (R851 to R853, R855 to R860).
+- **Whether a second ride in one week should be refused or warned** (R878).
+- **The numbers of the benchmarks' file**, still a proposal (9.10, R681), and the Verify of its text at
+  the first publish of a ride (14.3, R682).
 
 ### Fuelling
 
