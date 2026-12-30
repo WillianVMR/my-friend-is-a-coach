@@ -19979,8 +19979,8 @@ on the athlete's yes for that run (decided by the athlete on 2026-12-08).
   own; whether a tool was called twice in one answer; and "The activity question held as the
   adapter expects." when it held. It holds when every call was accepted, the activity was
   read and the last answer ended with text; the other lines fail nothing. It is tested
-  against a stand-in provider (`tests/chat/test_check_activity.py`). It has not been run for
-  real yet: the athlete runs it once, before the branch is pushed (17).
+  against a stand-in provider (`tests/chat/test_check_activity.py`). The athlete
+  ran it for real on 2026-12-30, and it held (below, 17).
 
 It never prints the key, a header, a response body, the model's text, a value of a
 tool call's arguments, a draft's reason or an exception's message: only counts,
@@ -20120,6 +20120,11 @@ answer and the tool's fact in the final text. The third question: 3 calls,
 called twice in one answer. Observations that fail nothing: the longest silence was
 13.8 seconds, in the third question's last call; the last draft's reason held no
 number. One run settles nothing about how reliably (R402).
+
+**The activity question was run once,** by the athlete, on 2026-12-30, with
+`python -m app.chat.check --activity` on the code of pull request 4 of the check-in, on
+made-up data only. It held, and so did the first question. The counts are in 17 ("Pull
+request 4, the coach"). One run settles nothing about how reliably (R842).
 
 **Verify,** each until what is named beside it settles it (decided by the athlete
 on 2026-12-08):
@@ -31998,7 +32003,7 @@ It has four pull requests:
   (below, "The athlete's decision"). They had taken away its wait for the verdict on Garmin's
   door that same day.
 - **4.** The coach reads one workout's answer (15.3), on the athlete's yes of 2026-12-29. Built
-  that day (below), and not pushed before the athlete's paid real-call check held (15.5).
+  that day; the athlete's paid real-call check held on 2026-12-30, before the push (below).
 
 **Pull request 1, the check-in recorded.** Built on 2026-12-29 on `check-in/record`: the table
 (migration 0047, 6), the rules (`app/athlete/check_in.py`), the three routes
@@ -32150,8 +32155,8 @@ workouts on the watch or would start, and answered "No, don't build it".
   the page. The check stays, as a command a person runs. The numbers R817 to R820, kept for the
   second half, stay unused.
 - **The four pull requests.** 1, 2 and the first half of 3 are built, and so is 4, the coach, on
-  the athlete's yes of 2026-12-29 (below). It waits for the paid real-call check (15.5) before its
-  push.
+  the athlete's yes of 2026-12-29. Its paid real-call check held on 2026-12-30, before its push
+  (below).
 
 **Pull request 4, the coach.** Built on 2026-12-29 on `check-in/coach`, on the athlete's yes of
 that day, as pick 9 has it. `get_activity` gives the coach what the athlete said of the workout
@@ -32162,7 +32167,7 @@ two sentences in the three languages; and the real-call check gains `--activity`
 (`app/chat/check.py`, 15.5). No migration, no dependency, no new tool, no argument of a tool
 changed, nothing published or written to Intervals.icu, and nothing of a screen but the list on
 Settings, which is the server's. Every answer in a test, an example, the mock or the check is
-invented. Risks R841 to R848, in `docs/risks/check-in.md`.
+invented. Risks R841 to R849, in `docs/risks/check-in.md`.
 
 - **A sentence of the instructions mended** in the same pull request, on the athlete's yes of the
   same day: where the reason of a draft is stored, which step 12 of the languages found untrue (R826,
@@ -32189,8 +32194,29 @@ invented. Risks R841 to R848, in `docs/risks/check-in.md`.
   database, the same tests (2,751 passed); with the lane's own database, the same tests and those
   of the activity's routes (`tests/api/test_activities.py`), 1,553 passed; and on the frontend
   lint, the format check, the type check and the tests of the coach's panel and of the mock (25
-  files, 419 passed). The whole backend suite runs only in CI, on the pull request.
-- **The athlete's real-call run:** not yet run.
+  files, 419 passed). On 2026-12-30 `development` was taken in (`ba9d8a07`), with one conflict, in
+  15.3's "What no tool returns", where both sides were kept, and the checker ran the coach's
+  checks again on the merged head [checker to confirm]. The whole backend suite runs only in CI,
+  on the pull request.
+- **The athlete's real-call run** of `python -m app.chat.check --activity`, on 2026-12-30, on
+  `6e48a278`, run by the athlete (the checker never loads the key): provider anthropic, model
+  `claude-fable-5-2`. The first question held: 2 calls, the tool call arrived and its name
+  matched, the second call read from the cache, and the final text held 42. The activity
+  question, with Long distance's notes (9,903 words of instructions): 2 calls; `get_activity` was
+  called; input 6 and output 835 tokens; 10.0 seconds; every number of the reply was supported;
+  the reply said the effort; no tool was called twice in one answer; the check printed that the
+  activity question held as the adapter expects.
+  - In its first call the model also asked a tool the check does not answer ("its name matched:
+    no"), which got the check's fixed error and is not a failure. The check prints no tool's
+    name, so which one is not known, and the paid run was not made again to learn it (R849). The
+    `--report` run of step 10 of stage 4 printed the same line. In a real turn that tool is
+    answered.
+  - After that run nothing the provider is sent changed: what `development` brought touches no
+    file of `backend/app/chat`, nor `backend/app/api/coach.py`, nor a methodology file or its
+    notes, and the commits after it are documents. So the run covers the head pushed (the
+    checker's call).
+  - It does not show whether the reply gave the feel and the reasons as said, asked rather than
+    guessed, or read no illness out of them, since the check prints no text (R842).
 - **Not done.** The mock was not looked at in a browser. The athlete has not read the Portuguese
   and the Spanish of the two sentences, and Spanish has no reader (R846). The lines of `CLAUDE.md`
   are owed at the lane's end, on the athlete's word.
