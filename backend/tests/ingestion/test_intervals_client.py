@@ -310,6 +310,7 @@ def test_positions_as_two_lists(client: IntervalsClient, server: FakeIntervals) 
     answer = client.get_activity_positions("i100002")
 
     assert (answer.shape, answer.has_latlng, answer.time_samples) == ("two lists", True, 5)
+    assert answer.times == (0, 1, 2, 3, 4)
     assert answer.positions == (
         (0.0001, 0.0011),
         None,
@@ -325,7 +326,42 @@ def test_positions_as_pairs(client: IntervalsClient, server: FakeIntervals) -> N
     answer = client.get_activity_positions("i100002")
 
     assert (answer.shape, answer.has_latlng, answer.time_samples) == ("pairs", True, 4)
+    assert answer.times == (0, 1, 2, 3)
     assert answer.positions == ((0.0021, 0.0031), None, None, None)
+
+
+@pytest.mark.parametrize(
+    ("sent", "count", "times"),
+    [
+        ([0, 1.5, None, "2", True], 5, (0, 1.5, None, None, None)),
+        ([], 0, ()),
+        (None, None, ()),
+        ({"0": 1}, None, ()),
+    ],
+)
+def test_the_times_beside_the_positions(
+    client: IntervalsClient,
+    server: FakeIntervals,
+    sent: Any,
+    count: int | None,
+    times: tuple[float | None, ...],
+) -> None:
+    server.reply([{"type": "time", "data": sent}])
+
+    answer = client.get_activity_positions("i100002")
+
+    assert (answer.time_samples, answer.times) == (count, times)
+
+
+def test_neither_the_times_nor_the_positions_are_in_the_repr(
+    client: IntervalsClient, server: FakeIntervals
+) -> None:
+    server.reply(payloads.POSITIONS_TWO_LISTS)
+
+    said = repr(client.get_activity_positions("i100002"))
+
+    assert "times" not in said
+    assert "0.00" not in said
 
 
 def test_an_error_about_positions_carries_no_body(

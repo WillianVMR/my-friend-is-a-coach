@@ -91,3 +91,14 @@
 - en: "Intervals.icu did not give this activity's recording."
   pt: "Intervals.icu não entregou o registro desta atividade."
   es: "Intervals.icu no entregó el registro de esta actividad."
+
+# app/api/route.py: why there is no route to draw
+- en: "This recording holds no positions, so there is no route to draw."
+  pt: "Este registro não contém posições, por isso não há percurso para desenhar."
+  es: "Este registro no contiene posiciones, por eso no hay recorrido que dibujar."
+- en: "This recording did not come from Intervals.icu, so it has no route."
+  pt: "Este registro não veio do Intervals.icu, por isso não tem percurso."
+  es: "Este registro no vino de Intervals.icu, por eso no tiene recorrido."
+- en: "This workout was indoors, so it has no route."
+  pt: "Este treino foi feito em ambiente fechado, por isso não tem percurso."
+  es: "Este entrenamiento se hizo en interior, por eso no tiene recorrido."

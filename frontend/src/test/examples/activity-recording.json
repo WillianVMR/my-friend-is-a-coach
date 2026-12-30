@@ -105,5 +105,6 @@
     ],
     "min_length_m": 500,
     "min_gradient_percent": 3
-  }
+  },
+  "route_offered": true
 }
