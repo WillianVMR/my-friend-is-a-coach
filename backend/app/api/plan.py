@@ -61,10 +61,11 @@ from app.db.models import PlanPhase as PlanPhaseRow
 from app.db.models import PlanWeek as PlanWeekRow
 from app.db.session import get_session
 from app.editing.store import week_thresholds_read
-from app.methodology.benchmark_rides import is_benchmark
+from app.methodology.benchmark_rides import LoadedBenchmarks, is_benchmark
 from app.methodology.loader import LoadedMethodology
 from app.methodology.schema import Category, NamedFormat, PhaseName, Sport
 from app.methodology.threshold_tests import LoadedThresholdTests
+from app.planner import benchmarks as benchmark_rules
 from app.planner import bricks, doubles, focus, fuel, store
 from app.planner.brief import (
     LEAST_PERCENT,
@@ -113,6 +114,7 @@ from app.planner.reads import next_week, week_span
 from app.planner.ready import MISSING, MissingCase
 from app.planner.stored import (
     adaptation_planned,
+    benchmark_left_out,
     bricks_asked,
     brief_filled,
     brief_planned,
@@ -583,6 +585,11 @@ class PlannedWeek(BaseModel):
     # plan's file is not installed as it was. Worked out when read
     # (double-threshold days, stage 3).
     doubles_left_out: list[DoubleLeftOut]
+    # The fixed sentence of a recovery week that was asked for the benchmark ride of the
+    # athlete's running series and holds none (`app.planner.benchmarks.LEFT_OUT`); null
+    # for a week asked for none, one that holds the ride, and an edited week. Worked
+    # out when read (step B4, part 2).
+    benchmark_left_out: Sentence | None
     # The brief the week was made with; null when it was made with none.
     brief: WeekBriefSet | None
     # The athlete's own split its plan was made with, in the order bike, run, swim;
@@ -636,6 +643,9 @@ class MadeWeek(BaseModel):
     # The double threshold days wished of the week that it does not hold, in
     # weekday order.
     doubles_left_out: list[DoubleLeftOut]
+    # The fixed sentence of a recovery week asked for the benchmark ride that holds
+    # none; else null (step B4, part 2).
+    benchmark_left_out: Sentence | None
     # The brief the week was made with; null when it was made with none.
     brief: WeekBriefSet | None
     # The athlete's own split its plan is made with, in the order bike, run, swim;
@@ -989,6 +999,7 @@ def get_plan(
         request.app.state.methodologies,
         request.app.state.threshold_tests,
         request.app.state.clock(),
+        benchmarks=request.app.state.benchmarks,
     )
 
 
@@ -1025,6 +1036,7 @@ def generate_plan(said: GenerateSent, request: Request) -> Plan:
         why=why,
         by="athlete",
         report=said.report,
+        benchmarks=request.app.state.benchmarks,
     )
 
 
@@ -1041,6 +1053,7 @@ def generate_week(
     why: str | None,
     by: BriefBy,
     report: uuid.UUID | None = None,
+    benchmarks: LoadedBenchmarks | None = None,
 ) -> Plan:
     """Generate the athlete's week from `week_start` with `brief`, filled by `by` for the
     reason `why`, confirming the weekly report `report` when one is named (`store.NOT_THE_REPORT`
@@ -1052,6 +1065,10 @@ def generate_week(
     inside it, and a refusal stores nothing. None, no athlete yet, is a 409 with
     `NO_ATHLETE`; a `Refused` a 409 with its sentence; a `store.BriefRefused` a 422
     with its case's sentence.
+
+    `benchmarks` are the installed benchmark rides (`app.state.benchmarks`), which both
+    routes hand, so the week holds the benchmark ride of a running series whoever
+    filled its brief (step B4, part 2; `store.benchmarks_read`).
     """
     with Session(engine) as session:
         with session.begin():
@@ -1071,6 +1088,7 @@ def generate_week(
                     why=why,
                     by=by,
                     report=report,
+                    benchmarks=benchmarks,
                 )
             except Refused as refused:
                 # A refusal's sentence goes without its last full stop: the
@@ -1083,7 +1101,7 @@ def generate_week(
                 raise HTTPException(
                     status.HTTP_422_UNPROCESSABLE_CONTENT, refused.sentence
                 ) from None
-        return _plan(session, athlete, installed, tests, now)
+        return _plan(session, athlete, installed, tests, now, benchmarks=benchmarks)
 
 
 @router.get("/plan/brief", responses=_BRIEF_REFUSALS)
@@ -1114,6 +1132,7 @@ def get_plan_brief(
             request.app.state.threshold_tests,
             today,
             week_start,
+            benchmarks=request.app.state.benchmarks,
         )
     except Refused as refused:
         raise HTTPException(status.HTTP_409_CONFLICT, refused.sentence.removesuffix(".")) from None
@@ -1147,7 +1166,10 @@ def read_brief_options_and_windows(
     """`read_brief_options`, and beside it the windows of the week's days as the planner
     reads them (`PlanInputs.windows`: the athlete's template, a date's override in its
     place, an event's day closed), for the coach's `get_brief_options`, which gives each
-    planned day's hours (step C4 of the coach). Refused as `read_brief_options` is."""
+    planned day's hours (step C4 of the coach). Refused as `read_brief_options` is.
+
+    The coach's tools alone call it, and hand no benchmark rides: the week is read with
+    the file that ships (`store.benchmarks_read`; step B4, part 2)."""
     if athlete is None:
         raise Refused(NO_ATHLETE)
     today = today_of(athlete, now)
@@ -1163,10 +1185,14 @@ def _options_of(
     tests: LoadedThresholdTests,
     today: date,
     week_start: date,
+    *,
+    benchmarks: LoadedBenchmarks | None = None,
 ) -> WeekBriefOptions:
     """What a brief of the week from `week_start` may hold, or `Refused` as
     `store.asked_reading` refuses."""
-    _, inputs = store.asked_reading(session, athlete, installed, tests, today, week_start)
+    _, inputs = store.asked_reading(
+        session, athlete, installed, tests, today, week_start, benchmarks=benchmarks
+    )
     return _brief_options(inputs, brief_reading(inputs))
 
 
@@ -1456,9 +1482,13 @@ def read_plan(
     installed: Mapping[str, LoadedMethodology],
     tests: LoadedThresholdTests,
     now: datetime,
+    *,
+    benchmarks: LoadedBenchmarks | None = None,
 ) -> Plan:
-    """What `GET /plan` answers (`_plan`), for the coach's tools."""
-    return _plan(session, athlete, installed, tests, now)
+    """What `GET /plan` answers (`_plan`), for the coach's tools, which hand no benchmark
+    rides, and for the coach's routes, which hand the installed ones
+    (`store.benchmarks_read`; step B4, part 2)."""
+    return _plan(session, athlete, installed, tests, now, benchmarks=benchmarks)
 
 
 def read_generated_week(
@@ -1479,12 +1509,16 @@ def _plan(
     installed: Mapping[str, LoadedMethodology],
     tests: LoadedThresholdTests,
     now: datetime,
+    *,
+    benchmarks: LoadedBenchmarks | None = None,
 ) -> Plan:
     if athlete is None:
         return Plan(
             athlete=False, today=None, next=None, missing=[], not_meant_for_goal=None, plan=None
         )
-    reading = store.what_generate_reads(session, athlete, installed, tests, now)
+    reading = store.what_generate_reads(
+        session, athlete, installed, tests, now, benchmarks=benchmarks
+    )
     newest = store.newest_plan(session, athlete.id)
     holding = (
         store.newest_plan_of_week(session, athlete.id, reading.week.first_day)
@@ -2082,6 +2116,7 @@ def planned_week(
             events_built(copy),
         ),
         doubles_left_out=_doubles_left_out(store.doubles_left_out_of(generated, installed)),
+        benchmark_left_out=_benchmark_left_out(store.benchmark_left_out_of(generated)),
         brief=_brief_set(
             copy,
             generated.plan.methodology_id,
@@ -2176,6 +2211,9 @@ def made_week(
             copy, first.week.first_day, first.planned_days, sessions, events_of(made.inputs)
         ),
         doubles_left_out=_doubles_left_out(doubles_left_out(copy, first.kind, sessions, phase)),
+        # Every session of a week made stands, and it is not edited, so the copy alone
+        # says the benchmark ride left out.
+        benchmark_left_out=_benchmark_left_out(benchmark_left_out(copy, sessions)),
         brief=_brief_set(
             copy, methodology.methodology.id, methodology.sha256, first.phase, installed
         ),
@@ -2331,6 +2369,15 @@ def _left_out(
         )
         for day, kind in found
     ]
+
+
+def _benchmark_left_out(left_out: bool) -> str | None:
+    """What a week says of the benchmark ride it was asked for and does not hold
+    (`app.planner.store.benchmark_left_out_of` for a stored week,
+    `app.planner.stored.benchmark_left_out` for a week made and not stored): the
+    planner's one sentence, `app.planner.benchmarks.LEFT_OUT`, or None (step B4, part
+    2)."""
+    return benchmark_rules.LEFT_OUT if left_out else None
 
 
 def _doubles_left_out(days: Sequence[Weekday]) -> list[DoubleLeftOut]:

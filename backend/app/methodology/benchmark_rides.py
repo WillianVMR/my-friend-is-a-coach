@@ -101,10 +101,9 @@ class LoadedBenchmarks:
 
     @property
     def ride_sha256(self) -> str:
-        """The SHA-256, in hex, of what makes the ride's session (`_what_makes`): what a series
+        """The SHA-256, in hex, of what makes the ride's session (`sha256_of`): what a series
         is held to. Its name, the sources, the comments and the version are not in it."""
-        canonical = json.dumps(_what_makes(self.ride), sort_keys=True, separators=(",", ":"))
-        return hashlib.sha256(canonical.encode()).hexdigest()
+        return sha256_of(self.ride)
 
     @property
     def ride(self) -> Benchmark:
@@ -147,6 +146,15 @@ def _what_makes(benchmark: Benchmark) -> dict[str, object]:
             for one in benchmark.steps
         ],
     }
+
+
+def sha256_of(benchmark: Benchmark) -> str:
+    """The SHA-256, in hex, of what makes a benchmark's session (`_what_makes`): the hash a
+    series is held to (`LoadedBenchmarks.ride_sha256`) and the one a plan asked for the ride
+    keeps (`app.planner.stored.parameters`; step B4, part 2), so the two say "the same ride"
+    by one rule."""
+    canonical = json.dumps(_what_makes(benchmark), sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode()).hexdigest()
 
 
 def _check_benchmark(benchmark: Benchmark, at: _At) -> Iterator[Problem]:

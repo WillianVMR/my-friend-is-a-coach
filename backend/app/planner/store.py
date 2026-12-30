@@ -28,7 +28,7 @@ from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.orm import InstrumentedAttribute, Session
 
 from app.adaptation.weekly import Adaptation
-from app.athlete import goals
+from app.athlete import benchmark_series, goals
 from app.athlete import thresholds as stored_thresholds
 from app.athlete.availability import Weekday, overrides_from, stored_limits, stored_week
 from app.athlete.fitness import ALL_SPORTS
@@ -54,6 +54,8 @@ from app.db.models import (
 )
 from app.db.models import PlannedSession as PlannedSessionRow
 from app.editing.stored import StoredViolation, violation_from_json, violation_to_json
+from app.methodology import benchmark_rides
+from app.methodology.benchmark_rides import LoadedBenchmarks
 from app.methodology.loader import LoadedMethodology
 from app.methodology.schema import (
     NAMED_FORMATS,
@@ -64,6 +66,7 @@ from app.methodology.schema import (
     Sport,
 )
 from app.methodology.threshold_tests import LoadedThresholdTests, ThresholdTest
+from app.planner import benchmarks as benchmark_rules
 from app.planner import focus
 from app.planner.brief import SENTENCES as BRIEF_SENTENCES
 from app.planner.brief import BriefCase, WeekBrief
@@ -108,6 +111,7 @@ from app.planner.reads import (
 from app.planner.ready import MISSING, MissingCase, missing
 from app.planner.stored import (
     adaptation_keys,
+    benchmark_left_out,
     doubles_left_out,
     marker_planned,
     parameters,
@@ -500,6 +504,23 @@ def test_left_out_of(generated: GeneratedWeek, installed: Mapping[str, LoadedMet
 
 # A name that starts with `test_` is collected by pytest wherever it is imported.
 test_left_out_of.__test__ = False  # type: ignore[attr-defined]
+
+
+def benchmark_left_out_of(generated: GeneratedWeek) -> bool:
+    """Whether a generated week was asked for the benchmark ride and holds no standing one
+    (step B4, part 2; the athlete's pick 3 of 2026-12-30), for the routes to answer with
+    `app.planner.benchmarks.LEFT_OUT`.
+
+    `app.planner.stored.benchmark_left_out` of the plan's copy and the week's sessions
+    that stand. False for an edited week (`GeneratedWeek.edited`), as for the double days
+    and the test left out (`doubles_left_out_of`, `test_left_out_of`): a ride skipped,
+    deleted or replaced by hand is the athlete's. It asks no file: a ride is known by its
+    id alone, whatever methodology the plan was made with and whether or not that file is
+    installed as it was. Worked out when read and never stored.
+    """
+    if generated.edited:
+        return False
+    return benchmark_left_out(generated.plan.parameters, generated.standing)
 
 
 def session_values(rows: Iterable[PlannedSessionRow]) -> tuple[PlannedSession, ...]:
@@ -1581,13 +1602,23 @@ def what_generate_reads(
     installed: Mapping[str, LoadedMethodology],
     tests: LoadedThresholdTests,
     now: datetime,
+    *,
+    benchmarks: LoadedBenchmarks | None = None,
 ) -> GenerateReading:
     """What Generate would work with now, read from the tables: the week it makes now
-    (`next_week`) and that week's inputs, read by `week_reading`."""
+    (`next_week`) and that week's inputs, read by `week_reading`, with the installed
+    benchmark rides `benchmarks` (`benchmarks_read`)."""
     today = today_of(athlete, now)
     mondays = planned_mondays(session, athlete.id)
     return week_reading(
-        session, athlete, installed, tests, today, mondays, next_week(today, mondays)
+        session,
+        athlete,
+        installed,
+        tests,
+        today,
+        mondays,
+        next_week(today, mondays),
+        benchmarks=benchmarks,
     )
 
 
@@ -1604,12 +1635,14 @@ def week_reading(
     *,
     by: BriefBy = "athlete",
     rules: bool = False,
+    benchmarks: LoadedBenchmarks | None = None,
 ) -> GenerateReading:
     """What Generate would work with today to make `week`, read from the tables.
 
     `mondays` are the Mondays of the weeks already generated; `installed` is the
-    application's installed methodologies (`app.state.methodologies`) and `tests`
-    its threshold tests (`app.state.threshold_tests`). `brief`
+    application's installed methodologies (`app.state.methodologies`), `tests`
+    its threshold tests (`app.state.threshold_tests`) and `benchmarks` its benchmark
+    rides (`app.state.benchmarks`, read through `benchmarks_read`). `brief`
     and `why` are the week's brief and why it was filled as it was, and `by` who
     filled it, the athlete or the coach (the week brief, stage 3; step C3 of the
     coach); they go into the inputs as given. Each input is read as the step
@@ -1632,6 +1665,8 @@ def week_reading(
     - the athlete's double threshold days, only when the methodology's file has a
       `double_days` block in its base, else none (`own_doubles`; double-threshold
       days, stage 3);
+    - the benchmark ride of the athlete's running series and that series' FTP, only
+      when the ride's sport is planned, else none (`own_benchmark`; step B4, part 2);
     - the event, and the days of the week a B or a C event closes
       (`event_and_closed`);
     - the marker goal the plan reads, with its test and the tests' hash
@@ -1732,6 +1767,7 @@ def week_reading(
         tests_sha256=None if with_test is None else tests.sha256,
         distance=distance,
         raise_held=adapted is not None and adapted.basis.raise_held,
+        benchmark=own_benchmark(session, athlete_id, sports, benchmarks_read(benchmarks)),
     )
     return GenerateReading(
         today=today, week=week, planned=planned, missing=(), inputs=inputs, rules=adapted
@@ -1770,6 +1806,43 @@ def own_doubles(preferences: Preferences, methodology: LoadedMethodology) -> tup
     return tuple(preferences.doubles)
 
 
+def benchmarks_read(benchmarks: LoadedBenchmarks | None) -> LoadedBenchmarks:
+    """The installed benchmark rides a reader of this module, or of the editing store,
+    works with: `benchmarks` as handed, the application's (`app.state.benchmarks`), which
+    every caller under `app.api` hands; with None, the file that ships
+    (`app.methodology.benchmark_rides.shipped`).
+
+    None exists for the coach's tools alone (step B4, part 2, a ruling of the checker's):
+    they call these readers from `app.chat` with what their context holds, which is the
+    methodologies and the threshold tests and no benchmark rides, and they hand none so
+    that no file under `app.chat` changes for this step. The file that ships is the one
+    the application installs, so a draft of the coach's and Generate read the same series
+    and make the same week; the two could differ only where another benchmarks' file is
+    installed, which only a test does. The one place that says it.
+    """
+    return benchmark_rides.shipped() if benchmarks is None else benchmarks
+
+
+def own_benchmark(
+    session: Session,
+    athlete_id: uuid.UUID,
+    sports: Sequence[Sport],
+    benchmarks: LoadedBenchmarks,
+) -> benchmark_rules.Asked | None:
+    """The benchmark ride a plan of `sports` reads, with the FTP of its series
+    (`PlanInputs.benchmark`; step B4, part 2, the athlete's approval of 2026-12-30): the
+    installed ride and the FTP of the athlete's open series, when that series still takes
+    a ride (`app.athlete.benchmark_series.ride_offered`: it is open and the ride's numbers
+    are those it was started with) and the ride's sport, the bike, is among `sports`;
+    else None, and the plan is made as with no series. The one place that decides whether
+    a plan reads a series. Which week is then asked for the ride is the plan's
+    (`app.planner.plan.benchmark_asked`). One query, and none for a plan without the
+    bike."""
+    if benchmarks.ride.sport not in sports:
+        return None
+    return benchmark_series.ride_offered(session, athlete_id, benchmarks)
+
+
 def asked_reading(
     session: Session,
     athlete: Athlete,
@@ -1782,6 +1855,7 @@ def asked_reading(
     *,
     by: BriefBy = "athlete",
     report: uuid.UUID | None = None,
+    benchmarks: LoadedBenchmarks | None = None,
 ) -> tuple[GenerateReading, PlanInputs]:
     """What Generate reads today to make the week from `week_start`, and its inputs, or
     `Refused` in Generate's own order (the week brief, stage 3): `NOT_THE_WEEK` when
@@ -1792,7 +1866,8 @@ def asked_reading(
 
     The inputs are read with the weekly rules (`week_reading`'s `rules`; step 7 of
     stage 4, ruling 1 of the checker), so Generate, a draft of the week and the
-    brief's options read the same levels and the same raise held.
+    brief's options read the same levels and the same raise held. `benchmarks` are the
+    installed benchmark rides (`benchmarks_read`; step B4, part 2).
 
     `generate` and the brief's reading (`GET /plan/brief`) both ask it, so the two
     name their week and refuse alike. It writes nothing and takes no lock: that is
@@ -1804,7 +1879,18 @@ def asked_reading(
         raise Refused(NOT_THE_WEEK)
     confirmed = None if report is None else report_to_confirm(session, athlete.id, report, week)
     reading = week_reading(
-        session, athlete, installed, tests, today, mondays, week, brief, why, by=by, rules=True
+        session,
+        athlete,
+        installed,
+        tests,
+        today,
+        mondays,
+        week,
+        brief,
+        why,
+        by=by,
+        rules=True,
+        benchmarks=benchmarks,
     )
     if reading.inputs is None:
         raise Refused(" ".join(MISSING[case] for case in reading.missing))
@@ -1849,8 +1935,13 @@ def generate(
     why: str | None = None,
     by: BriefBy = "athlete",
     report: uuid.UUID | None = None,
+    benchmarks: LoadedBenchmarks | None = None,
 ) -> Plan:
     """Make the plan of the week from `week_start` and store it; the stored plan.
+
+    `benchmarks` are the installed benchmark rides (`benchmarks_read`): while a series
+    of the athlete's runs, a recovery week is asked for the benchmark ride, and holds it
+    or is made without it, never refused for it (step B4, part 2).
 
     `brief` is the week's brief, `why` why it was filled as it was (the week
     brief, stage 3) and `by` who filled it: the athlete, or the coach whose
@@ -1916,7 +2007,17 @@ def generate(
     lock_athlete(session, athlete)
     today = today_of(athlete, now)
     reading, inputs = asked_reading(
-        session, athlete, installed, tests, today, week_start, brief, why, by=by, report=report
+        session,
+        athlete,
+        installed,
+        tests,
+        today,
+        week_start,
+        brief,
+        why,
+        by=by,
+        report=report,
+        benchmarks=benchmarks,
     )
     made = make_plan(inputs)
     if isinstance(made, BriefRefusal):
@@ -2022,6 +2123,7 @@ def draft_week(
     brief: WeekBrief | None,
     why: str | None,
     by: BriefBy,
+    benchmarks: LoadedBenchmarks | None = None,
 ) -> Draft:
     """The week Generate makes now (`next_week`, the week GET /plan names as next), made
     in memory with `brief`, filled by `by` for the reason `why`, and judged as Generate
@@ -2030,15 +2132,25 @@ def draft_week(
 
     It reads what Generate reads (`asked_reading`) and makes the plan as Generate
     makes it (`make_plan`), so a brief it builds is one Generate builds from the same
-    tables at the same moment. It takes no lock and stores nothing: the caller's
-    session may be closed without a commit. Raises `Refused` as `asked_reading`
-    does, with the sentences of what is missing. A refused brief or a refused week
-    is a value, not an exception.
+    tables at the same moment. The coach's tools hand no `benchmarks`, and so read the
+    file that ships (`benchmarks_read`), which is the one Generate is handed. It takes
+    no lock and stores nothing: the caller's session may be closed without a commit.
+    Raises `Refused` as `asked_reading` does, with the sentences of what is missing. A
+    refused brief or a refused week is a value, not an exception.
     """
     today = today_of(athlete, now)
     week = next_week(today, planned_mondays(session, athlete.id))
     reading, inputs = asked_reading(
-        session, athlete, installed, tests, today, week.first_day, brief, why, by=by
+        session,
+        athlete,
+        installed,
+        tests,
+        today,
+        week.first_day,
+        brief,
+        why,
+        by=by,
+        benchmarks=benchmarks,
     )
     made = make_plan(inputs)
     if isinstance(made, MadePlan):

@@ -4,7 +4,7 @@
 
 `docs/SPEC.md` is the source of truth. Read it before changing behavior.
 
-- Section 2 is the decision log (D1 to D23).
+- Section 2 is the decision log (D1 to D26).
 - Section 17 defines the stages and their acceptance criteria.
 - Section 18 lists risks and open items.
 
@@ -59,8 +59,10 @@ uv run alembic upgrade head        # apply migrations
 uv run alembic revision --autogenerate -m "message"   # new migration
 uv run python -m app.auth.cli      # print a PASSWORD_HASH line (NAME: an ACCOUNTS entry)
 uv run python -m app.ingestion.check  # real calls to Intervals.icu; prints no personal values
+uv run python -m app.ingestion.check --positions --env-file PATH  # real reads of Intervals.icu: whether positions come, counts only
 uv run python -m app.ingestion.fit_check --env-file PATH  # real reads of Intervals.icu: our FIT reader against it, counts only
 uv run python -m app.ingestion.garmin_check --env-file PATH  # real reads of Garmin and Intervals.icu, counts only; the owner's Mac alone
+uv run python -m app.ingestion.rating_check --env-file PATH  # real reads of Intervals.icu: whether workouts carry a rating, counts only
 uv run python -m app.publishing.probe # real reads of Intervals.icu: the preview of spec 14.2
 uv run python -m app.publishing.look  # real reads of Intervals.icu: our events' form, counts only
 uv run python -m app.words.export  # writes frontend/mock/words.json from the catalogs of words
@@ -82,6 +84,8 @@ docker compose exec backend python -m app.athlete.grade_check  # grade factor va
 docker compose exec backend python -m app.athlete.speed_check  # critical speed's two ways, read-only, counts
 docker compose exec backend python -m app.athlete.css_check   # the CSS from laps, read-only, counts; needs laps
 docker compose exec backend python -m app.athlete.zones_check  # the ways to count the time in each zone, read-only, counts
+docker compose exec backend python -m app.athlete.climbs_check  # what the rule of the climbs finds, read-only, counts
+docker compose exec backend python -m app.ingestion.conditions_check  # which fields hold a temperature or an altitude, read-only, counts
 ```
 
 The real-call check of the coach's provider, which prints no key and no reply (spec
@@ -94,9 +98,10 @@ made-up results and nothing run. It prints counts, timings, stop reasons, model
 names, the names of a draft's parts and yes or no, never text or an argument's
 value, and exits 0 when all three held, 1 when any did not, 2 when no provider or
 key is set. It is a real, paid call: run it only on the athlete's yes for that run.
-`--sessions` asks the sessions questions in place of the second and third, and
+`--sessions` asks the sessions questions in place of the second and third,
 `--changes` (step 9 of stage 4) a change of a made-up week through the editor's
-commands.
+commands, and `--activity` (pull request 4 of the check-in) what a made-up activity
+with a check-in says, answered by `get_activity` alone.
 
 ```bash
 docker compose exec backend python -m app.chat.check
@@ -150,8 +155,8 @@ both sides on every push.
   window), and a refused sync is remembered as the last failed attempt, in words
   (`last_error`) and as data (`last_refusal`). Do not give the sync a way to accept
   deletions: that is the history import's.
-- Garmin is reached only through `app/ingestion/garmin.py` (spec 7.5, 7.8). The server so
-  far asks for a token and throws it away, to learn whether Garmin lets it in.
+- Garmin is reached only through `app/ingestion/garmin.py` (spec 7.5, 7.8). The Garmin job
+  asks for the day's token and fetches with it.
   - Garmin's data is read only through `GarminReads`: the fields it names and nothing else
     of an answer, one request a second, never sent again.
   - `app/ingestion/garmin_tries.py` alone writes `garmin_try`: at most one request in 23
@@ -161,8 +166,20 @@ both sides on every push.
   - `python -m app.ingestion.garmin_check` reads the key from the owner's Mac keychain
     (`app/ingestion/keychain.py`) and from nowhere else. It asks for real training: a person
     runs it, never a test, CI or you.
-  - The try ends the sync job and never changes its answer. A test that sets the key and
-    calls the job must replace `app.state.ask_garmin`.
+  - The Garmin job answers 204 whatever Garmin answered, and 500 for a fault of ours. The
+    sync job asks Garmin nothing.
+  - Only `app/ingestion/garmin_token.py` reads or writes `garmin_connection`: the day's
+    token, sealed under its own purpose (`garmin_token`).
+  - Only `app/ingestion/garmin_fetch.py` writes `garmin_fetch`, and a run erases and hides
+    nothing and marks nothing as gone. But for a file too large, or one that came and cannot
+    be read, no workout is given up on Garmin's first answer, whatever it was: only once runs
+    stopped at it on three different UTC dates and at least 48 hours from the first to the
+    last. A fault of our own storing never counts toward it.
+  - The kept token is thrown away the moment Garmin answers with a limit or a refusal, before
+    anything else of the run, and nothing asks Garmin before the next day's request.
+  - A test that calls the Garmin job replaces `app.state.ask_garmin` and
+    `app.state.open_garmin` with a stand-in (`tests/ingestion/fake_garmin.py`); without that
+    the call, and then the test, fails.
 - FIT files are read only through `app/ingestion/fit.py` (spec 7.6), the one module that
   imports `fitdecode`.
   - Positions are never read from a file.
@@ -180,13 +197,19 @@ both sides on every push.
   - Only an upload can be erased, by `DELETE /activities/{id}`. An activity of
     Intervals.icu never is.
   - A Garmin workout is stored only through `garmin_take.take_file`, and only one `wanted`
-    answered: a workout that stored training already covers is never downloaded.
+    answered: a workout that stored training already covers is never downloaded. Training
+    known to hold no recording covers nothing.
   - A Garmin workout is hidden, never erased, so a fetch does not bring it back. A stored
     activity marked deleted covers nothing: a workout deleted at Intervals.icu comes back
     from Garmin.
-  - Whether stored training covers a Garmin workout is `garmin_take.wanted`'s alone: it
-    shares enough time (`dedup.share_enough`), or starts within 5 minutes and shares some.
-    Change the rule for copies and you change what is downloaded.
+  - Whether stored training covers a Garmin workout is `garmin_take.sort_out`'s alone: it is
+    not known to hold no recording, and it shares enough time (`dedup.share_enough`) or starts
+    within 5 minutes and shares some. Change the rule for copies and you change what is
+    downloaded.
+  - "Known to hold no recording" is `streams.without_recording` alone: its streams were
+    refused, or were read and none is stored. A recording not asked for yet is not known to
+    hold none. What is downloaded from Garmin and which copy counts both read it, so
+    whatever writes `streams_error`, `streams_fetched_at` or a channel changes both.
   - A file is read, for an upload and for a fetch, through `reading.read_file`
     (`app/ingestion/reading.py`), under its one lock and limit.
 - `wellness_day.from_garmin` says which values Garmin filled. Only `garmin_days.fill_days`
@@ -223,7 +246,10 @@ both sides on every push.
   that differ replace the swim's rows whole. The CSS proposed from laps reads them (`app/athlete/css_laps.py`).
 - Copies of one workout (`app/ingestion/dedup.py`, spec 7.3): the rules are a pure
   function of stored fields, applied to the athlete's whole history at the end of
-  every reconciliation, and they write only what differs. Anything that sums or
+  every reconciliation, and they write only what differs.
+  After the athlete's choice, a copy that holds a recording comes before one known to hold
+  none (`streams.without_recording`); one not asked for yet ranks as holding one.
+  Anything that sums or
   ranks activities filters on `Activity.counts` (canonical and not deleted), never on
   `deleted_at` alone.
 - The athlete's choices about copies (`dedup_choice`) are an input to those rules,
@@ -273,7 +299,9 @@ both sides on every push.
   decided by the athlete). `critical_speed.evidence` and
   `thresholds.threshold_pace_assessed` read it from the stored curves, as
   `ftp_assessed` does the FTP; the proposals' route and taking it as `estimated`
-  both go through it, and a pace is taken only under `MAY_BE_TAKEN`. The route
+  both go through it, and a pace is taken only under `MAY_BE_TAKEN`. `stored_runs` is
+  the one read of the runs' stored curves, for the proposal and for `GET /stats/pace-curve`,
+  and `pace_over` the one place a distance over a time becomes a pace. The route
   sends paces in whole seconds per km, never the critical speed. The fit's limits,
   the 2% margin and a first pace taken with none in force were accepted by the
   athlete on 2026-12-21, as built; the local history could not try them, so the
@@ -473,12 +501,15 @@ both sides on every push.
   one (`trained_session`, R265).
   The work of a key session is measured by one pure function,
   `app/adaptation/measured.py` (no database, no clock; its rules and constants,
-  `PAUSE_OVER` and `CEILING_OVER_SHARE`, are there), only when the session's page
-  is read (`session_done` in `matched.py`) and nowhere else: not on the Calendar,
-  not on the activity's page, not in a pass. Nothing of it is stored. Its channels
-  are read in one query (`reads.channels`), and only once every case before them
-  has passed. Whether and how a session is measured is decided in one place,
-  `reads.key_work`, which the page and the weekly rules both ask; the cases' fixed
+  `PAUSE_OVER` and `CEILING_OVER_SHARE`, are there), when the session's page is read
+  (`session_done` in `matched.py`) and when its activity's recording is read
+  (`recording_work`, there too), besides the weekly rules' own read: not on the
+  Calendar, not with the activity's detail, not in a pass. Nothing of it is stored. Its
+  channels are read in one query (`reads.channels`), and for the session's page only
+  once every case before them has passed. Whether and how a session is measured is
+  decided in one place, `reads._decided`, behind two doors: `key_work`, which reads the
+  channels, for the page and the weekly rules, and `key_work_laid`, which takes channels
+  already read, for the recording; the cases' fixed
   sentences live in `matched.py` (`WORK_UNMEASURED`, `CEILING_UNCHECKED`), and the
   shares are rounded there. The frontend shows the server's seconds, shares and
   verdict and works out none. Since step 10 of stage 4 `get_planned_session` copies
@@ -521,8 +552,146 @@ both sides on every push.
     `NO_RECORDING`, listed in `tests/words/recording.py`), and `not_fetched` has
     `matched.py`'s (`WORK_UNMEASURED`). A changed activity's old recording is not drawn.
   - `flagged_stretches` (`app/api/activities.py`) gives the flags to the detail and to it.
+  - `work` is the planned work of the key session it carried out, built by
+    `matched.recording_work`; null for any other. The recording's read reads the channels
+    once, for the charts, the work and the climbs, and hands them on: do not read them again.
+  - Its rows are `app/adaptation/repeats.py`'s, pure. `HR_END_SECONDS` and
+    `HR_RISE_MIN_SECONDS` were accepted by the athlete and rest on no study; tests read
+    them by name. The rise is not judged.
+  - The table is `RepeatsTable.tsx`, one order of columns at both widths. It works out
+    nothing, and compares one thing: a repeat's `seconds` with `hr_rise_min_seconds`, to
+    choose a note.
+  - Its example has no repeat with a rise (R537): cover one in each side's own tests.
+  - The climbs of a ride or a run outdoors (spec 13.1, "The climbs of a recording") are found by
+    `app/adaptation/ascents.py` alone: pure, worked out when the recording is read, stored
+    nowhere. A climb of the road is an `Ascent` there; `Climb` in `weekly.py` is a template's
+    levels.
+    - Only the walk reads the smoothed heights. Every end and every number of a climb is the
+      road's as recorded: do not work one out from a smoothed height.
+    - `DIP_SHARE`, `FLAT_SHARE` and `TRIM_GRADIENT` have no source and are defaults until the
+      athlete has run `python -m app.athlete.climbs_check` and accepted them (R616). The check is
+      read-only and prints counts only; it reads real training: a person runs it, never a test,
+      CI or you.
+    - A stop within `GRID_M` of a climb's foot or summit is outside its time; a pause further up
+      counts. What a pause is, is `measured.PAUSE_OVER` alone.
+    - The profile is `grade.py`'s (`rises_of`, `profile_of`, `height_at`, `WINDOW_M`): a change
+      there changes the climbs too.
+    - `recording_climbs` (`app/api/recording.py`) rounds each number once and takes the channels
+      the recording's read already read: give the climbs no statement of their own. Null is not
+      looked for; an empty list is a road with none.
+    - `ClimbsTable.tsx` works out nothing. It shows a column of power or of pace when a climb has
+      one, never by the sport, and says the server's two least numbers.
+    - No tool of the coach returns anything of them: `tests/chat/tools/test_no_climbs.py` says so.
+    - The mock has its own copy of the rule, `frontend/mock/climbs.ts`, for its invented roads:
+      change the rule and you change the copy (R625).
+  - The gradient of each point (`gradient_percent`, with `gradient_window_m`) is `gradients` in
+    `app/api/recording.py`, pure: `grade.py`'s own slope over `WINDOW_M` centred on the distance
+    the point reached, whole percent, held to no limit. It is answered only where the altitude
+    is drawn and there is a profile, and the page shows the altitude profile exactly when it is
+    not null. A climb's `start_distance_m` and `end_distance_m` place its box there. Nothing of
+    it is stored, and no tool of the coach returns it (`tests/chat/tools/test_no_climbs.py`).
   - Its example is `activity-recording.json`. On the frontend it is kept under its
     activity's key, so `forgetUpload` drops both.
+- An activity's route (`GET /activities/{id}/route`, `app/api/route.py`, spec 4.1, 16, D26) is a
+  shape made from positions asked of Intervals.icu at the athlete's press.
+  - Its positions come through `IntervalsClient.get_activity_positions`, inside
+    `intervals_client`, once a press: nothing asks a second time. They and the shape are never
+    stored, logged or given to a tool of the coach, and tests hold each
+    (`test_the_read_writes_nothing_and_logs_nothing_of_a_position_or_of_the_shape` in
+    `tests/api/test_activity_route.py`, and `tests/chat/tools/test_no_route.py`). Storing any of
+    it is the athlete's decision (D26).
+  - Positions become metres in `app/adaptation/route_shape.py` alone, pure, on the points of the
+    charts (`thinned.thin`). No field may say where the route is: no corner in degrees, no bounds,
+    no centre, no middle latitude and no scale. Its width and height in metres are the plane's.
+  - Which half is the latitude is `POSITION_ORDER` in `route.py` alone, unconfirmed until the
+    athlete has looked at a route they know (R797): a line mirrored or on its side means the
+    other value, there alone. A position of exactly 0 and 0 is no fix, a default the athlete has
+    not reviewed (R801).
+  - `no_route` (`app/api/recording.py`) alone decides which activity may have one, for the offer
+    and for the route's own read, and `offers_route` adds a stored distance above 0
+    (`route_offered` on the recording). The screen shows the button from that field and decides
+    nothing. A recording with no positions is still offered one, and the press answers the
+    server's sentence (`NO_ROUTE`).
+  - `shares_the_points` is the server's: only then is point k of the line point k of the charts,
+    and only then are the dot and the climbs there. The climbs are `recording_climbs`' own.
+  - The screen (`src/pages/calendar/RouteLine.tsx`) asks only on a press: `useActivityRoute` is
+    not enabled, and nothing else may ask. It is kept under its activity's key.
+  - Its example is `activity-route.json`.
+  - No test, CI run or assistant asks for the positions of real training.
+- The check-in (`app/athlete/check_in.py`, spec 4.1 and 16) is what the athlete says of a
+  completed workout: an effort from `EFFORT_MIN` to `EFFORT_MAX`, a feel, which is a word and
+  never a number, and reasons. It is one row an activity at most (`activity_check_in`), written
+  by `save` and `remove` alone, behind `GET`, `PUT` and `DELETE /activities/{id}/check-in`
+  (`app/api/check_in.py`), which stand apart from the detail of an activity.
+  - It is health data. No value of an answer stands in a log, an error or a refusal, the
+    framework's own 422 included (`_ShowsNoAnswer`); every answer of a test, an example or the
+    mock is made up.
+  - An answer belongs to the workout, not to the recording. A copy set aside takes none
+    (`SET_ASIDE`, a 409), and the recording that counts answers its own row, else the newest
+    given on another recording of its group (`held_by`). A new reader goes through `answers_of`
+    or `check_in_of`, never through the table.
+  - A write takes `lock_athlete`, never the sync lock, and writes only where the row differs:
+    the same answer twice writes nothing and keeps `answered_at`. No load reads an answer, so a
+    write rebuilds nothing.
+  - The refusals are fixed sentences in the order `check` holds them, listed in
+    `tests/words/check_in.py`.
+  - A workout's state (`asked`, `given`, `none`, `set_aside`) is `check_in_state`'s, worked out
+    when read and stored nowhere. `ASK_DAYS` is the athlete's pick; `ASKED_SPORTS` is the
+    checker's ruling, which the athlete has not reviewed. The Calendar's activities carry
+    `check_in` (`asked`, `given` or null) from the same function.
+  - One rule of the plan reads it: a key session whose workout was rated at or above
+    `EFFORT_HOLDS` (`app/adaptation/weekly.py`, the athlete's pick, on no source) has the outcome
+    `rated_hard` and does not count towards its template's next level. `reads.adaptation` reads
+    the efforts through `answers_of`, and `reads.effort_holds_a_level` says the same of one
+    workout for its page (`changes`, `EFFORT_SENTENCE`). `HOLDING_EFFORTS` is right only while
+    the efforts that hold are the scale's last two. No other rule of the plan and no load
+    reads an answer. Two things show one and judge nothing by it: a workout's conditions,
+    which read whether heat is among the reasons (their bullet), and Statistics' benchmarks,
+    which say the effort of a ride beside it (`app/api/stats_benchmarks.py`).
+  - The coach is sent the effort, the feel and the reasons of one workout, by `get_activity`
+    alone, and learns from a weekly report that a session was `rated_hard`.
+    `tests/chat/tools/test_check_in.py` and `test_check_in_rule.py` name what no tool may
+    return; sending more is a decision of the athlete's.
+  - Intervals.icu's own rating (`icu_rpe`, `feel`) is not read: the athlete's decision of
+    2026-12-29 (spec 17), taken after `python -m app.ingestion.rating_check`. That check asks
+    for real training: a person runs it, never a test, CI or you.
+  - On the screens it is the section "How it went" of an activity's page
+    (`src/pages/calendar/CheckIn.tsx`, words in `checkInWords.ts`). The form checks nothing and
+    compares nothing: what it offers, the state and the sentences (`not_asked`, `changes`) are
+    the server's. It is kept under its activity's key (`checkInKey`), so `forgetUpload` drops
+    it with the activity; a save shows the answer (`setQueryData`) and asks again the Calendar,
+    the activity and the plan's key. A card of the Calendar links to it only on the server's
+    `asked`.
+  - A test that opens the page of an activity answers its read with `besideAnActivity`
+    (`src/test/activityPage.ts`); the states are in `src/test/checkIn.ts`, and its example is
+    `activity-check-in.json`.
+- A workout's conditions (`app/athlete/conditions.py`, spec 4.1, 6, 7.1) are its temperature, its
+  mean altitude and two marks, hot and at altitude. `conditions_of` alone says what is shown: one
+  temperature in whole degrees with whose it is (typed, else the weather's, else the device's), and
+  the altitude in whole metres. The frontend shows the server's codes and compares nothing.
+  - `activity.average_temp`, `average_weather_temp` and `average_altitude` are kept as sent, by the
+    sync and by `store_recording`, which never sets the weather's. A changed one makes no activity
+    due again: keep them out of `_MODEL_INPUT_FIELDS`.
+  - Of an activity known to be indoors neither the weather's temperature nor the altitude is read:
+    an indoor ride's altitude is a virtual course's.
+  - What the athlete says (`activity_conditions`) belongs to the workout, as a check-in does, and
+    follows its rules for copies: change the two together. Only `conditions.save` writes it, under
+    `lock_athlete`, only where it differs. A mark changes no number, so nothing is rebuilt.
+  - A mark comes from the athlete's hand, both ways; else, for heat, from heat among the reasons
+    of the check-in; else from the athlete's own two numbers (`Lines`, `athlete.hot_from_c` and
+    `altitude_from_m`, saved with the profile by `save_conditions_lines`). A temperature marks
+    only a ride or a run not known to be indoors (`HOT_BY_NUMBER`); the mean altitude any sport.
+    A mark by a number is worked out when read and stored nowhere: do not store one. Of a
+    check-in's reasons the conditions read only whether heat is among them.
+  - The bounds of a typed temperature and of the two numbers are defaults no source backs, held
+    by the tables too. `PUT /athlete` requires the two numbers, a number or null, and refuses
+    one in a fixed sentence.
+  - No tool of the coach returns any of it, a mark by the check-in included: `get_activity`
+    gives the check-in's reasons themselves and never the mark
+    (`tests/chat/tools/test_conditions.py`).
+  - Whether Intervals.icu ever fills the weather's temperature is a **Verify** (R653).
+  - Look at it in the mock with `?conditions=weather|typed|marked|number|indoors|none` on an
+    activity's page (the list is above `CONDITIONS_SCENES` in `frontend/mock/backend.ts`).
 - The athlete's thresholds (`app/athlete/thresholds.py`, spec 3.1 and 6): a row is
   one value the athlete confirmed, and rows are only ever added. Which value holds
   on a day is worked out from the rows, so do not add code that edits or removes
@@ -594,6 +763,10 @@ both sides on every push.
   says `estimated` only (R379). `python -m app.athlete.ftp_check` measures them on a
   copy, counts only, read-only, on the columns of migration 0006 alone; never run it
   yourself against a database with real training.
+- Critical power as a reading (`ftp.critical_power_of`, spec 8.2) is that same fit, standing only
+  when `stands_alone`, else `NO_CRITICAL_POWER`. `GET /stats/power-curve` reads it from
+  `ftp.evidence`, so it is the number the proposals' route answers, which a test holds. It is
+  never a threshold, and no plan reads it.
 - The route `GET /athlete/threshold-proposals` (`app/api/athlete.py`) works out
   nothing: every number in its answer is a field of the evidence or of the
   assessment, or a constant of `ftp.py`.
@@ -610,7 +783,9 @@ both sides on every push.
   sports (`sports_of` in `week_reading`), whatever the event, and the base names
   them. The profile also holds the heart-rate weighting (`hr_weighting`, 1.67,
   1.92 or null, `save_hr_weighting`), always sent with the sports; a save rebuilds
-  the loads and the daily series before it answers, on every save. On
+  the loads and the daily series before it answers, on every save. It holds the athlete's two
+  numbers for a workout's conditions too (`hot_from_c`, `altitude_from_m`, above), always sent
+  with the sports and the weighting; no load reads them. On
   Settings the Profile section
   (`src/pages/settings/ProfileSection.tsx`) disables Save while no box is ticked,
   the one thing the form checks; everything else is the server's to refuse.
@@ -735,8 +910,8 @@ both sides on every push.
   names two sports or more. The form offers for each weekday the kinds whose
   sports are all practiced, plus the kind stored for that day; it checks nothing.
   The kinds in words are `brickWords` (`src/pages/planning/sessionWords.ts`), read by
-  the plan's screens and Settings; the coach's panel reads its English, `BRICK_NAMES`
-  (`words.ts`), until it is worded.
+  the plan's screens and Settings; inside a line, as on the coach's cards, they are
+  `brickInLineWords` (`planWords.ts`).
 - A split by sport has one rule, `app/athlete/split.py` (spec 3.4, 10.2): `fault`
   answers the first of its three faults (off the steps of `STEP_PERCENT`, a share
   not whole or not finite included; below `LEAST_PERCENT`; not adding up to 100)
@@ -1868,8 +2043,9 @@ both sides on every push.
 - A read or a write by an id from the caller is held to the session's athlete, and
   another athlete's row answers "not found", as one never stored does. Test it with
   two accounts: `tests/accounts.py` (the fixtures `two` and `make_two`).
-- What has no session: a job walks the accounts (`app/api/jobs.py`), and a command works
-  for the owner's athlete (`app.auth.accounts.owner_athlete_id`), which no route uses.
+- What has no session: a job walks the accounts (`app/api/jobs.py`), but for the Garmin job,
+  which works for the owner's alone, and a command works for the owner's athlete
+  (`app.auth.accounts.owner_athlete_id`), which no route uses.
   Below the routes nothing finds an athlete: it is handed one.
 - Locks are an athlete's own: take them through `app/db/locks.py`, with the work's
   name and the athlete's id, never by an advisory lock of your own.
@@ -1901,15 +2077,19 @@ both sides on every push.
   A field that carries a sentence of the server to a screen is typed `Sentence`, and its
   sentence has an entry, a fixed one where the mock must show it: the mock fits no
   template (R450) but one placeholder around a list of entries (below).
-  `EditViolation.sentence` is a `Sentence`; `WeekWarning.sentence`, in `app/chat`, is not,
-  and waits for the step of the coach's panel (R505).
+  Nothing under `app/chat` is ever typed `Sentence`: a route that shows a stored draft
+  answers its own `Shown*` models (`app/api/coach.py`), whose parts extend the tools'
+  and are built after the draft is found under English. A new sentence of a tool's model needs its
+  type there too, or it leaves in English and only some names are tested (R734).
 - The server's words live in `app/words/catalogs`, the three languages side by side, and
   are found by their English: change an English sentence and you change its entry in the
   same commit. A catalog that fails stops the start. After changing one, run
   `python -m app.words.export`: a test holds `frontend/mock/words.json` to the catalogs.
 - A sentence is one entry of the catalogs, written as its constant is, and is found with or
   without its last full stop, since a refusal drops it (spec 16). Two entries never differ
-  only by that stop: the loader refuses them.
+  only by that stop: the loader refuses them. A text that ends in line breaks, as a
+  methodology's summary does, is found without them and keeps them; `frontend/mock/words.ts`
+  has the same rule in its own code: change both together (R689).
 - A template's value that is wholly entries joined by "; " is worded entry by entry
   (`Catalogs._listed`, spec 16), and `frontend/mock/words.ts` does the same for an entry
   with one placeholder: change both together. Never give an entry an English that is a
@@ -1920,18 +2100,34 @@ both sides on every push.
   `P-*`) have none, on purpose, since no route sends them (R504).
 - The sentences of the editor, of "Adapt the rest of this week" and of the weekly report
   are in `editor.yaml`, `adapt.yaml` and `report.yaml`, listed in
-  `tests/words/planning_rest.py`. The refusals of the coach's "use a draft" routes and
-  `NEWER_DRAFT` have none, on purpose, until the step of the coach's panel: two of its
-  cards look for their English, and a test names them (R542). Never reword the English of
+  `tests/words/planning_rest.py`. The coach's are in `coach.yaml`, listed in
+  `tests/words/coach.py`. Its cards know a newer draft and a changed week by the
+  refusal's text in the language spoken: change either side and
+  `draftWords.languages.test.ts` fails, once the words are exported (R732). Never reword the English of
   a sentence the report stores for a translation's sake: `same_report` compares it (R437).
 - `ChangeEntry.why` is a `Sentence` that may hold the coach's free text: it is worded when
-  it is exactly an entry's English, and stays as written otherwise (R541).
+  it is exactly an entry's English, and stays as written otherwise (R541). So is a session's
+  title, and a template's or a methodology's name, in `app/api`; in `app/chat` they are plain.
+  Never hash, compare, sort or key on one from an answer: the server works from the stored
+  title or name (R686).
 - A sentence the code builds from its own tables, like a threshold's bounds, is a fixed
   entry all the same: the step's list produces it by calling the code
   (`tests/words/settings_one.py`), so a changed bound fails until its entry follows (R577).
   A refusal built from a tuple of faults, like `DAY_FAULTS`, is an entry for each thing it
   can name, a weekday or a single day, listed from that tuple (`settings_two.py`, R591).
-- `sent_to_provider` is not a `Sentence` until the step of the coach's panel (R590).
+- A methodology's file is never touched for its words: they are entries of
+  `methodologies.yaml` and `templates.yaml`, and a sentence built from a file's values is a
+  fixed entry of today's. The list is made from the installed files
+  (`tests/words/methodologies.py`), so a file that changes a text or a value needs its entry
+  in the same commit (R687). A number written as a word in English is a word in a
+  translation (R693). A source's title and author are never worded. What it backs is an entry of
+  `sources.yaml`, but a note of only field paths has none (`tests/words/sources.py`, R712); a
+  path, an id and a quotation in it stay to the letter (R710). The mock's Polarized 80/20,
+  Norwegian and Long distance say the same texts and some of the sources by copy, their
+  numbers invented: change the copy too (R695, R714).
+- The events of a coach's turn are worded one by one as they are encoded
+  (`encode_in_the_requests_language`), never inside the run, which stays English. A `text`
+  event is never worded (R733).
 - A stored text that may hold technical English (`SyncStatus.last_error`) is typed
   `Sentence`, and what no catalog knows leaves as stored (R567). A screen shows it after a
   colon or at the end of a sentence, never inside a clause.
@@ -1942,23 +2138,32 @@ both sides on every push.
 - A sentence the server words has a name where it is raised, and is listed in a module
   under `tests/words` (`frame.py` is the first) that `test_real_catalogs.py` reads: it
   fails for a listed sentence no catalog words and for an entry no list holds. A step that
-  words more adds its list to `LISTED`.
+  words more adds its list to `LISTED`. A list pinned at a count by a test in English grows
+  only with a new case of a table it lists: any other new sentence gets a list of its own
+  (`activity.py`).
 - A sentence whose English starts with "Intervals.icu" starts so in every language: the
   frontend repeats a 502 or a 503 by that start (R448).
 - A test that needs a sentence no catalog knows gives the application catalogs of its own
   (`create_app(..., catalogs_dir=...)`); it does not lean on the real ones.
 - The language of an answer is the request's `Accept-Language`, never the one stored for
-  the account (`app/api/language.py`), which only the frontend reads.
+  the account (`app/api/language.py`). That one is read by the frontend and by what
+  publishes, for the names of the sessions sent (`names_in` in `app/api/publish.py`), which
+  are worded there and not at the door.
 - The coach's side is English whatever language the request asks for (spec 16, R461). Its
   turn runs inside a statement of English of its own (`TurnStream._work` in
   `app/api/coach_stream.py`), and the readers of stored drafts are called only through
   `_found` in `app/api/coach.py`; `tests/words/test_drafts_in_english.py` says so. What the
   coach reads, tool results and the request to the provider, stays byte for byte in every
   language: hold each tool that returns a sentence in `tests/chat/tools/test_language.py`.
+  So never strip or change a text inside `read_methodology`, `title_of`, `template_name` or a
+  `describe()`: the coach reads them (`test_methodologies_in_english.py`). The coach's
+  `get_methodology` sends what each source backs from a model of its own: never type that
+  field `Sentence` (`test_sources_in_english.py`, R713).
 - Job routes (`app/api/jobs.py`, spec 5.5) depend on
   `app.auth.job.require_job_secret` instead, never on the session, and the job
   secret opens nothing else. A job works inside the request and answers with a
-  status and no body, on failure too: its caller's log is public. It walks the declared
+  status and no body, on failure too: its caller's log is public. The Garmin job walks no
+  accounts and works for the owner's alone. Any other job walks the declared
   accounts one after the other, the one synced longest ago first, and starts no further
   one after `WALK_SECONDS`; one account's failure does not stop the next, and the answer
   is the first failure's status, 204 without one. Keep `WALK_SECONDS` well under
@@ -1986,6 +2191,18 @@ both sides on every push.
   Its errors never carry response bodies, and test payloads are made up
   (`tests/ingestion/payloads.py`): real responses are health data and are never
   committed or logged.
+- Positions (`latlng`) are asked only by `IntervalsClient.get_activity_positions`, which only the
+  probe `check --positions` and the route of an activity (`app/api/route.py`) call. The sync and
+  `ActivityStream` never ask for or keep them. Two tests in
+  `tests/ingestion/test_check_positions.py` hold it: `test_only_the_probe_asks_for_positions`,
+  that only the client, the model of its answer and the probe name the stream, and
+  `test_only_the_probe_and_the_route_ask_the_client_for_positions`. The probe prints counts
+  only, never a coordinate or anything worked out from one, not even which half is the latitude;
+  among them how many pairs are exactly 0 and 0, in all and by source (R801). It reads real
+  training: a person runs it, never a test, CI or you.
+- `python -m app.ingestion.check` takes `--env-file PATH` for the check and both probes: the key is
+  then read as the probe of spec 14.2 reads it and no setting or database URL is used. Without it
+  the command is as before.
 - Writes to Intervals.icu (spec 14.2) stop at a wall in the client: a client not
   built with `allow_writes=True` refuses every request that is not a GET before it
   is sent (`IntervalsWritesOff`). The application builds its client from
@@ -2090,6 +2307,14 @@ both sides on every push.
   and environment are still to verify (spec 14.2). A brick's legs are published as
   any session, one event a leg, and nothing in an event says it is a leg. Nothing
   in an event says a heart rate ceiling either, so a ceiling changes no hash.
+- A planned session is published under its title in the language stored for the account,
+  null being English, never the request's: the daily job's request has none. A title that is
+  no entry, as one the coach wrote, goes as stored. `app/api` hands the naming to
+  `app/publishing`, which imports nothing of the words. Whatever works out the hash of a
+  session's event is handed the same naming and takes `StoredSession.event`; a new
+  caller of `publish()` or `check()` that hands none works with the titles as stored (R830).
+  A change of language sends the coming sessions it renames
+  again at the next publish, over edits made by hand there (R827).
 - The publisher's routes (`app/api/publish.py`): `GET /publish/status` reads our
   database alone and never asks Intervals.icu; `POST /publish/run` refuses with
   fixed sentences, writes off (`WRITES_OFF`, before the lock and before anything is
@@ -2154,9 +2379,13 @@ both sides on every push.
   whether a typed value can be: a form checks nothing itself, and shows the
   server's sentence when a value is refused.
 - The frontend's languages live in `src/words` (D23). `offered.ts` alone says which are
-  offered: only English outside the mock, until the last step of the languages.
+  offered: all three, everywhere but in the tests, whose set-up offers English alone.
   - Words are defined with `catalog` (`catalog.ts`), the three languages in one file, and
-    read with `useWords`, or `wordsNow` outside a component.
+    read with `useWords`, or `wordsNow` outside a component. A text on the screen is an entry
+    of a words file: outside `*Words.tsx` and the tests the linter refuses a literal in JSX,
+    and a plain string in `aria-label`, `aria-valuetext`, `title`, `placeholder`, `alt` and
+    `label`, but for the few that `.oxlintrc.json` allows.
+    It does not see one in a condition, a constant, a call or an object (R744).
   - A formatter never names a locale: it asks `inEachLanguage` (`intl.ts`). Do not
     keep a formatted text or a word in a module's constant: it would keep its language.
   - `formatPace` shows a pace with the language's decimal mark and is for the screen;
@@ -2166,6 +2395,8 @@ both sides on every push.
     entry (`decimalHintWords.ts`). A number field takes the browser's mark, not the
     language's: do not give one a decimal to show. The brief's load is the one that can hold
     one (R592, R593).
+  - `formatPercent` writes a real minus sign below 0, and a distance under a chart is
+    `formatDistanceTick`.
   - Every request carries `Accept-Language`, from `src/api/http.ts`; send none around it.
   - An account's language is saved through `useAccount().saveLanguage`, which also
     speaks it. A change mounts the tree again, and the login's query client goes with it;
@@ -2192,11 +2423,10 @@ both sides on every push.
     (`src/pages/settings/unseen.tsx`), inside the entry that holds the name. In Portuguese
     and Spanish it follows a colon or a comma, never a preposition that would have to agree.
   - A weekday is `weekdayNow(id)` inside a line and `standingAlone(weekdayNow(id))` where it
-    opens one or is a label, in the order of `WEEKDAYS`. `WEEKDAY_NAMES`, `BRICK_NAMES` and
-    Planning's `SPORT_NAMES` are English, for the coach's cards alone (R595).
+    opens one or is a label, in the order of `WEEKDAYS`.
   - A page not yet worded stays English. What it shares with a worded page keeps its
-    exported name and its English, taken from the catalog's English (`PHASE_NAMES`,
-    `briefLines`), and a worded page reads the catalog, or the way beside the export whose
+    exported name and its English, taken from the catalog's English (`PHASE_NAMES`),
+    and a worded page reads the catalog, or the way beside the export whose
     name ends in `Now` (`briefLinesNow`). A component shown on a worded page reads its words
     when it renders, so it is worded wherever it stands.
   - A sentence the frontend says in the server's words is held to `mock/words.json` by a test
@@ -2208,13 +2438,16 @@ both sides on every push.
     "None." agree with a rule: do not use them for another thing.
   - A threshold is named by the catalogs of `src/pages/settings/thresholdWords.ts`, by
     sport and kind (`thresholdKey`), in the form its place needs: never a possessive or an
-    article built by code. The English exports there stay while Statistics reads them
-    (R572).
+    article built by code.
   - A window is said in one place, `windowInWords` in `src/pages/settings/windows.ts`, which
     Planning's editor reads too.
   - Tests of another language sit beside the code as `*.languages.test.ts(x)` and prove
     the switch with a few exact texts. Never edit a test that runs in English for a
     translation.
+  - `src/walk.languages.test.tsx` walks every screen in the three languages and fails on a
+    text left in English. Add a new screen or address to it, and a new read of a screen it
+    walks. Its list of allowed texts takes an item only with its reason, and a field only
+    when its text is not the application's. It words any entry, typed `Sentence` or not (R743).
   - A rule of the stylesheet for a longer language hangs on `:not(:lang(en))`, or on
     `:lang()` of the languages it is for, and never reaches English: do not touch an English layout rule for another language. English keeps
     its elements too, where another language needs one phrase in place of two.
@@ -2282,6 +2515,10 @@ both sides on every push.
   - `app/athlete/volume.py` is pure. A week's sums are `week.summarize`'s, so a week there is
     the Calendar's, which a test holds; a load is `load_brought`'s. What was planned is
     `store.planned_totals`.
+  - Strength (D25, a log and no plan) is `sport.is_strength` alone, the type `WeightTraining`. It is
+    told apart in Volume only (`Done.strength`), out of `other`: the stored sport stays `other`,
+    and no load, series, matching or plan reads it. `FITNESS_SHARE` keeps its own constant, and a
+    test holds that every type it names is strength.
   - `app/adaptation/compliance.py` is pure and judges nothing: it counts `SessionMatch.kind`.
     Change a class in `matching.py`, never there. The share is done as planned over those
     judged, and an exceeded session is not done as planned (the athlete, 2026-12-23).
@@ -2314,6 +2551,35 @@ both sides on every push.
   - Readiness's verdict is not charted, and no color of it is on the chart (R579).
   - None of it goes to the coach: a test holds that no tool returns a model or a field of it.
   - The mock's days of each state are listed above `FIRST_NIGHT`.
+- Statistics' Heat and altitude (`HeatAltitudeSection.tsx`, spec 4.3) reads
+  `GET /stats/conditions` (`app/api/stats_conditions.py`), which writes nothing: the workouts
+  marked, newest first, and how many in the last `SHORT_DAYS` and `LONG_DAYS`
+  (`app/athlete/conditions_log.py`). No chart, no score, no target and no advice, and do not add
+  one without the athlete's decision.
+  - Which workouts are marked is one read, `marked_workouts` in `app/api/marked.py`, which asks
+    `conditions_of` and nothing else. The log, `marked` on a week of volume, distribution and
+    compliance, and `after_altitude` on a day of the recovery signals all go through it: never
+    count a mark a second way.
+  - `app/athlete/conditions_log.py` is pure and holds its sentences. A mark changes no number:
+    a test holds every field the other sections answered before equal with workouts marked and
+    with none (`tests/api/test_stats_conditions.py`).
+  - The line of the marks beside a week's chart is `marked.ts` with whole entries in
+    `weeksWords.ts`; the server's sentences (`note`, `heart_rate_note`, `after_altitude`) are
+    shown as sent.
+  - After the conditions of a workout are saved, `askMarksAgain` (`src/api/stats.ts`) asks again
+    the reads a mark changes (`SAY_MARKS`).
+  - None of it goes to the coach (`tests/chat/tools/test_conditions_log.py`).
+  - A test of another thing that opens Statistics answers the log through `weekBarsRoutes`. The
+    mock's marked workouts are one list; `/statistics?conditions-log=none` has none, and
+    `?conditions=number` on an activity's page marks it by both numbers.
+- Statistics' Pace curve (`PaceCurveSection.tsx`, spec 4.3, 8.3) and the Power curve's critical
+  power show the server's readings and its fitted points, and compute none.
+  - The fitted curve is drawn by `fittedSeries` (`fittedCurve.ts`) with the chart's existing
+    options, over the hill-corrected form alone on the runs. Its shape and its name tell it
+    apart, never its color alone (R641).
+  - None of it goes to the coach: a test holds that no tool returns a model or a field of it.
+  - A test that opens Statistics answers the pace curve through `weekBarsRoutes`. The mock's
+    states go by `?runs=none|unread` and `?rides=below` on `/statistics`.
 - A route that asks Intervals.icu does it inside `intervals_client`
   (`app/api/intervals.py`), which turns every way the call can fail into an HTTP
   error with a fixed sentence, and holds no database connection meanwhile. The
@@ -2322,7 +2588,9 @@ both sides on every push.
   that know their own difference and verdict. The command and the routes use the
   same ones, so a tolerance is changed in one place. A ride with a flagged power
   spike is set aside in the power curve's comparison (`not_set_aside`): it is
-  counted neither way, and neither side's best is taken from it.
+  counted neither way, and neither side's best is taken from it. On the screen the
+  data checks share `checksWords.ts`, and a tolerance or a count in a text is always the
+  server's number.
   - It tests the formulas, so it works each ride's load out with the FTP
     Intervals.icu used when it is read (`comparison_load`), and compares the days
     on a series built from those loads (`compare_series`). Do not hold a stored
@@ -2363,7 +2631,12 @@ both sides on every push.
     runs `python -m app.chat.check` against the real provider; no test or CI does.
     So a change to a tool's schema, a tool added or the prompt needs that
     real-call check, the athlete's, before the push (`--changes` asks the question
-    of `propose_changes`, `--report` that of `get_adaptation_report`).
+    of `propose_changes`, `--report` that of `get_adaptation_report`, `--activity`
+    that of `get_activity`).
+  - The coach is told to write a session's title and purpose and a draft's reason in the
+    language the athlete writes in, in the prompt and in the texts of those fields; a new
+    field a person reads says the same in its text. The prompt names no button of a card. No
+    check looks at the language the model writes in, so nothing holds it (R821).
   - `propose_sessions` writes into the week Generate makes or, by its argument
     `week`, the week under way once that week is made (`week_asked`, spec 15.3,
     since 2026-12-15); `next_week` stays Generate's rule alone, so do not widen it
@@ -2432,7 +2705,13 @@ both sides on every push.
     `get_adaptation_report` answers the stored weekly
     report as `GET /adaptation/report` does, and since step B2 of stage 5 there are
     thirteen tools, with `get_race_day` (spec 15.3). Since step 10 too the number
-    check reads a field named `ratio` or ending in `_ratio` as a percent whatever its size. No value of
+    check reads a field named `ratio` or ending in `_ratio` as a percent whatever its size. Since
+    pull request 4 of the check-in `get_activity` names `check_in` (null, or `effort`,
+    `effort_min`, `effort_max`, `feel`, `reasons`), and no other tool names a field of what the
+    athlete said of a workout (`tests/chat/tools/test_check_in.py`). The effort's scale comes
+    from the tool: the prompt writes no digit of it, since a number of the instructions supports
+    the same number in every reply (`test_the_numbers_of_the_prompt_are_the_few_it_means_to_hold`).
+    No value of
     sleep, HRV or resting heart rate is sent, only readiness's verdict. The prompt says what they mean
     since step C3 of the coach, within its ceiling of 7,500 words (raised from
     6,000 with the plan of stage 4; from 4,000 by the athlete's pick of
@@ -2613,8 +2892,7 @@ both sides on every push.
     sends only whether to replace and goes through `whenAwake`. The question
     before a week is replaced is one component (`ReplaceQuestion.tsx`), which takes the
     week's two days and is worded here too, and a brief in lines one function
-    (`briefLines.ts`), both shared with Planning; the card reads the English `briefLines`
-    until the panel is worded, Planning `briefLinesNow`.
+    (`briefLines.ts`), both shared with Planning.
   - `askBesideThePlanAgain` (`src/api/plan.ts`) also asks every conversation
     again (`['coach', 'conversation']`), so a draft's standing follows Planning's
     Generate and an applied edit.
@@ -2755,9 +3033,11 @@ both sides on every push.
 - What a methodology is meant for (step 20 of stage 3) is said from the server
   alone: Settings' Methodology (`MethodologySection.tsx`) gives
   `meant_for.sentence` under the summary and in the choice, each key template's distance
-  (`DISTANCE_WORDS`) and "The sport's long session" (`LONG_TEMPLATE`), a phase's
+  and "The sport's long session", a phase's
   own `key_templates` under its name, and `not_meant_for_goal` with a link to
-  Goal; a goal saved asks the methodologies again (`GoalSection.tsx`). Planning's
+  Goal. The section's words are `methodologyWords.tsx`: a caption that names a phase is an
+  entry for each phase, never a name lower-cased by code. A source
+  is keyed by its place, since what it backs is worded. A goal saved asks the methodologies again (`GoalSection.tsx`). Planning's
   Generate block (`GenerateBlock.tsx`) says `not_meant_for_goal` with "Change the
   goal in Settings" and holds nothing back; Made from says `made_from.distance`
   (`madeForDistanceWords` in `planning/planWords.ts`); the brief's key choices name a
@@ -2813,7 +3093,7 @@ both sides on every push.
   `src/pages/planning/sessionWords.ts` (and `sessionMarkShortWords` for the month), read
   through `sessionMarksNow` (`words.ts`) by the Calendar's card and a planned session's
   page, by code (`sessionMarkCodes`) by a generated week, the preview of a change and the
-  history, and in English (`SESSION_MARKS`) by the coach's card of sessions, from the
+  history (the coach's card of sessions says one alone, `written`), from the
   server's `origin`, `locked`, `skipped` and
   `warned`, and since step 21 of stage 3 a fifth, "Edited outside", from
   `edited_outside` not being null, kept whole in the month (it fits at 60rem with
@@ -2841,18 +3121,26 @@ both sides on every push.
   over lengths of time on a logarithmic axis. Each off unless asked, it can also
   hold a value until the next point and step there, mark every point (or those a
   test passes), leave 0 out of the values' axis, and turn that axis upside down with
-  ticks the caller formats. For a recording it can also run over a `clock` axis, take
+  ticks the caller formats. For a recording it can also run over a `clock` axis, or over a
+  `distance` axis, the metres of a road, where a point without a distance is not drawn and not
+  chosen and `boxes` are read in metres (`stretches` stay the clock's), take
   its `height`, its `left` edge, the `highEnd` of its values and the `tickSteps` they
-  count in, draw `boxes` behind the lines (no screen asks for them yet), hatch
+  count in, draw `boxes` behind the lines (the planned work of a recording, and its climbs
+  behind the altitude), hatch
   `stretches`, give a series a fainter `edge`, and be `drawnOnly`, a picture with no
   slider. In a stack of charts, as an activity's Recording section
   (`src/pages/calendar/Recording.tsx`), the first is the slider of them all and the
-  others are drawn only. It can also shade a `range` that changes from point to point, and draw
+  others are drawn only, the altitude profile over distance among them. It can also shade a
+  `range` that changes from point to point, and draw
   a series as `dotsAlone`. Both charts measure their width with `useWidth.ts`. A chart shows the
   numbers of one point
   as text beside it, can be stepped through from the keyboard, and has a table of
   the same numbers. A series keeps its color on every chart (`--series-N` in
   `src/styles/global.css`); a new color is checked with the others before it is used.
+  With no `formatTick` a chart writes its ticks through `formatDefaultTick`
+  (`src/format.ts`): d3's own in English, the language's marks otherwise. So plain numbers
+  need none. The names of one chart's lines, and of one set of figures, are keys and differ
+  from one another in every language: a new one needs a languages test that says so (R718).
   A second chart, `BarChart` (`src/charts/BarChart.tsx`), draws one stacked bar a week and
   promises the same; its callers pass a `formatTick` and a `tickValues` that stay the same
   function from one render to the next. Each off unless asked, it can draw `marks`, short lines
@@ -2862,7 +3150,8 @@ both sides on every push.
 - Statistics' thresholds over time (`src/pages/statistics/ThresholdsSection.tsx`)
   read `GET /athlete/thresholds` and draw the server's values, computing none: not
   which value holds on a day. A threshold's names, sources and written values are
-  in `src/pages/settings/thresholdWords.ts`, which Settings reads too; so, since
+  in `src/pages/settings/thresholdWords.ts`, which Settings reads too (a source that stands
+  alone is Statistics' own, `thresholdSourceAloneWords`); so, since
   step 16 of stage 3, are a value's unit as its field says it (`thresholdUnitWords`) and
   the hint under its field (`typingHintNow`), read by the Thresholds section and a marker
   goal's target alike.
@@ -2873,10 +3162,25 @@ both sides on every push.
   scenes of the history, `/settings?history=...`, next to those of the rides, and
   the two combine in one address (the list is above `HISTORIES` in
   `frontend/mock/backend.ts`). The tries at
-  Garmin's door go by `/settings?garmin=waiting|tries|wrong-key`, which combines with the
-  others (the list is above `GARMIN_SCENES`). A recording that is not drawn goes by
+  Garmin's door and the last fetch go by
+  `/settings?garmin=waiting|tries|wrong-key|fetched|fetch-stopped|key-ends`, which combines
+  with the others (the list is above `GARMIN_SCENES`). A recording that is not drawn goes by
   `?recording=not-fetched|refused|none` on the page of an activity, as in
   `/calendar/activity/<id>?recording=refused` (the list is above `RECORDING_SCENES`).
+  The planned work on a recording goes by `/calendar/activity/key-ride`, `key-run`,
+  `cut-short` (a repeat not found) and `key-swim` (not measured), and by
+  `key-ride?recording=short|flagged` (the same list).
+  The climbs of a recording go by `/calendar/activity/long-ride`, a ride's long climb, with
+  `?recording=flagged` (the climb flagged), `?recording=flat` (a road with none) or
+  `?sports=confirmed` (no power), and by `/calendar/activity/key-run`, a run's (the same list).
+  The altitude profile over distance is on those two, and `steady-ride`, `key-ride` and
+  `key-swim` have none.
+  The route goes by `/calendar/activity/long-ride` and `/calendar/activity/key-run`, after a press
+  of "Show the route", with `?route=none|away|apart` (the same list; the scenes are
+  `ROUTE_SCENES`).
+  The check-in goes by `?check-in=asked|given|badly|hard|aside|none|fuel|fuel-alone` on the
+  page of an activity, with any other scene (the list is above `CHECK_IN_SCENES`); what is
+  saved or removed is kept by scene while the mock runs.
   The goal, the availability and the preferences go
   by `/settings?inputs=set|first|earlier|none|triathlon|b-event|marker|season|marker-event`, which combines with
   both (the list is above `INPUTS`): `triathlon` holds an Olympic triathlon in
@@ -2902,8 +3206,8 @@ both sides on every push.
   goals in force as the server does, its one refusal an event on a day an event
   in force holds. The methodology goes by
   `/settings?methodology=none|chosen|gone|not-meant`, which combines with all of
-  them (the list is above `METHODOLOGY_SCENES`); `not-meant` chooses the Made-up
-  long distance for a goal it is not meant for, so Settings' Methodology and
+  them (the list is above `METHODOLOGY_SCENES`); `not-meant` chooses Long
+  distance for a goal it is not meant for, so Settings' Methodology and
   Planning's Generate say the server's warning (best as
   `/settings?methodology=not-meant` and `/planning?methodology=not-meant`).
   The plan goes by `?plan=...` on Planning,
@@ -2927,16 +3231,16 @@ both sides on every push.
   `?plan=thresholds` the triathlon scene's week made with thresholds that
   no longer hold, offering "Apply thresholds" until applied, its Made from then
   saying the thresholds applied until the apply is undone, and `?plan=norwegian` the
-  triathlon scene's week made with a Made-up Norwegian file, with a key ride of
+  triathlon scene's week made with the mock's Norwegian, with a key ride of
   Threshold 8-minute repeats whose work steps stay at or below 160 bpm and a
   key run of Threshold 6-minute run repeats whose ceiling has no beats, and
   `?plan=double` the `norwegian` scene's week with a double threshold day on
   Tuesday (the 8-minute repeats at 06:30, a swim at 18:30) and Thursday's left
   out, under which Settings offers the double days with Tuesday and Thursday
-  stored and the Made-up Norwegian chosen when the address names no methodology;
+  stored and Norwegian chosen when the address names no methodology;
   it keeps the `norwegian` week's key run on the Wednesday, which the engine would
   not plan (R149), and `?plan=long-distance` the triathlon scene's sports in the
-  peak's first week of a plan towards a half on a Made-up long distance file
+  peak's first week of a plan towards a half on the mock's Long distance
   (half race-pace ride Tuesday, run Wednesday, swim Thursday, the half's long key
   ride Saturday), Made from saying the half distance, its brief offering the
   half's five key templates alone, the two long ones marked, and Settings
@@ -2971,7 +3275,9 @@ both sides on every push.
   (`refuse`, `ceiling`, `cut`, `busy`, `limit`, `numbers`, `long`, and the drafts
   of a week's brief `draft`, `replace`, `refused` and `older`; the list above
   `COACH_SAYS` in `frontend/mock/backend.ts`), so the panel is looked at without a
-  provider. Look at the panel at both widths: it is a column from 80rem and a
+  provider. These words are English in every language, but for Planning's own message
+  (`mock/draftIt.ts`). The mock reads `mock/words.json` when it starts: start it again
+  after an export. Look at the panel at both widths: it is a column from 80rem and a
   sheet below.
 - The Calendar (`src/pages/calendar`) shows a month on a wide screen and one week
   on a phone. Which one is asked in code (`useWide`), because the two are different

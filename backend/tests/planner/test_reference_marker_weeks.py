@@ -48,6 +48,7 @@ from app.validation.outline import validate_outline
 from app.validation.week import validate_week
 from tests.planner.reference import (
     ATHLETES,
+    BENCHMARK_TRIATHLETE,
     BRICK_TRIATHLETE,
     CYCLIST,
     EVENTS_TRIATHLETE,
@@ -134,9 +135,9 @@ def test_she_is_the_triathlete_with_a_marker_goal_for_the_ftp_and_no_event() -> 
     assert goal is not None
     assert (goal.marker, goal.sport, goal.day, goal.focus_weeks) == ("ftp", "bike", TEST_DAY, 8)
     assert TEST_DAY.weekday() == 6
-    # The thirteen others but the triathlete with an A event and a marker goal have none.
+    # The fourteen others but the triathlete with an A event and a marker goal have none.
     others = (MARKER_TRIATHLETE, MARKER_EVENT_TRIATHLETE)
-    assert [one.goal for one in ATHLETES if one not in others] == [None] * 13
+    assert [one.goal for one in ATHLETES if one not in others] == [None] * 14
 
 
 def test_her_test_is_the_shipped_ftp_test_read_through_the_loader() -> None:
@@ -169,8 +170,9 @@ def test_she_stands_after_the_twelve_of_before_and_before_the_season_triathlete(
         MARKER_TRIATHLETE,
         SEASON_TRIATHLETE,
         MARKER_EVENT_TRIATHLETE,
+        BENCHMARK_TRIATHLETE,
     )
-    assert len(ATHLETES) == 15
+    assert len(ATHLETES) == 16
 
 
 # --- her outline ---------------------------------------------------------------------------

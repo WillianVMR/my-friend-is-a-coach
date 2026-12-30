@@ -39,7 +39,9 @@ its test, the tests' hash and the place of the plan's week are read back by
 whether its test was asked by `focus_read`, and whether a generated test week left its
 test out by `test_left_out` and what it says of its test by `test_sentence` (step 16
 of stage 3, part 2; step 17 of stage 3, part 2). The plan's distance is read back by
-`distance_planned` (long distance, stage 3).
+`distance_planned` (long distance, stage 3). The benchmark ride the plan's week was asked
+for is read back by `benchmark_planned`, and whether a generated week left it out by
+`benchmark_left_out` (step B4, part 2).
 """
 
 import math
@@ -56,8 +58,9 @@ from app.athlete.bricks import BRICKS, BrickKind
 from app.athlete.markers import MARKERS, Marker
 from app.athlete.split import fault
 from app.athlete.week import Week, week_of
+from app.methodology.benchmark_rides import sha256_of
 from app.methodology.schema import NAMED_FORMATS, Methodology, NamedFormat, PhaseName, Sport
-from app.planner import focus
+from app.planner import benchmarks, focus
 from app.planner.brief import KeyChoice, WeekBrief
 from app.planner.doubles import left_out, wished
 from app.planner.model import (
@@ -74,7 +77,7 @@ from app.planner.model import (
     StepKind,
 )
 from app.planner.outline import WeekKind
-from app.planner.plan import BriefBy, MadePlan, with_own_event
+from app.planner.plan import BriefBy, MadePlan, benchmark_asked, with_own_event
 from app.planner.reads import cycle_weeks
 from app.planner.reads import reads_run_lthr as plan_reads_run_lthr
 from app.planner.week import BIKE, RUN, SPORTS
@@ -108,6 +111,8 @@ from app.planner.zones import ZONES, TimeInZones
 # `"load_as_typed"` is written only for a plan whose first week aims at a load a
 # brief asked above the most, and `"warnings"` (written by `app.planner.store`)
 # only for a plan whose week holds one.
+# Still 1 after the benchmark ride in a recovery week (step B4, part 2): `"benchmark"` is
+# written only for a plan whose week was asked for the ride.
 PARAMETERS_VERSION = 1
 
 # The fields of `parameters` that do not count in `same_inputs`: no number of
@@ -167,6 +172,9 @@ _MARKER_KEYS = ("marker", "day", "focus_weeks", "test", "tests_sha256", "place")
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 # Text read back, to the markers it stands for.
 _MARKERS: dict[str, Marker] = {one: one for one in MARKERS}
+
+# The keys of `"benchmark"` (step B4, part 2).
+_BENCHMARK_KEYS = frozenset({"id", "ftp", "ride_sha256"})
 
 # Text read back, to the names it stands for.
 _KINDS: dict[str, StepKind] = {one: one for one in get_args(StepKind)}
@@ -500,6 +508,22 @@ def parameters(made: MadePlan) -> dict[str, Any]:
     compared, so a plan made with the raise held and one made without never compare
     equal. What the weekly rules changed and the report confirmed are not written here:
     `adaptation_keys` adds them to the copy Generate stores.
+
+    The benchmark ride (step B4, part 2; the athlete's approval of 2026-12-30), by the
+    same rule: `"benchmark"`, `{"id", "ftp", "ride_sha256"}`, only for a plan whose week
+    was asked for the ride (`app.planner.plan.benchmark_asked`: a series was running and
+    the week wished it, whether or not the week built holds it): the benchmark's id, the
+    FTP of its series in whole watts, and the hash of what makes the ride's session
+    (`app.methodology.benchmark_rides.sha256_of`, the hash a series is held to). The id
+    and the FTP are all the ride is made of beside the week's own thresholds
+    (`app.planner.benchmarks.ride_of`); the hash says whether the installed ride of that
+    id is still the ride the week was asked for, since an id is never renamed in the
+    file and its steps may change. Nothing more is copied: not the steps, which are the
+    installed file's and the stored session's, and not the series, which may end after.
+    A plan of a week that wishes no ride writes nothing of a series, running or not, so
+    it is the same plan with and without one. It is compared, so a series started, ended
+    or moved to another FTP, or a ride whose numbers changed, makes another plan of a
+    week that wishes the ride. Read back by `benchmark_planned`.
     """
     inputs = made.inputs
     event = inputs.event
@@ -586,6 +610,10 @@ def parameters(made: MadePlan) -> dict[str, Any]:
             if event is not None
             else focus.place_of(goal, inputs.week, cycle_weeks(inputs.methodology)),
         }
+    asked = benchmark_asked(inputs, made.outline)
+    if asked is not None:
+        ride, ftp = asked
+        copy["benchmark"] = {"id": ride.id, "ftp": ftp, "ride_sha256": sha256_of(ride)}
     return copy
 
 
@@ -991,6 +1019,62 @@ def distance_planned(copy: Mapping[str, Any]) -> NamedFormat | None:
     if not isinstance(stored, str) or stored not in _DISTANCES:
         raise ValueError("a plan's distance is stored as a named triathlon format")
     return _DISTANCES[stored]
+
+
+@dataclass(frozen=True)
+class BenchmarkPlanned:
+    """The benchmark ride a stored plan's week was asked for, as its copy keeps it
+    (`benchmark_planned`): the benchmark's id, the FTP of its series in whole watts, and
+    the SHA-256, in hex, of what made the ride's session
+    (`app.methodology.benchmark_rides.sha256_of`)."""
+
+    id: str
+    ftp: int
+    ride_sha256: str
+
+
+def benchmark_planned(copy: Mapping[str, Any]) -> BenchmarkPlanned | None:
+    """The benchmark ride a stored plan's week was asked for, from its copy of the inputs;
+    None when the week was asked for none (step B4, part 2).
+
+    `parameters` writes `"benchmark"` only for a plan whose week was asked for the ride,
+    so a copy without the key was asked for none: a plan made with no series running,
+    one of a week that wishes no ride, and every plan stored before. A ValueError for a
+    `"benchmark"` that is not a mapping of exactly its three keys, an id that is not
+    text or is empty, an FTP that is not a whole number above zero, or a hash that is
+    not a SHA-256 in lowercase hex. The id is not held to the installed benchmarks here:
+    whoever makes the ride again finds it there, or makes none (`app.editing.store`).
+    """
+    if "benchmark" not in copy:
+        return None
+    stored = _shaped(copy["benchmark"], _BENCHMARK_KEYS, "a plan's benchmark")
+    ride = stored["id"]
+    if not isinstance(ride, str) or not ride:
+        raise ValueError("a plan's benchmark is stored with its id as text")
+    ftp = _whole(stored["ftp"], "a benchmark's FTP")
+    if ftp <= 0:
+        raise ValueError("a benchmark's FTP is stored as a whole number of watts above zero")
+    sha256 = stored["ride_sha256"]
+    if not isinstance(sha256, str) or _SHA256.fullmatch(sha256) is None:
+        raise ValueError("a benchmark's ride is stored with its SHA-256 in lowercase hex")
+    return BenchmarkPlanned(id=ride, ftp=ftp, ride_sha256=sha256)
+
+
+def benchmark_left_out(copy: Mapping[str, Any], sessions: Iterable[Any]) -> bool:
+    """Whether a generated week was asked for the benchmark ride and holds none (step B4,
+    part 2; `app.planner.benchmarks.LEFT_OUT` says it): the copy says the week was asked
+    (`benchmark_planned`), and none of `sessions`, the week's sessions that stand, each
+    naming its template (`template_id`), is a benchmark ride
+    (`app.planner.benchmarks.rides`).
+
+    It is `app.planner.plan.benchmark_left_out` of the plan made, read from what was
+    stored of it: a test holds the two equal. False for a copy that was asked for none.
+    Its caller answers False for an edited week, as for the double days and the test left
+    out. Pure: no table.
+    """
+    if benchmark_planned(copy) is None:
+        return False
+    return not benchmarks.rides(sessions)
 
 
 def events_planned(copy: Mapping[str, Any]) -> tuple[EventDay, ...]:

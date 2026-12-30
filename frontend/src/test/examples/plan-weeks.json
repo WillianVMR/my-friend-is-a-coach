@@ -95,6 +95,7 @@
       ],
       "left_out": [],
       "doubles_left_out": [],
+      "benchmark_left_out": null,
       "brief": null,
       "own_split": null,
       "events": [],
@@ -223,6 +224,7 @@
         }
       ],
       "doubles_left_out": [],
+      "benchmark_left_out": null,
       "brief": {
         "by": "athlete",
         "why": "A made-up reason",
