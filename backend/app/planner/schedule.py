@@ -52,6 +52,10 @@ passes, one more pass puts it on that day alone and every other session on the
 days the first pass allows (`_Search`'s `pinned`). When that places nothing, the
 passes run as for any key session. A week with no such session has no such pass,
 and is searched as before.
+
+The week builder may close days to the search (`place_keys`' `closed_days`; step B4):
+the day of a benchmark ride it has placed, and the day before it, take no key session.
+With none closed the search is as before.
 """
 
 from collections.abc import Collection, Mapping, Sequence
@@ -375,6 +379,7 @@ def place_keys(
     baseline: Collection[Finding] = frozenset(),
     latest_first: bool = False,
     long_ids: Collection[str] = frozenset(),
+    closed_days: Collection[date] = frozenset(),
 ) -> tuple[PlannedSession, ...] | None:
     """The key sessions, each moved to its day and start, in time order; None when they
     cannot all be placed.
@@ -426,12 +431,22 @@ def place_keys(
     only to that day and every other session only to the days of the first pass
     (`_passes`). When that pass places nothing, the passes run as they do for any
     key session. Every placement is judged as any other.
+
+    `closed_days` are days that take no key session whatever their windows (step B4),
+    none by default: no place of any pass is on one, as on a day that holds a kept leg
+    of a brick. The week builder closes the day of the benchmark ride it placed, which
+    is that day's only session, and the day before it, which holds no key session (the
+    athlete's approval of 2026-12-30, pick 2, and the checker's rulings B and C). A
+    session pinned to a closed day has no place in its pass, and the passes after it
+    run. With none, the search is exactly as before.
     """
     ordered = sorted(keys, key=lambda one: -one.load)
     spacing = context.methodology.phase(phase).constraint(MinHoursBetweenKeySessions)
     hours = spacing.value if spacing is not None else None
     free = replace(context, windows=free_windows(context.windows, kept)) if kept else context
     closed = kept_brick_days(kept)
+    if closed_days:
+        closed = closed | frozenset(closed_days)
     passes = _passes(week, context, preferences, sports, brick_days)
     tries: list[tuple[list[date], dict[int, date]]] = [(days, {}) for days in passes]
     pinned = _long_days(ordered, week, context, preferences, sports, long_ids) if long_ids else {}

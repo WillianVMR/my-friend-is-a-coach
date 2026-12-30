@@ -5292,7 +5292,9 @@ function sceneOf(referer: string | undefined): Scene {
  *                  unless the address names another `rides=`); confirming one
  *                  on the screen lets it
  *
- * With no `benchmark=`, `?plan=benchmark` reads `moved`. Each scene keeps its
+ * With no `benchmark=`, `?plan=benchmark` reads `moved`, and
+ * `?plan=benchmark-planned` and `?plan=benchmark-left-out` read `running`, the
+ * series whose ride their recovery week was asked for. Each scene keeps its
  * series while this server runs. The FTP a series is held against is the
  * `rides=` scene's, as confirmed on the screen.
  *
@@ -5313,23 +5315,31 @@ type BenchmarkScene = (typeof BENCHMARK_SCENES)[number]
 function benchmarkSceneOf(referer: string | undefined): BenchmarkScene {
   if (referer === undefined) return 'none'
   let asked: string | null = null
-  let added = false
+  let plan: string | null = null
   try {
     const { searchParams } = new URL(referer)
     asked = searchParams.get('benchmark')
-    added = searchParams.get('plan') === 'benchmark'
+    plan = searchParams.get('plan')
   } catch {
     // Not an address: the default scene.
   }
-  return (
-    BENCHMARK_SCENES.find((one) => one === asked) ?? (added ? 'moved' : 'none')
-  )
+  // A plan scene with a benchmark ride has the series the ride is of: the one
+  // added by hand `moved`, the two of a recovery week asked for it `running`.
+  const ofThePlan: BenchmarkScene =
+    plan === 'benchmark'
+      ? 'moved'
+      : plan === 'benchmark-planned' || plan === 'benchmark-left-out'
+        ? 'running'
+        : 'none'
+  return BENCHMARK_SCENES.find((one) => one === asked) ?? ofThePlan
 }
 
 /** The benchmark ride, as the server names it. */
 const BENCHMARK = { id: 'benchmark_ride', name: 'Benchmark ride' }
 /** The FTP of the `moved` scene's series, and so of the ride of `?plan=benchmark`. */
 const MOVED_FTP = 230
+/** The FTP of the `running` scene's series, and so of the ride of `?plan=benchmark-planned`. */
+const RUNNING_FTP = 250
 
 /** The server's sentences, copied from `app/athlete/benchmark_series.py`. */
 const NO_FTP_FOR_A_SERIES = 'Confirm your FTP before you start a series.'
@@ -5361,7 +5371,7 @@ function freshSeries(scene: BenchmarkScene): StoredSeries[] {
   })
   switch (scene) {
     case 'running':
-      return [open(42, 250)]
+      return [open(42, RUNNING_FTP)]
     case 'moved':
       return [
         open(64, MOVED_FTP),
@@ -10610,6 +10620,31 @@ const A_METHODOLOGY = /^GET \/api\/v1\/methodologies\/([^/]+)$/
  *                    its watts and the FTP they come from, 230 W, which is not
  *                    the plan's 250. Settings' series is the `moved` scene's
  *                    under it (see `BENCHMARK_SCENES`)
+ *   benchmark-planned  the triathlon scene's sports in a recovery week that
+ *                    Generate was asked the benchmark ride for, the series
+ *                    running (step B4, part 2), and that holds it: on its
+ *                    Sunday at 07:00, alone on its day, the engine's and not
+ *                    locked, beside a key ride on Tuesday, the long run on
+ *                    Wednesday, a swim on Thursday and a run on the treadmill
+ *                    on Friday. The week is not changed by hand and says
+ *                    nothing of the ride but the session itself; its page
+ *                    says its watts on the series' FTP, 250 W, which is the
+ *                    plan's
+ *   benchmark-left-out  the same plan at a smaller load, whose recovery week
+ *                    was asked for the ride and has no room for it under its
+ *                    target: a key ride on Tuesday, a run on Wednesday and a
+ *                    swim on Thursday, and the server's sentence of the
+ *                    benchmark ride left out (`benchmark_left_out`), which no
+ *                    other scene answers. Once the week is changed by hand it
+ *                    says the sentence no more, as on the server
+ *
+ * The three scenes of the benchmark ride differ so: under `benchmark` the
+ * athlete added the ride by hand, so it is changed by hand and locked, on
+ * the `moved` series' 230 W; under `benchmark-planned` Generate planned it in
+ * a recovery week, the engine's, on the `running` series' 250 W; under
+ * `benchmark-left-out` Generate was asked for it and left it out, and the
+ * week says so. Settings' series is the `running` scene's under the last two
+ * when the address names no `benchmark=` (see `BENCHMARK_SCENES`).
  *
  * Every week these scenes generated can be edited on Planning (step 12 of
  * stage 3; see `editOptions`, `previewCommands` and `applyCommands`):
@@ -10699,6 +10734,8 @@ const PLAN_SCENES = [
   'written',
   'under-way',
   'benchmark',
+  'benchmark-planned',
+  'benchmark-left-out',
 ] as const
 type PlanScene = (typeof PLAN_SCENES)[number]
 
@@ -10723,12 +10760,19 @@ const ofSeveralSports = (scene: PlanScene) =>
   scene === 'test-week' ||
   scene === 'test-last-weeks' ||
   scene === 'written' ||
-  scene === 'benchmark'
+  scene === 'benchmark' ||
+  scene === 'benchmark-planned' ||
+  scene === 'benchmark-left-out'
 
 /** The scenes of a plan that read a marker goal. */
 type MarkerGoalScene = 'focus' | 'test-week' | 'test-last-weeks'
 const withMarkerGoal = (scene: PlanScene): scene is MarkerGoalScene =>
   scene === 'focus' || scene === 'test-week' || scene === 'test-last-weeks'
+
+/** The scenes of a recovery week that Generate was asked the benchmark ride for. */
+type BenchmarkAskedScene = 'benchmark-planned' | 'benchmark-left-out'
+const withBenchmarkAsked = (scene: PlanScene): scene is BenchmarkAskedScene =>
+  scene === 'benchmark-planned' || scene === 'benchmark-left-out'
 
 /** The scenes whose week has the brick scene's bricks. */
 const withBricks = (scene: PlanScene) => scene === 'brick' || scene === 'brief'
@@ -10939,6 +10983,7 @@ function plannedWeek(
     sessions,
     left_out: [],
     doubles_left_out: [],
+    benchmark_left_out: null,
     brief: null,
     own_split: null,
     events: [],
@@ -10964,9 +11009,11 @@ const REASONS_BY_SPORT = {
   },
 } as const
 
-/** The server's sentence for a week of several sports, copied from `app/planner/week.py`. */
+/** The server's sentences for a week of several sports, copied from `app/planner/week.py`. */
 const LIMITED_BY_WINDOWS_OF_SEVERAL =
   'No more easy training fits in your availability windows.'
+const LIMITED_BY_TARGET_OF_SEVERAL =
+  'More easy training would take the week over its target load.'
 
 /** One invented session of any sport on the day `offset` days after the Monday. */
 function sportSession(
@@ -11506,6 +11553,7 @@ function severalSportsWeek(
     sessions,
     left_out: leftOut,
     doubles_left_out: doublesLeftOut,
+    benchmark_left_out: null,
     brief: null,
     own_split: null,
     events: [],
@@ -11794,6 +11842,219 @@ function benchmarkWeek(monday: string, madeOn: string): PlannedWeek {
     addedBenchmark(monday),
   ].sort((a, b) => a.day.localeCompare(b.day) || a.start.localeCompare(b.start))
   return { ...severalSportsWeek(monday, madeOn, sessions, []), edited: true }
+}
+
+/** The server's sentence of the benchmark ride left out, copied from `app/planner/benchmarks.py`. */
+const BENCHMARK_LEFT_OUT =
+  'This recovery week has no room for the benchmark ride, so it is planned without it.'
+
+/** The target load of each scene's recovery week, invented. */
+const BENCHMARK_WEEK_TARGET: Record<BenchmarkAskedScene, number> = {
+  'benchmark-planned': 310,
+  'benchmark-left-out': 190,
+}
+
+/**
+ * The sessions both scenes' recovery weeks hold from `monday`, invented: the
+ * key ride, Long intervals on the trainer on Tuesday at 18:00, 75 min, load
+ * 82.5, and an easy swim in the pool on Thursday at 06:30, 50 min, load 40.
+ */
+function recoverySessions(monday: string): PlanSession[] {
+  const serial = (startOf(monday) / DAY_MS) * 10 + 100
+  return [
+    sportSession(
+      monday,
+      serial + 1,
+      1,
+      '18:00',
+      4500,
+      'Long intervals',
+      'bike',
+      'trainer',
+      'key',
+      82.5,
+    ),
+    sportSession(
+      monday,
+      serial + 3,
+      3,
+      '06:30',
+      3000,
+      'Endurance swim in the pool',
+      'swim',
+      'pool',
+      'fill',
+      40,
+    ),
+  ]
+}
+
+/**
+ * The benchmark ride Generate planned in the `benchmark-planned` scene's
+ * week, on its Sunday at 07:00: the engine's, not key and not locked, on the
+ * `running` series' FTP.
+ */
+function plannedBenchmark(monday: string): PlanSession {
+  const one = sportSession(
+    monday,
+    (startOf(monday) / DAY_MS) * 10 + 105,
+    6,
+    '07:00',
+    BENCHMARK_SECONDS,
+    BENCHMARK.name,
+    'bike',
+    'trainer',
+    'fill',
+    BENCHMARK_LOAD,
+  )
+  benchmarkFtps.set(one.id, RUNNING_FTP)
+  return one
+}
+
+/**
+ * The `benchmark-planned` scene's week from `monday`, invented: a recovery
+ * week that holds the benchmark ride on Sunday, alone on its day.
+ *
+ *   bike  Long intervals 75 min + Benchmark ride 75 min = 9,000 s,
+ *         load 82.5 + 57.2 = 139.7
+ *   run   Endurance run outdoors 75 min, the long run, on Wednesday at 07:00
+ *         + Endurance run on the treadmill 45 min on Friday at 18:30
+ *         = 7,200 s, load 72.5 + 38 = 110.5
+ *   swim  Endurance swim in the pool 50 min = 3,000 s, load 40
+ *
+ * 19,200 s and a load of 290.2 in all, under its target of 310, where one
+ * more easy session would go over. The ride is never called the long ride,
+ * and the week says nothing of it left out.
+ */
+function benchmarkPlannedWeek(monday: string, madeOn: string): PlannedWeek {
+  const serial = (startOf(monday) / DAY_MS) * 10 + 100
+  const [ride, swim] = recoverySessions(monday)
+  const sessions = [
+    ride!,
+    sportSession(
+      monday,
+      serial + 2,
+      2,
+      '07:00',
+      4500,
+      'Endurance run outdoors',
+      'run',
+      'outdoor',
+      'long',
+      72.5,
+    ),
+    swim!,
+    sportSession(
+      monday,
+      serial + 4,
+      4,
+      '18:30',
+      2700,
+      'Endurance run on the treadmill',
+      'run',
+      'treadmill',
+      'fill',
+      38,
+    ),
+    plannedBenchmark(monday),
+  ]
+  return {
+    ...severalSportsWeek(monday, madeOn, sessions, []),
+    kind: 'recovery',
+    target_load: BENCHMARK_WEEK_TARGET['benchmark-planned'],
+    limited_by: { case: 'target', sentence: LIMITED_BY_TARGET_OF_SEVERAL },
+  }
+}
+
+/**
+ * The `benchmark-left-out` scene's week from `monday`, invented: a small
+ * recovery week that was asked for the benchmark ride and holds none. Its
+ * key ride, 75 min, load 82.5, an easy run outdoors on Wednesday at 07:00,
+ * 45 min, load 38, and its swim, 50 min, load 40, are 10,200 s and a load of
+ * 160.5 under a target of 190: the ride's 57.2 would take it over, so the
+ * week says the server's sentence.
+ */
+function benchmarkLeftOutWeek(monday: string, madeOn: string): PlannedWeek {
+  const serial = (startOf(monday) / DAY_MS) * 10 + 100
+  const [ride, swim] = recoverySessions(monday)
+  const sessions = [
+    ride!,
+    sportSession(
+      monday,
+      serial + 2,
+      2,
+      '07:00',
+      2700,
+      'Endurance run outdoors',
+      'run',
+      'outdoor',
+      'fill',
+      38,
+    ),
+    swim!,
+  ]
+  return {
+    ...severalSportsWeek(monday, madeOn, sessions, []),
+    kind: 'recovery',
+    target_load: BENCHMARK_WEEK_TARGET['benchmark-left-out'],
+    limited_by: { case: 'target', sentence: LIMITED_BY_TARGET_OF_SEVERAL },
+    benchmark_left_out: BENCHMARK_LEFT_OUT,
+  }
+}
+
+/** The week of the `benchmark-planned` or the `benchmark-left-out` scene. */
+const benchmarkAskedWeek = (
+  scene: BenchmarkAskedScene,
+  monday: string,
+  madeOn: string,
+) =>
+  scene === 'benchmark-planned'
+    ? benchmarkPlannedWeek(monday, madeOn)
+    : benchmarkLeftOutWeek(monday, madeOn)
+
+/**
+ * The plan of the `benchmark-planned` or the `benchmark-left-out` scene: the
+ * triathlete's, its first week a recovery week of the base. The plan that
+ * leaves the ride out is of a smaller athlete, whose weeks have less room.
+ */
+function benchmarkAskedPlan(
+  scene: BenchmarkAskedScene,
+  monday: string,
+  madeOn: string,
+): StoredPlan {
+  const plan = triathlonPlan(monday, madeOn)
+  const target = BENCHMARK_WEEK_TARGET[scene]
+  if (scene === 'benchmark-planned') {
+    return {
+      ...plan,
+      weeks: outlineWeeks(
+        monday,
+        [
+          ['base', 'recovery', target, 'progression'],
+          ['base', 'build', 500, 'progression'],
+          ['build', 'build', 540, 'ramp'],
+          ['taper', 'taper', 340, 'ceiling'],
+          ['taper', 'taper', 200, 'ceiling'],
+        ],
+        5,
+      ),
+    }
+  }
+  return {
+    ...plan,
+    weeks: outlineWeeks(
+      monday,
+      [
+        ['base', 'recovery', target, 'progression'],
+        ['base', 'build', 285, 'progression'],
+        ['build', 'build', 300, 'ramp'],
+        ['taper', 'taper', 195, 'ceiling'],
+        ['taper', 'taper', 115, 'ceiling'],
+      ],
+      5,
+    ),
+    made_from: { ...plan.made_from, reference_load: 262.5, fitness: 31.5 },
+  }
 }
 
 /**
@@ -12501,6 +12762,12 @@ function freshPlan(scene: PlanScene): PlanState {
       weeks.set(nextMonday, benchmarkWeek(nextMonday, plan.made_on))
       return { plan, weeks }
     }
+    case 'benchmark-planned':
+    case 'benchmark-left-out': {
+      const plan = benchmarkAskedPlan(scene, nextMonday, dayBefore(1))
+      weeks.set(nextMonday, benchmarkAskedWeek(scene, nextMonday, plan.made_on))
+      return { plan, weeks }
+    }
     case 'thresholds': {
       const plan = triathlonPlan(nextMonday, dayBefore(1))
       weeks.set(nextMonday, thresholdsWeek(nextMonday, plan.made_on))
@@ -12638,9 +12905,11 @@ function madeWeekOf(scene: PlanScene, monday: string): PlannedWeek {
             ? longDistanceWeek(monday, dayBefore(0))
             : withMarkerGoal(scene)
               ? markerGoalWeek(scene, monday, dayBefore(0))
-              : ofSeveralSports(scene)
-                ? triathlonWeek(monday, dayBefore(0))
-                : plannedWeek(monday, dayBefore(0), false)
+              : withBenchmarkAsked(scene)
+                ? benchmarkAskedWeek(scene, monday, dayBefore(0))
+                : ofSeveralSports(scene)
+                  ? triathlonWeek(monday, dayBefore(0))
+                  : plannedWeek(monday, dayBefore(0), false)
 }
 
 /** Generate, roughly as the server does: what it refuses, and the plan it stores. */
@@ -12698,9 +12967,11 @@ function generate(
             ? longDistancePlan(monday, dayBefore(0))
             : withMarkerGoal(scene)
               ? markerGoalPlan(scene, monday, dayBefore(0))
-              : ofSeveralSports(scene)
-                ? triathlonPlan(monday, dayBefore(0))
-                : planTowardsEvent(monday, dayBefore(0), false)
+              : withBenchmarkAsked(scene)
+                ? benchmarkAskedPlan(scene, monday, dayBefore(0))
+                : ofSeveralSports(scene)
+                  ? triathlonPlan(monday, dayBefore(0))
+                  : planTowardsEvent(monday, dayBefore(0), false)
   const made = madeWeekOf(scene, monday)
   // The brief sent is kept with the plan, and the week says what it set.
   const briefed = brief === null ? made : withBrief(made, brief, scene)
@@ -12885,9 +13156,14 @@ function briefOptions(scene: PlanScene, monday: string): WeekBriefOptions {
     sun: [],
   }
   const longDistance = scene === 'long-distance'
+  // A recovery week asked for the benchmark ride: its target is the most, its
+  // one key session the ride of Long intervals, and no ride of it is called
+  // long (step B4, part 2).
+  const recovery = withBenchmarkAsked(scene)
   return {
     ...base,
     ...(longDistance ? { phase: 'peak' as const } : {}),
+    ...(recovery ? { kind: 'recovery' as const } : {}),
     sports: ['bike', 'run', 'swim'],
     refused: null,
     load:
@@ -12906,12 +13182,19 @@ function briefOptions(scene: PlanScene, monday: string): WeekBriefOptions {
               most: 400,
               above_most: 'warned',
             }
-          : {
-              methodology: 500,
-              set_by: 'progression',
-              most: 540,
-              above_most: 'warned',
-            },
+          : recovery
+            ? {
+                methodology: BENCHMARK_WEEK_TARGET[scene],
+                set_by: 'progression',
+                most: BENCHMARK_WEEK_TARGET[scene],
+                above_most: 'warned',
+              }
+            : {
+                methodology: 500,
+                set_by: 'progression',
+                most: 540,
+                above_most: 'warned',
+              },
     // The triathlon scene's week aims at the athlete's own split.
     split:
       scene === 'triathlon'
@@ -12975,8 +13258,8 @@ function briefOptions(scene: PlanScene, monday: string): WeekBriefOptions {
     keys: {
       // A marker goal's test week takes no key session from a brief: its one
       // key session is the test, which is no template (step 16 of stage 3).
-      least: scene === 'test-week' ? 0 : longDistance ? 3 : 2,
-      most: scene === 'test-week' ? 0 : longDistance ? 4 : 3,
+      least: scene === 'test-week' ? 0 : longDistance ? 3 : recovery ? 1 : 2,
+      most: scene === 'test-week' ? 0 : longDistance ? 4 : recovery ? 2 : 3,
       per_sport: [
         { sport: 'bike', most: 2 },
         { sport: 'run', most: longDistance ? 2 : 1 },
@@ -12994,16 +13277,18 @@ function briefOptions(scene: PlanScene, monday: string): WeekBriefOptions {
           ]
         : scene === 'test-week'
           ? [{ template: 'bike_ftp_test_20', level: null }]
-          : scene === 'focus'
-            ? [
-                { template: 'bike_long_intervals', level: 0 },
-                { template: 'run_short_intervals', level: 0 },
-              ]
-            : [
-                { template: 'bike_long_intervals', level: 0 },
-                { template: 'run_short_intervals', level: 0 },
-                { template: 'swim_short_intervals', level: 0 },
-              ],
+          : recovery
+            ? [{ template: 'bike_long_intervals', level: 0 }]
+            : scene === 'focus'
+              ? [
+                  { template: 'bike_long_intervals', level: 0 },
+                  { template: 'run_short_intervals', level: 0 },
+                ]
+              : [
+                  { template: 'bike_long_intervals', level: 0 },
+                  { template: 'run_short_intervals', level: 0 },
+                  { template: 'swim_short_intervals', level: 0 },
+                ],
     },
     long: [
       {
@@ -13011,15 +13296,17 @@ function briefOptions(scene: PlanScene, monday: string): WeekBriefOptions {
         least: 3600,
         most: 10800,
         lengths: lengthsOf(3600, 10800, 900),
-        methodology: scene === 'test-week' ? 9000 : 10800,
+        // A recovery week with the benchmark ride asked has no long ride.
+        methodology: scene === 'test-week' ? 9000 : recovery ? null : 10800,
       },
       {
         sport: 'run',
         least: 1800,
         most: 5400,
         lengths: lengthsOf(1800, 5400, 300),
-        // The test week has no long run.
-        methodology: scene === 'test-week' ? null : 4500,
+        // The test week has no long run, nor has the week the ride is left out of.
+        methodology:
+          scene === 'test-week' || scene === 'benchmark-left-out' ? null : 4500,
       },
     ],
   }
@@ -13547,6 +13834,9 @@ function generatedWeek(
 ): PlannedWeek {
   if (withBricks(scene)) return brickWeek(monday, madeOn)
   if (withMarkerGoal(scene)) return markerGoalWeek(scene, monday, madeOn)
+  if (withBenchmarkAsked(scene)) {
+    return benchmarkAskedWeek(scene, monday, madeOn)
+  }
   if (ofSeveralSports(scene)) return triathlonWeek(monday, madeOn)
   return plannedWeek(monday, madeOn, scene === 'marked')
 }
@@ -14344,6 +14634,14 @@ function applyCommands(
   }
   // An edited week says no double threshold day left out, as on the server.
   if (now.edited) now.doubles_left_out = []
+  // Nor the benchmark ride left out; a week made again as it was generated
+  // says it again while it holds none (step B4, part 2).
+  now.benchmark_left_out =
+    !now.edited &&
+    scene === 'benchmark-left-out' &&
+    !sessions.some((one) => isBenchmark(one))
+      ? BENCHMARK_LEFT_OUT
+      : null
   planStateOf(scene).weeks.set(week.week_start, now)
   lastPreviews.delete(scene)
   const body: CommandsApplied = {

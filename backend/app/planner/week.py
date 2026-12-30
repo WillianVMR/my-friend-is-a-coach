@@ -66,6 +66,15 @@ decided by the athlete on 2026-12-11): it is built with W-RAMP not judged, and w
 W-RAMP finds of the week chosen is answered as its warnings (`BuiltWeek.warnings`),
 never as a fault of the engine. Every other rule is judged as for any week. A week not
 so asked is built exactly as before.
+
+A week may be asked for the benchmark ride (`WeekInputs.benchmark`; step B4, the
+athlete's approval of 2026-12-30): while a benchmark series runs, a recovery week
+holds the ride by itself, in place of that much easy riding
+(`app.planner.benchmarks`). The ride is placed before the key sessions, on the latest
+day that takes it, and the week is built around it; a day that gives no week within
+its target, with the ride held rightly and as many key sessions as the week without
+it, gives way to the day before, and the last try is exactly the week without the
+ride. A week not asked for one is built exactly as before.
 """
 
 import math
@@ -91,6 +100,7 @@ from app.methodology.schema import (
     Sport,
 )
 from app.methodology.threshold_tests import ThresholdTest
+from app.planner import benchmarks
 from app.planner.bricks import asked, brick_slots, legs
 from app.planner.brief import WeekBrief, narrowed
 from app.planner.brief import shares as brief_shares
@@ -292,6 +302,17 @@ class WeekInputs:
     not among the checks a week must pass, and what it finds of the week built is its
     warnings (`BuiltWeek.warnings`). Whoever fills it decides; the builder takes it
     as given. With False the week is built exactly as before.
+
+    `benchmark` is the benchmark ride the week is asked to hold (step B4; the
+    athlete's approval of 2026-12-30), None by default: the ride and the FTP of its
+    series in whole watts (`app.planner.benchmarks.Asked`), held as an editing's is
+    (a shipped benchmark, an FTP that is a whole number above zero), and asked only
+    with the bike among `sports` and with no `test`, or a ValueError. Whoever fills
+    it decides in which weeks (`app.planner.benchmarks.wished`: a recovery week
+    while a series runs); the builder takes it as given and tries it on the week's
+    days, the latest first (`weeks_by_count`, the benchmark's try). A week that
+    cannot hold it is the week built without it. With None the week is built exactly
+    as before.
     """
 
     methodology: LoadedMethodology
@@ -313,6 +334,7 @@ class WeekInputs:
     test: ThresholdTest | None = None
     distance: NamedFormat | None = None
     load_as_typed: bool = False
+    benchmark: benchmarks.Asked | None = None
 
     def __post_init__(self) -> None:
         hold_distance(self.distance)
@@ -359,6 +381,10 @@ class WeekInputs:
                 raise ValueError("a week's test is of one of its sports")
             if self.focus is not None and self.test.sport != self.focus:
                 raise ValueError("a week's test is of its focus, when it has one")
+        benchmarks.hold_benchmark(self.benchmark, self.sports)
+        if self.benchmark is not None and self.test is not None:
+            # A test week never holds the ride (the athlete's approval of 2026-12-30).
+            raise ValueError("a week is asked for the benchmark ride or for a test, never both")
 
 
 def hold_events(events: object, windows: Mapping[date, Sequence[Window]]) -> None:
@@ -1298,6 +1324,7 @@ def _count_week(
     doubles: Sequence[DoubleDay] = (),
     test: PlannedSession | None = None,
     light_eve: bool = False,
+    ride: PlannedSession | None = None,
 ) -> CountWeek:
     """The week of one count of key sessions (spec 10.2 items 4 and 5, 10.3).
 
@@ -1345,6 +1372,20 @@ def _count_week(
     one whose kept sessions hold its long one, gets no long slot and no easy session
     called long (`slots_by_sport`, `_Easy`); a long brief's length of a sport whose
     kept sessions hold a long key session is not read either.
+
+    `ride` is the benchmark ride of the try (`app.planner.benchmarks.ride_of`; step
+    B4, the athlete's approval of 2026-12-30), None by default: a session placed
+    already, on its day and at its start, as a try's double days' sessions are, and
+    judged as they are (`baseline` is of the kept sessions alone, so nothing of the
+    ride is excused). It counts wherever placed sessions do: its time is bike time
+    for the shares, the weekly hours and `allocate`'s comparison for W-LONG, its load
+    is the week's, and it is an easy ride the week holds already, as a kept easy ride
+    is, so the bike's first slot is the long ride's whenever the slots lay out
+    another ride (`_Easy.sessions`); the ride itself is never called long (the
+    checker's ruling D). Its day holds nothing else (ruling B): it is closed to the
+    key sessions (`place_keys`' `closed_days`) and none of its windows is an easy
+    slot. The day before it is closed to the key sessions alone (the athlete's pick
+    2, ruling C), and is made lighter in no other way. With none, as before.
     """
     phase_name = inputs.week.phase
     kept = inputs.kept
@@ -1357,6 +1398,11 @@ def _count_week(
         keys = (*keys, test)
     of_doubles = tuple(one for double in doubles for one in double.sessions)
     double_dates = {double.day for double in doubles}
+    # The try's sessions placed before the search, and judged: its double days' and its
+    # benchmark ride (step B4). The days that hold nothing else: the double days and
+    # the ride's. With no ride, the double days' alone, as before.
+    beside = of_doubles if ride is None else (*of_doubles, ride)
+    alone = double_dates if ride is None else {*double_dates, ride.day}
     long_ids = long_key_ids(phase)
     placed = place_keys(
         keys,
@@ -1366,10 +1412,12 @@ def _count_week(
         preferences=inputs.preferences,
         sports=inputs.sports,
         brick_days=[WEEKDAYS[one.day.weekday()] for one in bricks],
-        kept=(*kept, *of_doubles),
+        kept=(*kept, *beside),
         baseline=baseline,
         latest_first=test is not None,
         long_ids=long_ids,
+        # No key session on the ride's day nor on the day before it (step B4).
+        closed_days=() if ride is None else (ride.day, benchmarks.eve_of(ride.day)),
     )
     if placed is None:
         return CountWeek(count=count, keys=keys, placed=None, built=None, broken=())
@@ -1386,18 +1434,16 @@ def _count_week(
         inputs=inputs,
         phase_name=phase_name,
         context=context,
-        keys=(*placed, *of_doubles, *kept),
+        keys=(*placed, *beside, *kept),
         slots=slots_by_sport(
             phase=phase,
             days=days,
-            # A double day holds nothing else: none of its windows is an easy slot.
+            # A double day holds nothing else, and neither does the benchmark ride's
+            # day: none of its windows is an easy slot.
             windows=context.windows
-            if not doubles
-            else {
-                day: () if day in double_dates else of_day
-                for day, of_day in context.windows.items()
-            },
-            keys=(*placed, *of_doubles),
+            if not alone
+            else {day: () if day in alone else of_day for day, of_day in context.windows.items()},
+            keys=(*placed, *beside),
             limits=inputs.limits,
             preferences=inputs.preferences,
             snapshot=inputs.snapshot,
@@ -1790,6 +1836,41 @@ def weeks_by_count(
     The tries nest: the double days outside, then the bricks, then each count, then
     L4 for that count. A phase that marks none is worked exactly as before.
 
+    The benchmark ride (`WeekInputs.benchmark`; step B4, the athlete's approval of
+    2026-12-30 and the checker's rulings A to D), read only when the week is asked
+    for one and no kept session is a benchmark ride already:
+
+    - first the week is worked exactly as without a benchmark, every try above. When
+      that is a refusal, or no count of it has a week, it is the answer: the ride
+      never makes a week where there was none;
+    - the days tried are `app.planner.benchmarks.days_tried`, the latest first: a
+      planned day that is not the rest day, holds no kept session and no brick
+      asked, is no event's day and no lighter day before a B event, whose eve holds
+      no kept key session and none of the week before, and that has a window which
+      takes the bike and is as long as the ride. The ride starts when the earliest
+      such window of the day starts;
+    - a day's try is the whole procedure above with the ride made (`ride_of`: on the
+      week's thresholds with the FTP of its series) and placed on that day before
+      anything else: the double days' tries, which take neither its day nor its eve,
+      the bricks' loop inside each, every count, L4 for it. The ride is judged as a
+      try's double days' sessions are, not taken into the baseline; its day is
+      closed to every other session, its eve to the key sessions, and its time is
+      easy time of the bike (`_count_week`'s `ride`);
+    - a day's try is the answer only with the counts whose week is built, within its
+      target (`BuiltWeek.above_target` false), holds the ride rightly
+      (`app.planner.benchmarks.held`: the one ride, no key session on its day or the
+      day before) and holds no fewer key sessions than the week `_chosen` takes of
+      the week worked without the ride (ruling A: the ride takes the place of easy
+      riding, never of a key session). Only those counts are answered; a day with
+      none gives way to the day before it;
+    - when no day has one, the answer is the week worked without the ride, the very
+      answer of the first step: today's week byte for byte.
+
+    A week asked for the ride that does not hold it is said by
+    `app.planner.benchmarks.left_out`. Nothing here refuses because of a benchmark.
+    The benchmark's try is outside every other: the ride's day, then the double days,
+    the bricks, each count, L4. A week not asked for one is worked exactly as before.
+
     The phase is read as a plan of the week's distance reads it
     (`planned_phase`): its key templates are the plan's group alone.
     """
@@ -1894,32 +1975,87 @@ def weeks_by_count(
             )
             if any(one.built is not None for one in tried):
                 return tried
-    # Without a test added: the week of a test that cannot be made or held is worked
-    # exactly as before. A kept session that is the test (ruling 14): the week is
-    # worked as without a test, first with the light eve of the kept test, then
-    # exactly as before.
-    tries = (True, False) if _eve(inputs, kept, days) is not None else (False,)
-    for light_eve in tries:
-        weeks = _without_a_test(
-            inputs,
-            phase=phase,
-            context=context,
-            days=days,
-            target=target,
-            judge_ramp=judge_ramp,
-            baseline=baseline,
-            by_count=by_count,
-            cycle=cycle,
-            first=first,
-            kept_keys=kept_keys,
-            bricks=bricks,
-            bricks_asked=bricks_asked,
-            light_eve=light_eve,
+
+    def worked(ride: PlannedSession | None) -> tuple[CountWeek, ...]:
+        """The week with no test added, around the benchmark ride of a try or, with
+        None, exactly as before the ride (step B4)."""
+        # Without a test added: the week of a test that cannot be made or held is worked
+        # exactly as before. A kept session that is the test (ruling 14): the week is
+        # worked as without a test, first with the light eve of the kept test, then
+        # exactly as before.
+        tries = (True, False) if _eve(inputs, kept, days) is not None else (False,)
+        for light_eve in tries:
+            weeks = _without_a_test(
+                inputs,
+                phase=phase,
+                context=context,
+                days=days,
+                target=target,
+                judge_ramp=judge_ramp,
+                baseline=baseline,
+                by_count=by_count,
+                cycle=cycle,
+                first=first,
+                kept_keys=kept_keys,
+                bricks=bricks,
+                bricks_asked=bricks_asked,
+                light_eve=light_eve,
+                ride=ride,
+            )
+            if not light_eve or any(one.built is not None for one in weeks):
+                return weeks
+        # Cannot happen: the last try has no light eve and returns.
+        raise ValueError("the last try has no light eve")
+
+    plain = worked(None)
+    asked_for = inputs.benchmark
+    if asked_for is None or benchmarks.rides(kept):
+        # No benchmark asked, or the week holds the ride already as a kept session: the
+        # week of today's code.
+        return plain
+    without = [one.built for one in plain if one.built is not None]
+    if not without:
+        # No week without the ride, so none with it: the same refusal as today.
+        return plain
+    # The benchmark's try (step B4; the athlete's approval of 2026-12-30): the week
+    # around the ride on each day that may hold it, the latest first (pick 2). A day's
+    # try is the answer with its counts whose week is within its target, holds the ride
+    # rightly and holds no fewer key sessions than the week chosen without the ride
+    # (the checker's ruling A); a day with none gives way to the day before it, and
+    # with no day left the answer is the week worked without the ride (pick 3).
+    least = _key_sessions(_chosen(without, inputs.methodology.phase(inputs.week.phase)))
+    monday = inputs.week.week.first_day
+    length = benchmarks.ride_of(asked_for, inputs.snapshot, day=monday, start=_MADE_AT).seconds
+    for day, start in benchmarks.days_tried(
+        length,
+        week=inputs.week.week,
+        planned_days=inputs.week.planned_days,
+        rest_day=preferences.rest_day,
+        windows=context.windows,
+        kept_days=kept_days,
+        brick_days={day for day, _ in bricks_asked},
+        event_days=event_days(inputs.events),
+        light_days=_lighter(inputs),
+        key_days={one.day for one in (*kept, *inputs.before) if one.key},
+    ):
+        ride = benchmarks.ride_of(asked_for, inputs.snapshot, day=day, start=start)
+        answered = tuple(
+            one
+            for one in worked(ride)
+            if one.built is not None
+            and not one.built.above_target
+            and benchmarks.held(one.built.week.sessions, inputs.before)
+            and _key_sessions(one.built) >= least
         )
-        if not light_eve or any(one.built is not None for one in weeks):
-            return weeks
-    # Cannot happen: the last try has no light eve and returns.
-    raise ValueError("the last try has no light eve")
+        if answered:
+            return answered
+    return plain
+
+
+def _key_sessions(built: BuiltWeek) -> int:
+    """How many key sessions a built week holds, the kept ones and a double day's two
+    included: what the benchmark's try compares (`weeks_by_count`, ruling A of step B4)."""
+    return sum(1 for one in built.week.sessions if one.key)
 
 
 def _without_a_test(
@@ -1938,13 +2074,18 @@ def _without_a_test(
     bricks: Sequence[BrickSlots],
     bricks_asked: Collection[tuple[date, BrickKind]],
     light_eve: bool,
+    ride: PlannedSession | None = None,
 ) -> tuple[CountWeek, ...]:
     """The weeks of `weeks_by_count` with no test added: the tries of double days, all of
     them, then without the earliest, down to none (R3 of double-threshold days).
     `light_eve` is handed to every count (`_count_week`): it changes something only for
-    a kept session that is the week's test."""
+    a kept session that is the week's test. `ride` is the benchmark ride of the try
+    (step B4), None by default, handed to every count too: its day, which holds nothing
+    else, and the day before it, which holds no key session, are no double day's."""
     preferences = inputs.preferences
     kept_days = {one.day for one in inputs.kept}
+    if ride is not None:
+        kept_days |= {ride.day, benchmarks.eve_of(ride.day)}
     planned = planned_doubles(
         asked_days(
             inputs.doubles,
@@ -1992,6 +2133,7 @@ def _without_a_test(
             baseline=baseline,
             doubles=doubles,
             light_eve=light_eve,
+            ride=ride,
         )
         if not doubles or any(
             one.built is not None and not one.built.above_target for one in weeks
@@ -2130,11 +2272,12 @@ def _with_bricks(
     doubles: Sequence[DoubleDay],
     test: PlannedSession | None = None,
     light_eve: bool = False,
+    ride: PlannedSession | None = None,
 ) -> tuple[CountWeek, ...]:
     """The week of every count, with the bricks: when no count has a week, the earliest
     brick is left out and every count is worked again, until a count has a week or no
-    brick is left (`weeks_by_count`). `test` and `light_eve` are handed to every count
-    (`_count_week`).
+    brick is left (`weeks_by_count`). `test`, `light_eve` and `ride`, the benchmark ride
+    of the try (step B4), are handed to every count (`_count_week`).
 
     On a phase that marks a key template `long` (long distance, stage 3), in each try
     of the bricks: a sport whose long session the week already holds or the athlete
@@ -2173,6 +2316,7 @@ def _with_bricks(
             doubles=doubles,
             test=test,
             light_eve=light_eve,
+            ride=ride,
         )
         if found.built is not None or not any(template.long for template, _ in chosen):
             return found

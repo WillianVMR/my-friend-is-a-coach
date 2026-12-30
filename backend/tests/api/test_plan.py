@@ -1339,6 +1339,8 @@ def expected_week(made: MadePlan, *, made_on: str, ids: list[str]) -> dict[str, 
         ],
         "left_out": [],
         "doubles_left_out": [],
+        # Its plan was asked for no benchmark ride (step B4, part 2).
+        "benchmark_left_out": None,
         # Made with no brief and no split of the athlete's.
         "brief": None,
         "own_split": None,

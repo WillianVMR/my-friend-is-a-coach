@@ -3184,6 +3184,12 @@ export interface PlannedWeek {
    * the plan's methodology file is not installed as it was.
    */
   doubles_left_out: DoubleLeftOut[]
+  /**
+   * The server's sentence of a recovery week that was asked for the benchmark
+   * ride of the athlete's running series and holds none; null for a week asked
+   * for none, one that holds the ride, and an edited week (step B4, part 2).
+   */
+  benchmark_left_out: string | null
   /** The brief the week was made with; null when it was made with none. */
   brief: WeekBriefSet | null
   /**

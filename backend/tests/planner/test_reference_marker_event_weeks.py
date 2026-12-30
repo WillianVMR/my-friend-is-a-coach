@@ -144,10 +144,11 @@ def test_she_is_the_triathlete_with_her_a_event_and_a_marker_goal_for_the_ftp() 
     assert test.id == "bike_ftp_test_20"
 
 
-def test_she_stands_last_the_fifteenth_and_no_other_has_a_goal_beside_an_event() -> None:
-    assert len(ATHLETES) == 15
-    assert ATHLETES[-1] is MARKER_EVENT_TRIATHLETE
-    assert ATHLETES[-2] is SEASON_TRIATHLETE
+def test_she_stands_fifteenth_and_no_other_has_a_goal_beside_an_event() -> None:
+    # Before the triathlete with a benchmark series, the sixteenth (step B4).
+    assert len(ATHLETES) == 16
+    assert ATHLETES[-2] is MARKER_EVENT_TRIATHLETE
+    assert ATHLETES[-3] is SEASON_TRIATHLETE
     assert [one.name for one in ATHLETES if one.beside_event] == [MARKER_EVENT_TRIATHLETE.name]
     # The triathlete with a marker goal has no A event; every other has one.
     assert event_day_of(MARKER_TRIATHLETE) is None

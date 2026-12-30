@@ -1,5 +1,6 @@
 """No tool of the coach says anything of the benchmark ride or of its series, and no draft of
-the coach's puts one in a week (step B2). Every row, session and number here is made up.
+the coach's puts one in a week (step B2), nor says that a generated week left the ride out
+(step B4, part 2). Every row, session and number here is made up.
 
 The athlete is the one of the tools' world (`tests.chat.tools.world`), with an FTP of 250 W,
 on which the series is started: its steady part is at 175 W.
@@ -16,18 +17,20 @@ from sqlalchemy import Engine
 
 from app.api.benchmarks import BenchmarkNamed, BenchmarkSeriesAnswer, Series
 from app.api.coach import sent_to_provider
-from app.api.plan import SessionBenchmark
+from app.api.plan import MadeWeek, PlannedWeek, SessionBenchmark
 from app.chat.tools import TOOLS
 from app.editing.commands import SENTENCES
 from app.methodology.benchmark_rides import shipped
 from app.methodology.loader import Installed
+from app.planner.benchmarks import LEFT_OUT
 from tests.chat.tools.test_every_tool import SOME_ARGUMENTS, every_field, models_below
 from tests.chat.tools.world import MONDAY, Rows, call, every_row, keys_and_values
 
 RIDE = shipped().ride.id
 THEIRS: set[type[BaseModel]] = {SessionBenchmark, BenchmarkSeriesAnswer, BenchmarkNamed, Series}
-# Every field of theirs but those whose names say nothing of a benchmark.
-FIELDS = {"benchmark"} | {
+# Every field of theirs but those whose names say nothing of a benchmark, and the one a
+# generated week answers when its recovery week had no room for the ride (step B4, part 2).
+FIELDS = {"benchmark", "benchmark_left_out"} | {
     name for model in THEIRS for name in model.model_fields if name not in {"id", "name"}
 }
 SERIES = "benchmarks/series"
@@ -62,6 +65,24 @@ def test_what_is_sent_to_the_provider_names_no_benchmark() -> None:
 def test_no_tool_tells_the_coach_of_one() -> None:
     for spec in TOOLS.specs:
         assert "benchmark" not in str(spec).lower(), spec.name
+
+
+def test_no_tool_says_that_a_week_left_the_ride_out() -> None:
+    """Planning says of a generated recovery week that it had no room for the ride (step B4,
+    part 2). No tool has the field, in a model or in a draft's, and none says the sentence:
+    naming it in a tool is the athlete's decision."""
+    assert "benchmark_left_out" in PlannedWeek.model_fields
+    assert "benchmark_left_out" in MadeWeek.model_fields
+    assert "benchmark_left_out" in FIELDS
+
+    named = {path.rsplit(".", 1)[-1] for path in every_field()}
+    assert "benchmark_left_out" not in named
+    for name, tool in TOOLS.items():
+        below = set(models_below(typing.get_type_hints(tool.run)["return"]))
+        assert not {PlannedWeek, MadeWeek} & below, name
+    for spec in TOOLS.specs:
+        assert LEFT_OUT not in str(spec), spec.name
+    assert not [one for one in sent_to_provider() if LEFT_OUT in str(one)]
 
 
 def test_a_session_the_coach_writes_names_no_template() -> None:
