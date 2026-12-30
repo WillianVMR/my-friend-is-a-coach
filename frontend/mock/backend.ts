@@ -4125,7 +4125,9 @@ function conditionsLog(
  *   /calendar/activity/long-ride?route=apart        the loop with no dot and no climb
  *   /calendar/activity/long-ride?route=none         no positions: the server's sentence
  *   /calendar/activity/long-ride?route=away         Intervals.icu could not be reached
- *   /calendar/activity/key-ride                     indoors: no button
+ *   /calendar/activity/key-ride                     a virtual road: a figure of eight,
+ *                                                   and the sentence that says so
+ *   /calendar/activity/key-swim                     in a pool: no button
  */
 const RECORDING_SCENES = [
   'drawn',
@@ -4856,7 +4858,10 @@ function recording(
         { heart, power, speed: run ? ran : null },
         detail.flags,
       ),
-    route_offered: hilly && way !== null && detail.origin === 'intervals',
+    route_offered:
+      (hilly || onAVirtualRoad(detail)) &&
+      way !== null &&
+      detail.origin === 'intervals',
   }
 }
 
@@ -4868,7 +4873,8 @@ function recording(
  * `/calendar/activity/long-ride?route=none`; it is read like `rides=` and goes
  * with any of the other scenes. The addresses are listed above `RECORDING_SCENES`.
  *
- *   (none)   the line, on the points of the charts
+ *   (none)   the line, on the points of the charts; of a virtual road on a
+ *            virtual ride, as `/calendar/activity/key-ride`
  *   none     the recording holds no positions
  *   away     Intervals.icu could not be reached
  *   apart    the line on points of its own: no dot and no climbs
@@ -4907,14 +4913,26 @@ const routeNotDrawn = (state: keyof typeof NO_ROUTE): ActivityRoute => ({
   last_point: null,
   shares_the_points: false,
   climbs: null,
+  virtual: false,
 })
 
+/** As the server tells it, by the type alone. */
+const onAVirtualRoad = (detail: ActivityDetail) =>
+  detail.type?.startsWith('Virtual') === true
+
+type Road = 'loop' | 'out and back' | 'virtual'
+
 /**
- * An invented shape `share` of the way along: a lopsided loop for a ride, and
- * for a run a bending way out and the same way back. Of no place, in no unit.
+ * An invented shape `share` of the way along: a lopsided loop for a ride, a
+ * bending way out and the same way back for a run, and a figure of eight on a
+ * virtual road. Of no place, in no unit.
  */
-function placeAt(share: number, run: boolean): { east: number; north: number } {
-  if (run) {
+function placeAt(share: number, road: Road): { east: number; north: number } {
+  if (road === 'virtual') {
+    const angle = share * 2 * Math.PI
+    return { east: 1.7 * Math.sin(angle), north: 0.8 * Math.sin(2 * angle) }
+  }
+  if (road === 'out and back') {
     const out = 1 - Math.abs(1 - 2 * share)
     return {
       east: out + 0.03 * Math.sin(out * 9),
@@ -4939,20 +4957,27 @@ function routeOf(
   scene: RouteScene,
 ): ActivityRoute {
   if (detail.origin !== 'intervals') return routeNotDrawn('not_from_intervals')
-  if (detail.indoor === true) return routeNotDrawn('indoors')
+  const virtual = onAVirtualRoad(detail)
+  if (!virtual && (detail.indoor === true || detail.type === 'Swim'))
+    return routeNotDrawn('indoors')
   const { distance_m: reached } = recorded
   if (scene === 'none' || reached === null) return routeNotDrawn('none')
-  const run = detail.sport === 'run'
+  const road: Road = virtual
+    ? 'virtual'
+    : detail.sport === 'run'
+      ? 'out and back'
+      : 'loop'
   const whole = reached.findLast((at) => at !== null) || 1
   const places = reached.map((at, index) => {
     const share = index / reached.length
-    const hole = !run && share >= ROUTE_HOLE.from && share < ROUTE_HOLE.to
-    return at === null || hole ? null : placeAt(at / whole, run)
+    const hole =
+      road === 'loop' && share >= ROUTE_HOLE.from && share < ROUTE_HOLE.to
+    return at === null || hole ? null : placeAt(at / whole, road)
   })
   const found = places.filter((one) => one !== null)
   // As long as the way recorded, roughly: a loop is some ten of these units
-  // round, and a way out and back two.
-  const metres = whole / (run ? 2 : 10)
+  // round, as is the figure of eight, and a way out and back two.
+  const metres = whole / (road === 'out and back' ? 2 : 10)
   const west = Math.min(...found.map(({ east }) => east))
   const south = Math.min(...found.map(({ north }) => north))
   const east = places.map((one) =>
@@ -4984,6 +5009,7 @@ function routeOf(
             last_point: pointOf(climb.ends_at),
           }))
         : null,
+    virtual,
   }
 }
 

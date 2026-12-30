@@ -1577,8 +1577,8 @@ export interface Recording {
   climbs: RecordingClimbs | null
   /**
    * Whether to offer the route, which is asked for by itself and only on a press. False
-   * unless drawn, indoors, in a pool, without a distance and for a recording that did not
-   * come from Intervals.icu.
+   * unless drawn, indoors unless on a virtual road, in a pool, without a distance and for a
+   * recording that did not come from Intervals.icu.
    */
   route_offered: boolean
 }
@@ -1610,6 +1610,8 @@ export interface ActivityRoute {
    * climb is looked for.
    */
   climbs: RouteClimb[] | null
+  /** Whether the road is a virtual one, such as Zwift's. False unless drawn. */
+  virtual: boolean
 }
 
 /** One climb on the line: the points that hold its start and its top. */

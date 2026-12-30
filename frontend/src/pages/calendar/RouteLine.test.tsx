@@ -1,4 +1,10 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import {
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { ActivityRoute, Recording } from '../../api/types'
@@ -257,6 +263,17 @@ describe('the picture', () => {
     })
 
     expect(slider()).toHaveAttribute('aria-valuenow', '10')
+  })
+
+  it('says when the road is a virtual one, and only then', async () => {
+    const note =
+      "The road is a virtual one, such as Zwift's, so it is not where you were."
+    await drawn({ ...activityRouteExample, virtual: true })
+    expect(screen.getByText(note)).toBeInTheDocument()
+
+    cleanup()
+    await drawn(activityRouteExample)
+    expect(screen.queryByText(note)).toBeNull()
   })
 
   it('is a line alone when its points are not those of the charts', async () => {

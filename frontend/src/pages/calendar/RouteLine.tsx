@@ -251,6 +251,7 @@ function Picture({
       </div>
       <div className={own.notes}>
         <p>{words.note}</p>
+        {route.virtual && <p>{words.virtual}</p>}
         {shared && <p>{words.dot}</p>}
         {climbs.length > 0 && <p>{words.climbs}</p>}
       </div>

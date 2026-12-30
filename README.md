@@ -69,9 +69,9 @@ rate and altitude. When it carried out a key ride or run, the planned repeats st
 the charts, and a table says what you held in each against its target. On a ride or a
 run outdoors, the altitude is drawn over distance too, with the gradient, and each
 climb is listed with its length, height gained and time. Press **Show the route** and
-the route is drawn as a line, with no map behind it. Your positions are asked of
-Intervals.icu at that press: your browser gets only the shape, never a coordinate, and
-nothing of it is stored.
+the route is drawn as a line, with no map behind it, also for a ride or a run on a
+virtual road such as Zwift's. Your positions are asked of Intervals.icu at that press:
+your browser gets only the shape, never a coordinate, and nothing of it is stored.
 
 ![The recording of a long ride outdoors: power, heart rate and altitude over time, the altitude again over distance, the one climb shaded on both altitude charts, and a table with its length, height gained, gradient, time, heart rate and power](docs/images/activity-recording.png)
 

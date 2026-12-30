@@ -9,6 +9,7 @@ import {
 } from 'vitest'
 import type {
   ActivityDetail,
+  ActivityRoute,
   ClimbRow,
   PlannedSessionDetail,
   Recording,
@@ -417,5 +418,43 @@ describe('the climbs of a recording of the mock', () => {
       agrees(ride)
       agrees(run)
     }
+  })
+})
+
+describe('the route', () => {
+  function routeAt(named: string, scene = '') {
+    const { activity, recording, page } = open(named, scene)
+    const path = `/api/v1/activities/${activity.id}/route`
+    return { activity, recording, route: read<ActivityRoute>(path, page) }
+  }
+
+  it.each(['key-ride', 'steady-ride'])(
+    'of %s is of a virtual road, with nothing of climbs',
+    (named) => {
+      const { activity, recording, route } = routeAt(named)
+
+      expect([activity.type, activity.indoor]).toEqual(['VirtualRide', true])
+      expect([recording.route_offered, recording.altitude]).toEqual([
+        true,
+        null,
+      ])
+      expect([route.state, route.virtual]).toEqual(['drawn', true])
+      expect([route.shares_the_points, route.climbs]).toEqual([true, null])
+      expect(route.east_m).toHaveLength(recording.seconds.length)
+    },
+  )
+
+  it.each(['long-ride', 'key-run'])('of %s is of a real road', (named) => {
+    const { recording, route } = routeAt(named)
+
+    expect(recording.route_offered).toBe(true)
+    expect([route.state, route.virtual]).toEqual(['drawn', false])
+  })
+
+  it('is not offered in a pool', () => {
+    const { recording, route } = routeAt('key-swim')
+
+    expect(recording.route_offered).toBe(false)
+    expect([route.state, route.virtual]).toEqual(['indoors', false])
   })
 })

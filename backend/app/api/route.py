@@ -22,6 +22,8 @@ rules:
 6. **The climbs** are the recording's own (`recording.recording_climbs`), each as the points
    that hold its start and its top. Only when the points are shared; null otherwise, and where
    the recording has none looked for.
+7. **A virtual road.** `virtual` says that the line is a road of a made-up world, such as
+   Zwift's, by the stored type (`app.ingestion.sport.is_virtual`), so that the page can say it.
 """
 
 import math
@@ -43,7 +45,7 @@ from app.api.recording import CHANNELS_DRAWN, drawn, no_route, recording_climbs
 from app.auth.session import require_session
 from app.db.models import Activity
 from app.ingestion.schemas import ActivityPositions
-from app.ingestion.sport import Sport
+from app.ingestion.sport import Sport, is_virtual
 from app.words.door import Sentence
 
 router = APIRouter(
@@ -96,6 +98,8 @@ class ActivityRoute(BaseModel):
     # In the recording's order. Null unless the points are shared, and where no climb is
     # looked for; empty where the road has none.
     climbs: list[RouteClimb] | None
+    # Whether the road is a virtual one, such as Zwift's. False unless drawn.
+    virtual: bool
 
 
 @dataclass(frozen=True)
@@ -106,6 +110,7 @@ class _Stored:
     sport: Sport
     measured_power: bool | None
     indoor: bool | None
+    virtual: bool
     # The stored channels, decoded. None when the page draws no recording of it, being refused
     # or still to be fetched.
     channels: Mapping[str, Sequence[float]] | None
@@ -163,6 +168,7 @@ def _stored(
         sport=row.sport,
         measured_power=row.measured_power,
         indoor=row.indoor,
+        virtual=is_virtual(row.type),
         channels=channels(session, activity_id, CHANNELS_DRAWN) if fetched else None,
     )
 
@@ -188,6 +194,7 @@ def _route(stored: _Stored, answer: ActivityPositions) -> ActivityRoute:
         last_point=shape.last_point,
         shares_the_points=shared,
         climbs=_climbs(stored, shape) if shared else None,
+        virtual=stored.virtual,
     )
 
 
@@ -243,4 +250,5 @@ def _not_drawn(state: NoRoute) -> ActivityRoute:
         last_point=None,
         shares_the_points=False,
         climbs=None,
+        virtual=False,
     )

@@ -43,6 +43,16 @@ def is_pool_swim(activity_type: str | None) -> bool:
     return activity_type == POOL_SWIM and sport_of(activity_type) == "swim"
 
 
+def is_virtual(activity_type: str | None) -> bool:
+    """Whether an activity of this type was on a virtual road, such as Zwift's: a type that
+    starts with Virtual (VirtualRide, VirtualRun).
+
+    Its positions are a made-up world's. It does not say that the workout was indoors, which
+    is the record's `trainer` (stored as `indoor`).
+    """
+    return activity_type is not None and activity_type.startswith("Virtual")
+
+
 # The types of Intervals.icu that are strength work, told apart from the other sports in
 # Statistics' volume alone (spec 4.3); the Calendar names an activity by its type itself.
 # Their sport stays "other", and no load, series, matching or plan reads this. A strength

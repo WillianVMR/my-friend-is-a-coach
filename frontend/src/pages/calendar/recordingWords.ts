@@ -341,10 +341,12 @@ export const routeWords = catalog({
       'The shape of the route, with north at the top and the start and the finish marked.',
     pictureWithClimbs: (climbs: number) =>
       `The shape of the route, with north at the top and the start, the finish and ${climbs} ${plural(climbs, { one: 'climb', other: 'climbs' })} marked.`,
-    /** Under the picture. The other two only where there is a dot, or a climb. */
+    /** Under the picture. The others only on a virtual road, with a dot, or with a climb. */
     note: 'The line is the shape of the route, with north at the top. There is no map under it, and nothing here says where it is.',
     dot: 'The dot is the moment shown in the charts.',
     climbs: 'The thicker, darker stretches of the line are the climbs.',
+    virtual:
+      "The road is a virtual one, such as Zwift's, so it is not where you were.",
   },
   pt: {
     show: 'Mostrar o percurso',
@@ -359,6 +361,8 @@ export const routeWords = catalog({
     note: 'A linha é a forma do percurso, com o norte no alto. Não há mapa por baixo dela, e nada aqui diz onde fica.',
     dot: 'O ponto é o momento mostrado nos gráficos.',
     climbs: 'Os trechos mais grossos e escuros da linha são as subidas.',
+    virtual:
+      'O percurso é virtual, como os do Zwift, por isso não é onde você esteve.',
   },
   es: {
     show: 'Mostrar el recorrido',
@@ -373,5 +377,7 @@ export const routeWords = catalog({
     note: 'La línea es la forma del recorrido, con el norte arriba. No hay ningún mapa debajo, y nada aquí dice dónde está.',
     dot: 'El punto es el momento mostrado en los gráficos.',
     climbs: 'Los tramos más gruesos y oscuros de la línea son las subidas.',
+    virtual:
+      'El recorrido es virtual, como los de Zwift, por eso no es donde estuviste.',
   },
 })

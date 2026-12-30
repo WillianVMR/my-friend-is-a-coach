@@ -47,9 +47,10 @@ It reads stored rows, writes nothing and asks Intervals.icu nothing. The rules:
    are not either.
 13. **The route is offered** on a drawn recording by `offers_route` alone: of an activity
    that may have one, which `no_route` decides here and in the route's own read
-   (`app.api.route`), one from Intervals.icu, outdoors and not in a pool; and that has a
-   stored distance above 0, so that strength work or yoga is not offered one. Whether it has
-   positions is not known before it is asked for.
+   (`app.api.route`), one from Intervals.icu, outdoors and not in a pool, or on a virtual
+   road wherever it was ridden or run; and that has a stored distance above 0, so that
+   strength work or yoga is not offered one. Whether it has positions is not known before it
+   is asked for.
 
 `drawn` is the arithmetic of rules 4 to 8 and 12, with `gradients` for the last, and
 `recording_climbs` that of rule 11, all pure: no database and no clock. They answer the
@@ -80,7 +81,7 @@ from app.auth.session import require_session
 from app.db.models import Activity, Athlete
 from app.db.session import get_session
 from app.ingestion.origin import INTERVALS
-from app.ingestion.sport import Sport, is_pool_swim
+from app.ingestion.sport import Sport, is_pool_swim, is_virtual
 from app.planner.targets import nearest_whole
 from app.words.door import Sentence
 
@@ -289,10 +290,14 @@ def no_route(
     """Why an activity can have no route, by its stored columns; None when it may (rule 13).
 
     One whose `indoor` is not known counts as outdoors, as for its altitude, its climbs and a
-    run's grade factor (`app.athlete.compute`). A swim in a pool is answered as indoors.
+    run's grade factor (`app.athlete.compute`). A swim in a pool is answered as indoors. A
+    workout on a virtual road, such as Zwift's, may have one though it was indoors: its
+    positions are that road's. Only the route asks this; what else `indoor` decides holds.
     """
     if origin != INTERVALS:
         return "not_from_intervals"
+    if is_virtual(activity_type):
+        return None
     if indoor is True or is_pool_swim(activity_type):
         return "indoors"
     return None

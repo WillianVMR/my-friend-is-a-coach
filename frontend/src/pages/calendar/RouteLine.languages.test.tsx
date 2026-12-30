@@ -31,6 +31,8 @@ const SAID = [
       'O ponto é o momento mostrado nos gráficos.',
       'Os trechos mais grossos e escuros da linha são as subidas.',
     ],
+    virtual:
+      'O percurso é virtual, como os do Zwift, por isso não é onde você esteve.',
     two: 'A forma do percurso, com o norte no alto e o início, o fim e 2 subidas marcados.',
   },
   {
@@ -46,6 +48,8 @@ const SAID = [
       'El punto es el momento mostrado en los gráficos.',
       'Los tramos más gruesos y oscuros de la línea son las subidas.',
     ],
+    virtual:
+      'El recorrido es virtual, como los de Zwift, por eso no es donde estuviste.',
     two: 'La forma del recorrido, con el norte arriba y el inicio, el fin y 2 subidas marcados.',
   },
 ] as const
@@ -59,7 +63,8 @@ it.each(SAID)('shows the route in $language', async (said) => {
     [`GET /api/v1/activities/${activityExample.id}`]: () =>
       Response.json(activityExample),
     ...besideAnActivity(activityExample.id, activityRecordingExample),
-    [routeRead(activityExample.id)]: () => Response.json(activityRouteExample),
+    [routeRead(activityExample.id)]: () =>
+      Response.json({ ...activityRouteExample, virtual: true }),
   })
   renderApp(`/calendar/activity/${activityExample.id}`)
 
@@ -72,7 +77,7 @@ it.each(SAID)('shows the route in $language', async (said) => {
   for (const mark of said.marks) {
     expect(within(picture).getByText(mark)).toBeInTheDocument()
   }
-  for (const note of said.notes) {
+  for (const note of [...said.notes, said.virtual]) {
     expect(screen.getByText(note)).toBeInTheDocument()
   }
 

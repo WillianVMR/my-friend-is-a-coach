@@ -1797,9 +1797,9 @@ panel over the month, and the Calendar stays marked in the navigation.
   - **The route** (step P4b of the page of an activity, 17; 2026-12-29; D26) is a line of the
     workout's own shape, under "Show as table" and before the repeats. Nothing of it is asked
     for until the athlete presses **"Show the route"**, which stands only where the server
-    offers it (`route_offered`, 16): a drawn recording that came from Intervals.icu, outdoors,
-    not in a pool, with a distance. Whether the workout has positions is not known before the
-    press.
+    offers it (`route_offered`, 16): a drawn recording that came from Intervals.icu, outdoors
+    and not in a pool, or on a virtual road such as Zwift's, with a distance. Whether the
+    workout has positions is not known before the press.
     - **While it is asked** the button says "Asking Intervals.icu for the route…". Then the
       heading "Route" stands in the button's place, with the focus on it, over what came.
     - **The picture** is one line in one color, with north at the top and a metre as long to
@@ -1814,10 +1814,12 @@ panel over the month, and the Calendar stays marked in the navigation.
       line is on the charts' points (`shares_the_points`, 16); without that the line stands
       alone.
     - **The notes** under it: "The line is the shape of the route, with north at the top.
-      There is no map under it, and nothing here says where it is."; with a dot, "The dot is
-      the moment shown in the charts."; and with a climb, "The thicker, darker stretches of the
-      line are the climbs." A screen reader has the picture said as one sentence: that it is
-      the shape of the route, north at the top, with what is marked.
+      There is no map under it, and nothing here says where it is."; on a virtual road
+      (`virtual`, 16), since 2026-12-30, "The road is a virtual one, such as Zwift's, so it is
+      not where you were."; with a dot, "The dot is the moment shown in the charts."; and with a
+      climb, "The thicker, darker stretches of the line are the climbs." A screen reader
+      has the picture said as one sentence: that it is the shape of the route, north at the
+      top, with what is marked.
     - **With no positions** the server's sentence stands under the heading: "This recording
       holds no positions, so there is no route to draw." When Intervals.icu fails, its fixed
       sentence stands there with "Try again". The rest of the page is as it was, and nothing
@@ -21183,7 +21185,10 @@ Since step P4b of the page of an activity (2026-12-29) the answer has one field 
 `route_offered`: whether the page offers to ask for the route (below). It is true only for a
 drawn recording of an activity from Intervals.icu that is not indoors, is no swim in a pool and
 has a stored distance above 0; an activity that does not say whether it was indoors counts as
-outdoors, as for its climbs. It is decided from stored columns, so it does not say that
+outdoors, as for its climbs. Since 2026-12-30 it is true indoors too for a workout on a virtual
+road, one whose type starts with `Virtual` (`is_virtual` in `app/ingestion/sport.py`), such as
+a Zwift ride; nothing else that being indoors decides changes for it, so it has no altitude, no
+gradient and no climbs. It is decided from stored columns, so it does not say that
 there are positions.
 
 **`GET /activities/{id}/route`** (step P4b of the page of an activity, 2026-12-29; 4.1, D26)
@@ -21200,7 +21205,7 @@ set aside is found, and drawn.
   | `state` | When | Sentence |
   |---|---|---|
   | `not_from_intervals` | An upload or a workout from Garmin (7.7, 7.8) | "This recording did not come from Intervals.icu, so it has no route." |
-  | `indoors` | Its `indoor` is true, or it is a swim in a pool | "This workout was indoors, so it has no route." |
+  | `indoors` | Its `indoor` is true and its type does not start with `Virtual`, or it is a swim in a pool | "This workout was indoors, so it has no route." |
   | `none` | What came holds no line: no positions, positions in a shape nobody described or not as many as the times, or fewer than two that are a fix | "This recording holds no positions, so there is no route to draw." |
   | `drawn` | Anything else | |
 
@@ -21218,6 +21223,8 @@ set aside is found, and drawn.
 - `climbs`: the climbs of the recording as `GET /activities/{id}/recording` gives them, each as
   the `first_point` and the `last_point` that hold its start and its top; an empty list for a
   road with none. Null unless the points are shared, and where no climb is looked for.
+- `virtual` (since 2026-12-30): whether the road is a virtual one, by the activity's
+  type (`is_virtual`), so that the page can say it. False unless drawn.
 
 **How a position becomes metres** (`app/adaptation/route_shape.py`, pure). A fix is two finite
 numbers, a latitude within plus or minus 90 and a longitude within plus or minus 180. A position
@@ -32294,6 +32301,23 @@ width, in the three languages.
   service, so the athlete's first press in production is the first real one, and it settles which
   list is the latitude (R797). The athlete has not read the Portuguese or the Spanish (R810).
   `CLAUDE.md` is not changed by this step.
+
+**The route of a workout on a virtual road.** Built on 2026-12-30 on `route/zwift`, cut from
+`development`, on the athlete's word of that day: a Zwift ride has the same button, with a note
+that its road is virtual. Before it such a ride was answered `indoors`, unless its record did not
+say that it was. `no_route` lets through a type that starts with `Virtual` (`is_virtual` in
+`app/ingestion/sport.py`, which the probe of 7.1 reads too), the route's answer has the field
+`virtual` (16), and the page says one sentence more under the picture, in the three languages
+(4.1). No migration, no dependency, nothing stored, and no tool of the coach gains a field; D26
+holds as it was. Risks R883 to R885, and R806 brought up to date.
+
+- **Unchanged:** a workout indoors of any other type, a swim in a pool, an upload and a workout
+  from Garmin have no route; and a virtual ride indoors has no altitude, gradient, grade factor
+  or climb.
+- **The mock** draws a figure of eight for a virtual ride, at `/calendar/activity/key-ride` and
+  `steady-ride`; `key-swim`, in a pool, has no button. Looked at there in English at a wide screen
+  and at phone width.
+- **Not seen:** the route of a real Zwift ride (R883).
 
 **Not built and not planned in detail:** the table for a session that is not key; and a link to
 the repeats from the page of the planned session.

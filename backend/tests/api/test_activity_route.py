@@ -17,16 +17,17 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
+from app.api.recording import no_route
 from app.api.route import ActivityRoute
 from app.db.models import Activity, Athlete
 from app.ingestion.intervals import IntervalsClient
 from app.main import create_app
 from tests.accounts import TwoAccounts
-from tests.api import test_activities
+from tests.api import test_activities, test_activity_recording
 from tests.api.test_activities import NOT_FOUND, NOW
 from tests.api.test_activity_climbs import FLAT, HILL
 from tests.api.test_activity_files import send, trainer_ride
-from tests.api.test_activity_recording import recorded, recording
+from tests.api.test_activity_recording import recording
 from tests.api.test_garmin_hidden import take
 from tests.api.two_keys import (
     CREDENTIALS_KEY,
@@ -55,6 +56,7 @@ NOTHING_DRAWN = {
     "last_point": None,
     "shares_the_points": False,
     "climbs": None,
+    "virtual": False,
 }
 NONE = {
     "state": "none",
@@ -100,6 +102,7 @@ SMALL_ROUTE = {
     "shares_the_points": True,
     # 24 m of road, too short to look for a climb on.
     "climbs": None,
+    "virtual": False,
 }
 
 
@@ -124,6 +127,12 @@ def anonymous(migrated_database: str, server: FakeIntervals) -> Iterator[TestCli
 def api(anonymous: TestClient) -> TestClient:
     assert anonymous.post("/api/v1/auth/login", json={"password": TEST_PASSWORD}).is_success
     return anonymous
+
+
+def recorded(engine: Engine, athlete: Athlete, *args: Any, **values: Any) -> Activity:
+    """The recording's tests' own, on a real road unless said otherwise: theirs is a ride on a
+    virtual one."""
+    return test_activity_recording.recorded(engine, athlete, *args, **{"type": "Ride", **values})
 
 
 def path(activity: Activity | uuid.UUID) -> str:
@@ -276,6 +285,7 @@ def test_the_answer_has_no_field_that_says_where_the_route_is() -> None:
         "last_point",
         "shares_the_points",
         "climbs",
+        "virtual",
     }
 
 
@@ -412,11 +422,12 @@ def test_an_upload_and_a_workout_from_garmin_have_none(
 @pytest.mark.parametrize(
     "values",
     [
-        {"indoor": True},
+        {"type": "Ride", "indoor": True},
         {"sport": "run", "type": "Run", "indoor": True},
         {"sport": "swim", "type": "Swim", "indoor": None},
+        {"sport": "swim", "type": "Swim", "indoor": True},
     ],
-    ids=["a ride", "a run", "a pool swim"],
+    ids=["a ride", "a run", "a pool swim", "a pool swim marked as indoors"],
 )
 def test_a_workout_indoors_has_none_and_is_not_offered_one(
     api: TestClient,
@@ -457,6 +468,63 @@ def test_a_drawn_recording_outdoors_is_offered_its_route(
     assert server.requests == []
     server.reply(SMALL)
     assert route(api, activity)["state"] == "drawn"
+
+
+@pytest.mark.parametrize("indoor", [True, False, None])
+@pytest.mark.parametrize(
+    ("sport", "type_"), [("bike", "VirtualRide"), ("run", "VirtualRun")], ids=["a ride", "a run"]
+)
+def test_a_workout_on_a_virtual_road_is_offered_its_route_and_says_so(
+    api: TestClient,
+    server: FakeIntervals,
+    engine: Engine,
+    athlete: Athlete,
+    sport: str,
+    type_: str,
+    indoor: bool | None,
+) -> None:
+    activity = recorded(engine, athlete, sport=sport, type=type_, indoor=indoor, distance_m=1000.0)
+
+    assert recording(api, activity)["route_offered"] is True
+    assert server.requests == []
+    server.reply(SMALL)
+    assert route(api, activity) == {**SMALL_ROUTE, "virtual": True}
+
+
+def test_a_virtual_road_indoors_has_a_line_and_still_no_climb_nor_altitude(
+    api: TestClient, server: FakeIntervals, engine: Engine, athlete: Athlete
+) -> None:
+    """The hill of the climb's own tests: only the line is new indoors."""
+    ride = recorded(engine, athlete, HILL, type="VirtualRide", indoor=True, distance_m=6000.0)
+    server.reply(straight(601))
+
+    body = route(api, ride)
+
+    assert (body["state"], body["virtual"]) == ("drawn", True)
+    assert (body["shares_the_points"], body["climbs"]) == (True, None)
+    charts = recording(api, ride)
+    assert (charts["altitude"], charts["gradient_percent"], charts["climbs"]) == (None, None, None)
+
+
+def test_a_virtual_road_whose_recording_holds_no_positions(
+    api: TestClient, server: FakeIntervals, engine: Engine, athlete: Athlete
+) -> None:
+    server.reply(payloads.POSITIONS_NONE)
+
+    assert route(api, recorded(engine, athlete, type="VirtualRide", indoor=True)) == NONE
+
+
+def test_a_virtual_road_with_no_distance_is_not_offered_a_route(
+    api: TestClient, engine: Engine, athlete: Athlete
+) -> None:
+    ride = recorded(engine, athlete, type="VirtualRide", indoor=True, distance_m=None)
+
+    assert recording(api, ride)["route_offered"] is False
+
+
+@pytest.mark.parametrize("origin", ["file", "garmin"])
+def test_a_virtual_road_that_is_not_from_intervals_icu_may_have_no_route(origin: str) -> None:
+    assert no_route(origin=origin, activity_type="VirtualRide", indoor=True) == "not_from_intervals"
 
 
 @pytest.mark.parametrize("distance_m", [None, 0.0])

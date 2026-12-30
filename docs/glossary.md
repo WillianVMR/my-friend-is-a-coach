@@ -193,9 +193,10 @@ Rules for every translator.
 | Height gained | "Height gained" `P/calendar/recordingWords.ts:229` | Ganho de altitude | Desnivel | From a climb's start to its top. |
 | Gradient | "Gradient" `P/calendar/recordingWords.ts:230` | Inclinação | Pendiente | Of a climb, an average: "inclinação média" / "pendiente media" in a sentence. Also at one point of a recording, where it is no average of a climb. |
 | Height gained per hour | "Height gained per hour" `P/calendar/recordingWords.ts:232` | Ganho de altitude por hora | Desnivel por hora | Follows Height gained. In m/h. |
-| Route | "Route" `P/calendar/recordingWords.ts:336` | Percurso | Recorrido | The line of a workout outdoors, a shape with no map. |
+| Route | "Route" `P/calendar/recordingWords.ts:336` | Percurso | Recorrido | The line of a workout outdoors or on a virtual road, a shape with no map. |
 | Start (of a route) | "Start" `P/calendar/recordingWords.ts:337` | Início | Inicio | Beside its mark on the line. As Start of a session. |
 | Finish (of a route) | "Finish" `P/calendar/recordingWords.ts:338` | Fim | Fin | Beside its mark on the line. As End of a window. |
+| Virtual road (of a route) | "The road is a virtual one" `P/calendar/recordingWords.ts:349` | Percurso virtual | Recorrido virtual | Zwift's and others'. The road is the route here, as in Altitude profile. |
 | Worked out again (a load) | "is worked out again" `P/settings/thresholdsSectionWords.tsx:198` | Recalculada | Se vuelve a calcular | "Calculada de novo" / "recalculada" weighed. |
 | Constant (of a load) | "The constant of the heart-rate load" `P/settings/profileWords.ts:19` | Constante | Constante |  |
 | Beats per minute | "beats per minute" `B/words/catalogs/thresholds.yaml:11` | Batimentos por minuto | Latidos por minuto | In a sentence and in a field's name; beside a figure the unit is bpm. As Beats. |

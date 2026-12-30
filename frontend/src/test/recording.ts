@@ -50,4 +50,5 @@ export const noRoute: ActivityRoute = {
   last_point: null,
   shares_the_points: false,
   climbs: null,
+  virtual: false,
 }
