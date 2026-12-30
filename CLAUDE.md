@@ -735,8 +735,8 @@ both sides on every push.
   names two sports or more. The form offers for each weekday the kinds whose
   sports are all practiced, plus the kind stored for that day; it checks nothing.
   The kinds in words are `brickWords` (`src/pages/planning/sessionWords.ts`), read by
-  the plan's screens and Settings; the coach's panel reads its English, `BRICK_NAMES`
-  (`words.ts`), until it is worded.
+  the plan's screens and Settings; inside a line, as on the coach's cards, they are
+  `brickInLineWords` (`planWords.ts`).
 - A split by sport has one rule, `app/athlete/split.py` (spec 3.4, 10.2): `fault`
   answers the first of its three faults (off the steps of `STEP_PERCENT`, a share
   not whole or not finite included; below `LEAST_PERCENT`; not adding up to 100)
@@ -1901,15 +1901,19 @@ both sides on every push.
   A field that carries a sentence of the server to a screen is typed `Sentence`, and its
   sentence has an entry, a fixed one where the mock must show it: the mock fits no
   template (R450) but one placeholder around a list of entries (below).
-  `EditViolation.sentence` is a `Sentence`; `WeekWarning.sentence`, in `app/chat`, is not,
-  and waits for the step of the coach's panel (R505).
+  Nothing under `app/chat` is ever typed `Sentence`: a route that shows a stored draft
+  answers its own `Shown*` models (`app/api/coach.py`), whose parts extend the tools'
+  and are built after the draft is found under English. A new sentence of a tool's model needs its
+  type there too, or it leaves in English and only some names are tested (R734).
 - The server's words live in `app/words/catalogs`, the three languages side by side, and
   are found by their English: change an English sentence and you change its entry in the
   same commit. A catalog that fails stops the start. After changing one, run
   `python -m app.words.export`: a test holds `frontend/mock/words.json` to the catalogs.
 - A sentence is one entry of the catalogs, written as its constant is, and is found with or
   without its last full stop, since a refusal drops it (spec 16). Two entries never differ
-  only by that stop: the loader refuses them.
+  only by that stop: the loader refuses them. A text that ends in line breaks, as a
+  methodology's summary does, is found without them and keeps them; `frontend/mock/words.ts`
+  has the same rule in its own code: change both together (R689).
 - A template's value that is wholly entries joined by "; " is worded entry by entry
   (`Catalogs._listed`, spec 16), and `frontend/mock/words.ts` does the same for an entry
   with one placeholder: change both together. Never give an entry an English that is a
@@ -1920,18 +1924,34 @@ both sides on every push.
   `P-*`) have none, on purpose, since no route sends them (R504).
 - The sentences of the editor, of "Adapt the rest of this week" and of the weekly report
   are in `editor.yaml`, `adapt.yaml` and `report.yaml`, listed in
-  `tests/words/planning_rest.py`. The refusals of the coach's "use a draft" routes and
-  `NEWER_DRAFT` have none, on purpose, until the step of the coach's panel: two of its
-  cards look for their English, and a test names them (R542). Never reword the English of
+  `tests/words/planning_rest.py`. The coach's are in `coach.yaml`, listed in
+  `tests/words/coach.py`. Its cards know a newer draft and a changed week by the
+  refusal's text in the language spoken: change either side and
+  `draftWords.languages.test.ts` fails, once the words are exported (R732). Never reword the English of
   a sentence the report stores for a translation's sake: `same_report` compares it (R437).
 - `ChangeEntry.why` is a `Sentence` that may hold the coach's free text: it is worded when
-  it is exactly an entry's English, and stays as written otherwise (R541).
+  it is exactly an entry's English, and stays as written otherwise (R541). So is a session's
+  title, and a template's or a methodology's name, in `app/api`; in `app/chat` they are plain.
+  Never hash, compare, sort or key on one from an answer: the server works from the stored
+  title or name (R686).
 - A sentence the code builds from its own tables, like a threshold's bounds, is a fixed
   entry all the same: the step's list produces it by calling the code
   (`tests/words/settings_one.py`), so a changed bound fails until its entry follows (R577).
   A refusal built from a tuple of faults, like `DAY_FAULTS`, is an entry for each thing it
   can name, a weekday or a single day, listed from that tuple (`settings_two.py`, R591).
-- `sent_to_provider` is not a `Sentence` until the step of the coach's panel (R590).
+- A methodology's file is never touched for its words: they are entries of
+  `methodologies.yaml` and `templates.yaml`, and a sentence built from a file's values is a
+  fixed entry of today's. The list is made from the installed files
+  (`tests/words/methodologies.py`), so a file that changes a text or a value needs its entry
+  in the same commit (R687). A number written as a word in English is a word in a
+  translation (R693). A source's title and author are never worded. What it backs is an entry of
+  `sources.yaml`, but a note of only field paths has none (`tests/words/sources.py`, R712); a
+  path, an id and a quotation in it stay to the letter (R710). The mock's Polarized 80/20,
+  Norwegian and Long distance say the same texts and some of the sources by copy, their
+  numbers invented: change the copy too (R695, R714).
+- The events of a coach's turn are worded one by one as they are encoded
+  (`encode_in_the_requests_language`), never inside the run, which stays English. A `text`
+  event is never worded (R733).
 - A stored text that may hold technical English (`SyncStatus.last_error`) is typed
   `Sentence`, and what no catalog knows leaves as stored (R567). A screen shows it after a
   colon or at the end of a sentence, never inside a clause.
@@ -1942,19 +1962,27 @@ both sides on every push.
 - A sentence the server words has a name where it is raised, and is listed in a module
   under `tests/words` (`frame.py` is the first) that `test_real_catalogs.py` reads: it
   fails for a listed sentence no catalog words and for an entry no list holds. A step that
-  words more adds its list to `LISTED`.
+  words more adds its list to `LISTED`. A list pinned at a count by a test in English grows
+  only with a new case of a table it lists: any other new sentence gets a list of its own
+  (`activity.py`).
 - A sentence whose English starts with "Intervals.icu" starts so in every language: the
   frontend repeats a 502 or a 503 by that start (R448).
 - A test that needs a sentence no catalog knows gives the application catalogs of its own
   (`create_app(..., catalogs_dir=...)`); it does not lean on the real ones.
 - The language of an answer is the request's `Accept-Language`, never the one stored for
-  the account (`app/api/language.py`), which only the frontend reads.
+  the account (`app/api/language.py`). That one is read by the frontend and by what
+  publishes, for the names of the sessions sent (`names_in` in `app/api/publish.py`), which
+  are worded there and not at the door.
 - The coach's side is English whatever language the request asks for (spec 16, R461). Its
   turn runs inside a statement of English of its own (`TurnStream._work` in
   `app/api/coach_stream.py`), and the readers of stored drafts are called only through
   `_found` in `app/api/coach.py`; `tests/words/test_drafts_in_english.py` says so. What the
   coach reads, tool results and the request to the provider, stays byte for byte in every
   language: hold each tool that returns a sentence in `tests/chat/tools/test_language.py`.
+  So never strip or change a text inside `read_methodology`, `title_of`, `template_name` or a
+  `describe()`: the coach reads them (`test_methodologies_in_english.py`). The coach's
+  `get_methodology` sends what each source backs from a model of its own: never type that
+  field `Sentence` (`test_sources_in_english.py`, R713).
 - Job routes (`app/api/jobs.py`, spec 5.5) depend on
   `app.auth.job.require_job_secret` instead, never on the session, and the job
   secret opens nothing else. A job works inside the request and answers with a
@@ -2090,6 +2118,14 @@ both sides on every push.
   and environment are still to verify (spec 14.2). A brick's legs are published as
   any session, one event a leg, and nothing in an event says it is a leg. Nothing
   in an event says a heart rate ceiling either, so a ceiling changes no hash.
+- A planned session is published under its title in the language stored for the account,
+  null being English, never the request's: the daily job's request has none. A title that is
+  no entry, as one the coach wrote, goes as stored. `app/api` hands the naming to
+  `app/publishing`, which imports nothing of the words. Whatever works out the hash of a
+  session's event is handed the same naming and takes `StoredSession.event`; a new
+  caller of `publish()` or `check()` that hands none works with the titles as stored (R830).
+  A change of language sends the coming sessions it renames
+  again at the next publish, over edits made by hand there (R827).
 - The publisher's routes (`app/api/publish.py`): `GET /publish/status` reads our
   database alone and never asks Intervals.icu; `POST /publish/run` refuses with
   fixed sentences, writes off (`WRITES_OFF`, before the lock and before anything is
@@ -2154,9 +2190,13 @@ both sides on every push.
   whether a typed value can be: a form checks nothing itself, and shows the
   server's sentence when a value is refused.
 - The frontend's languages live in `src/words` (D23). `offered.ts` alone says which are
-  offered: only English outside the mock, until the last step of the languages.
+  offered: all three, everywhere but in the tests, whose set-up offers English alone.
   - Words are defined with `catalog` (`catalog.ts`), the three languages in one file, and
-    read with `useWords`, or `wordsNow` outside a component.
+    read with `useWords`, or `wordsNow` outside a component. A text on the screen is an entry
+    of a words file: outside `*Words.tsx` and the tests the linter refuses a literal in JSX,
+    and a plain string in `aria-label`, `aria-valuetext`, `title`, `placeholder`, `alt` and
+    `label`, but for the few that `.oxlintrc.json` allows.
+    It does not see one in a condition, a constant, a call or an object (R744).
   - A formatter never names a locale: it asks `inEachLanguage` (`intl.ts`). Do not
     keep a formatted text or a word in a module's constant: it would keep its language.
   - `formatPace` shows a pace with the language's decimal mark and is for the screen;
@@ -2192,11 +2232,10 @@ both sides on every push.
     (`src/pages/settings/unseen.tsx`), inside the entry that holds the name. In Portuguese
     and Spanish it follows a colon or a comma, never a preposition that would have to agree.
   - A weekday is `weekdayNow(id)` inside a line and `standingAlone(weekdayNow(id))` where it
-    opens one or is a label, in the order of `WEEKDAYS`. `WEEKDAY_NAMES`, `BRICK_NAMES` and
-    Planning's `SPORT_NAMES` are English, for the coach's cards alone (R595).
+    opens one or is a label, in the order of `WEEKDAYS`.
   - A page not yet worded stays English. What it shares with a worded page keeps its
-    exported name and its English, taken from the catalog's English (`PHASE_NAMES`,
-    `briefLines`), and a worded page reads the catalog, or the way beside the export whose
+    exported name and its English, taken from the catalog's English (`PHASE_NAMES`),
+    and a worded page reads the catalog, or the way beside the export whose
     name ends in `Now` (`briefLinesNow`). A component shown on a worded page reads its words
     when it renders, so it is worded wherever it stands.
   - A sentence the frontend says in the server's words is held to `mock/words.json` by a test
@@ -2208,13 +2247,16 @@ both sides on every push.
     "None." agree with a rule: do not use them for another thing.
   - A threshold is named by the catalogs of `src/pages/settings/thresholdWords.ts`, by
     sport and kind (`thresholdKey`), in the form its place needs: never a possessive or an
-    article built by code. The English exports there stay while Statistics reads them
-    (R572).
+    article built by code.
   - A window is said in one place, `windowInWords` in `src/pages/settings/windows.ts`, which
     Planning's editor reads too.
   - Tests of another language sit beside the code as `*.languages.test.ts(x)` and prove
     the switch with a few exact texts. Never edit a test that runs in English for a
     translation.
+  - `src/walk.languages.test.tsx` walks every screen in the three languages and fails on a
+    text left in English. Add a new screen or address to it, and a new read of a screen it
+    walks. Its list of allowed texts takes an item only with its reason, and a field only
+    when its text is not the application's. It words any entry, typed `Sentence` or not (R743).
   - A rule of the stylesheet for a longer language hangs on `:not(:lang(en))`, or on
     `:lang()` of the languages it is for, and never reaches English: do not touch an English layout rule for another language. English keeps
     its elements too, where another language needs one phrase in place of two.
@@ -2322,7 +2364,9 @@ both sides on every push.
   that know their own difference and verdict. The command and the routes use the
   same ones, so a tolerance is changed in one place. A ride with a flagged power
   spike is set aside in the power curve's comparison (`not_set_aside`): it is
-  counted neither way, and neither side's best is taken from it.
+  counted neither way, and neither side's best is taken from it. On the screen the
+  data checks share `checksWords.ts`, and a tolerance or a count in a text is always the
+  server's number.
   - It tests the formulas, so it works each ride's load out with the FTP
     Intervals.icu used when it is read (`comparison_load`), and compares the days
     on a series built from those loads (`compare_series`). Do not hold a stored
@@ -2364,6 +2408,10 @@ both sides on every push.
     So a change to a tool's schema, a tool added or the prompt needs that
     real-call check, the athlete's, before the push (`--changes` asks the question
     of `propose_changes`, `--report` that of `get_adaptation_report`).
+  - The coach is told to write a session's title and purpose and a draft's reason in the
+    language the athlete writes in, in the prompt and in the texts of those fields; a new
+    field a person reads says the same in its text. The prompt names no button of a card. No
+    check looks at the language the model writes in, so nothing holds it (R821).
   - `propose_sessions` writes into the week Generate makes or, by its argument
     `week`, the week under way once that week is made (`week_asked`, spec 15.3,
     since 2026-12-15); `next_week` stays Generate's rule alone, so do not widen it
@@ -2613,8 +2661,7 @@ both sides on every push.
     sends only whether to replace and goes through `whenAwake`. The question
     before a week is replaced is one component (`ReplaceQuestion.tsx`), which takes the
     week's two days and is worded here too, and a brief in lines one function
-    (`briefLines.ts`), both shared with Planning; the card reads the English `briefLines`
-    until the panel is worded, Planning `briefLinesNow`.
+    (`briefLines.ts`), both shared with Planning.
   - `askBesideThePlanAgain` (`src/api/plan.ts`) also asks every conversation
     again (`['coach', 'conversation']`), so a draft's standing follows Planning's
     Generate and an applied edit.
@@ -2755,9 +2802,11 @@ both sides on every push.
 - What a methodology is meant for (step 20 of stage 3) is said from the server
   alone: Settings' Methodology (`MethodologySection.tsx`) gives
   `meant_for.sentence` under the summary and in the choice, each key template's distance
-  (`DISTANCE_WORDS`) and "The sport's long session" (`LONG_TEMPLATE`), a phase's
+  and "The sport's long session", a phase's
   own `key_templates` under its name, and `not_meant_for_goal` with a link to
-  Goal; a goal saved asks the methodologies again (`GoalSection.tsx`). Planning's
+  Goal. The section's words are `methodologyWords.tsx`: a caption that names a phase is an
+  entry for each phase, never a name lower-cased by code. A source
+  is keyed by its place, since what it backs is worded. A goal saved asks the methodologies again (`GoalSection.tsx`). Planning's
   Generate block (`GenerateBlock.tsx`) says `not_meant_for_goal` with "Change the
   goal in Settings" and holds nothing back; Made from says `made_from.distance`
   (`madeForDistanceWords` in `planning/planWords.ts`); the brief's key choices name a
@@ -2813,7 +2862,7 @@ both sides on every push.
   `src/pages/planning/sessionWords.ts` (and `sessionMarkShortWords` for the month), read
   through `sessionMarksNow` (`words.ts`) by the Calendar's card and a planned session's
   page, by code (`sessionMarkCodes`) by a generated week, the preview of a change and the
-  history, and in English (`SESSION_MARKS`) by the coach's card of sessions, from the
+  history (the coach's card of sessions says one alone, `written`), from the
   server's `origin`, `locked`, `skipped` and
   `warned`, and since step 21 of stage 3 a fifth, "Edited outside", from
   `edited_outside` not being null, kept whole in the month (it fits at 60rem with
@@ -2853,6 +2902,10 @@ both sides on every push.
   as text beside it, can be stepped through from the keyboard, and has a table of
   the same numbers. A series keeps its color on every chart (`--series-N` in
   `src/styles/global.css`); a new color is checked with the others before it is used.
+  With no `formatTick` a chart writes its ticks through `formatDefaultTick`
+  (`src/format.ts`): d3's own in English, the language's marks otherwise. So plain numbers
+  need none. The names of one chart's lines, and of one set of figures, are keys and differ
+  from one another in every language: a new one needs a languages test that says so (R718).
   A second chart, `BarChart` (`src/charts/BarChart.tsx`), draws one stacked bar a week and
   promises the same; its callers pass a `formatTick` and a `tickValues` that stay the same
   function from one render to the next. Each off unless asked, it can draw `marks`, short lines
@@ -2862,7 +2915,8 @@ both sides on every push.
 - Statistics' thresholds over time (`src/pages/statistics/ThresholdsSection.tsx`)
   read `GET /athlete/thresholds` and draw the server's values, computing none: not
   which value holds on a day. A threshold's names, sources and written values are
-  in `src/pages/settings/thresholdWords.ts`, which Settings reads too; so, since
+  in `src/pages/settings/thresholdWords.ts`, which Settings reads too (a source that stands
+  alone is Statistics' own, `thresholdSourceAloneWords`); so, since
   step 16 of stage 3, are a value's unit as its field says it (`thresholdUnitWords`) and
   the hint under its field (`typingHintNow`), read by the Thresholds section and a marker
   goal's target alike.
@@ -2902,8 +2956,8 @@ both sides on every push.
   goals in force as the server does, its one refusal an event on a day an event
   in force holds. The methodology goes by
   `/settings?methodology=none|chosen|gone|not-meant`, which combines with all of
-  them (the list is above `METHODOLOGY_SCENES`); `not-meant` chooses the Made-up
-  long distance for a goal it is not meant for, so Settings' Methodology and
+  them (the list is above `METHODOLOGY_SCENES`); `not-meant` chooses Long
+  distance for a goal it is not meant for, so Settings' Methodology and
   Planning's Generate say the server's warning (best as
   `/settings?methodology=not-meant` and `/planning?methodology=not-meant`).
   The plan goes by `?plan=...` on Planning,
@@ -2927,16 +2981,16 @@ both sides on every push.
   `?plan=thresholds` the triathlon scene's week made with thresholds that
   no longer hold, offering "Apply thresholds" until applied, its Made from then
   saying the thresholds applied until the apply is undone, and `?plan=norwegian` the
-  triathlon scene's week made with a Made-up Norwegian file, with a key ride of
+  triathlon scene's week made with the mock's Norwegian, with a key ride of
   Threshold 8-minute repeats whose work steps stay at or below 160 bpm and a
   key run of Threshold 6-minute run repeats whose ceiling has no beats, and
   `?plan=double` the `norwegian` scene's week with a double threshold day on
   Tuesday (the 8-minute repeats at 06:30, a swim at 18:30) and Thursday's left
   out, under which Settings offers the double days with Tuesday and Thursday
-  stored and the Made-up Norwegian chosen when the address names no methodology;
+  stored and Norwegian chosen when the address names no methodology;
   it keeps the `norwegian` week's key run on the Wednesday, which the engine would
   not plan (R149), and `?plan=long-distance` the triathlon scene's sports in the
-  peak's first week of a plan towards a half on a Made-up long distance file
+  peak's first week of a plan towards a half on the mock's Long distance
   (half race-pace ride Tuesday, run Wednesday, swim Thursday, the half's long key
   ride Saturday), Made from saying the half distance, its brief offering the
   half's five key templates alone, the two long ones marked, and Settings
@@ -2971,7 +3025,9 @@ both sides on every push.
   (`refuse`, `ceiling`, `cut`, `busy`, `limit`, `numbers`, `long`, and the drafts
   of a week's brief `draft`, `replace`, `refused` and `older`; the list above
   `COACH_SAYS` in `frontend/mock/backend.ts`), so the panel is looked at without a
-  provider. Look at the panel at both widths: it is a column from 80rem and a
+  provider. These words are English in every language, but for Planning's own message
+  (`mock/draftIt.ts`). The mock reads `mock/words.json` when it starts: start it again
+  after an export. Look at the panel at both widths: it is a column from 80rem and a
   sheet below.
 - The Calendar (`src/pages/calendar`) shows a month on a wide screen and one week
   on a phone. Which one is asked in code (`useWide`), because the two are different
