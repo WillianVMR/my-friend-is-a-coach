@@ -30,6 +30,15 @@ const LEFT_OUT = serverSays(
   'en',
 )
 
+/**
+ * Why the ride is in its week (follow-up to step B4): the server's own
+ * sentence for it, as its catalogs have it, in place of the easy rides'.
+ */
+const REASON = serverSays(
+  'The benchmark ride of your series: the same watts each time.',
+  'en',
+)
+
 const json = (body: unknown) => () => Response.json(body)
 
 /** The example's first week, a recovery week here, with some of its fields changed. */
@@ -73,10 +82,8 @@ const RIDE: PlanSession = {
   key: false,
   level: null,
   load: 57.2,
-  reason: {
-    case: 'fill',
-    sentence: 'Easy riding that brings the week to its load.',
-  },
+  // Its case is the easy rides' still; the sentence is its own.
+  reason: { case: 'fill', sentence: REASON },
   origin: 'engine',
   locked: false,
 }
@@ -143,6 +150,14 @@ describe('the benchmark ride of a recovery week', () => {
     const sunday = within(days).getAllByRole('listitem', { name: /./ })[6]!
     const ride = within(sunday).getByRole('link', { name: 'Benchmark ride' })
     expect(ride).toHaveAttribute('href', `/calendar/planned/${RIDE.id}`)
+    // Why it is there, in the server's sentence as given, once: its own.
+    expect(paragraphs(sunday, REASON)).toHaveLength(1)
+    expect(paragraphs(region, REASON)).toHaveLength(1)
+    expect(
+      within(sunday).queryByText(
+        'Easy riding that brings the week to its load.',
+      ),
+    ).toBeNull()
     // Not key, the engine's and not locked: no mark stands beside it.
     for (const mark of ['Key session', 'Changed by hand', 'Locked']) {
       expect(within(sunday).queryByText(mark)).toBeNull()

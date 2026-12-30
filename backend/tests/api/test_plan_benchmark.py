@@ -16,8 +16,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
-from app.db.models import Athlete, Plan
+from app.db.models import Athlete, Plan, PlannedSession
 from app.planner import benchmarks
+from app.planner.model import reason_sentence
 from app.planner.store import ALREADY_PLANNED
 from tests.api import test_plan as plans
 from tests.api.test_calendar_in_words import answer, in_each_language
@@ -52,6 +53,14 @@ LEFT_OUT = {
         "Esta semana de recuperación no tiene espacio para la sesión de referencia en bici,"
         " por eso se planificó sin ella."
     ),
+}
+
+
+# Why the ride is in its week, as the athlete accepted it on 2026-12-30 (follow-up to step B4).
+REASON = {
+    "en": "The benchmark ride of your series: the same watts each time.",
+    "pt": "O pedal de referência da sua série: sempre os mesmos watts.",
+    "es": "La sesión de referencia en bici de tu serie: siempre los mismos vatios.",
 }
 
 
@@ -94,15 +103,58 @@ def test_generate_plans_the_ride_in_a_recovery_week_and_says_nothing_left_out(
         "engine",
         False,
     )
-    assert ride["reason"] == {
-        "case": "fill",
-        "sentence": "Easy riding that brings the week to its load.",
-    }
+    # Its own sentence, its case still `fill` (follow-up to step B4).
+    assert ride["reason"] == {"case": "fill", "sentence": REASON["en"]}
     assert week["benchmark_left_out"] is None
     assert week["edited"] is False
     # Generate's own answer and the plan's read are the same plan.
     assert made == the_plan(api)
     assert copies(engine)[0]["benchmark"] == copy_of()
+
+
+@in_each_language
+def test_the_ride_generate_planned_says_its_own_reason_in_the_language_asked_for(
+    api: TestClient, engine: Engine, header: str | None, language: str
+) -> None:
+    """Planning's week, the ride's page and the Calendar say the ride's own sentence, worded
+    by the door, and every other session of the week its reason's (follow-up to step B4)."""
+    with_a_series(engine)
+    generate(api)
+    (ride,) = rides(the_week(api))
+    its_own = {"case": "fill", "sentence": REASON[language]}
+
+    (week,) = answer(api, header, WEEK)["weeks"]
+    page = answer(api, header, f"plan/sessions/{ride['id']}")
+    (calendar,) = answer(api, header, "calendar?from=2027-01-18&to=2027-01-24")["weeks"]
+
+    on_the_calendar = [one for day in calendar["days"] for one in day["planned"]]
+    assert page["reason"] == its_own
+    for sessions in (week["sessions"], on_the_calendar):
+        assert [one["reason"] for one in sessions if one["id"] == ride["id"]] == [its_own]
+        others = [one["reason"] for one in sessions if one["id"] != ride["id"]]
+        assert others
+        assert all(one["sentence"] != REASON[language] for one in others)
+    assert len(on_the_calendar) == len(week["sessions"])
+
+
+def test_the_rides_sentence_is_the_planners_own_and_its_stored_reason_is_fill(
+    api: TestClient, engine: Engine
+) -> None:
+    with_a_series(engine)
+    generate(api)
+
+    week = the_week(api)
+    (ride,) = rides(week)
+    assert REASON["en"] == benchmarks.REASON
+    assert ride["reason"]["sentence"] == benchmarks.REASON
+    # Every other session says its reason's sentence of its sport, as before.
+    for one in week["sessions"]:
+        if one["id"] != ride["id"]:
+            assert one["reason"]["sentence"] == reason_sentence(one["reason"]["case"], one["sport"])
+    # Nothing stored says it: the row's reason is `fill`, and no migration was needed.
+    with Session(engine) as session:
+        row = session.get_one(PlannedSession, uuid.UUID(ride["id"]))
+        assert (row.reason, row.template_id) == ("fill", "benchmark_ride")
 
 
 def test_the_rides_page_says_the_watts_of_its_series(api: TestClient, engine: Engine) -> None:
