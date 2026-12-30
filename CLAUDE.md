@@ -610,18 +610,19 @@ both sides on every push.
     against real rides: read-only, counts only, on columns of migration 0006. A person runs it,
     never a test, CI or you. Intervals.icu's value is read there and nowhere else.
 - An activity's route (`GET /activities/{id}/route`, `app/api/route.py`, spec 4.1, 16, D26) is a
-  shape made from positions asked of Intervals.icu at the athlete's press.
+  line made from positions asked of Intervals.icu at the athlete's press.
   - Its positions come through `IntervalsClient.get_activity_positions`, inside
     `intervals_client`, once a press: nothing asks a second time. They and the shape are never
     stored, logged or given to a tool of the coach, and tests hold each
     (`test_the_read_writes_nothing_and_logs_nothing_of_a_position_or_of_the_shape` in
     `tests/api/test_activity_route.py`, and `tests/chat/tools/test_no_route.py`). Storing any of
     it is the athlete's decision (D26).
-  - Positions become metres in `app/adaptation/route_shape.py` alone, pure, on the points of the
-    charts (`thinned.thin`). No field may say where the route is: no corner in degrees, no bounds,
-    no centre, no middle latitude and no scale. Its width and height in metres are the plane's.
+  - Positions become the line in `app/adaptation/route_shape.py` alone, pure, on the points of the
+    charts (`thinned.thin`): metres, and since D26 changed on 2026-12-30 each point's own degrees
+    too. Nothing else may say where the route is, no bounds and no centre, and of a virtual road the
+    route answers no degrees. Its width and height in metres are the plane's.
   - Which half is the latitude is `POSITION_ORDER` in `route.py` alone, unconfirmed until the
-    athlete has looked at a route they know (R797): a line mirrored or on its side means the
+    athlete has looked at a route on its map (R797): a line in another part of the world means the
     other value, there alone. A position of exactly 0 and 0 is no fix, a default the athlete has
     not reviewed (R801).
   - `no_route` (`app/api/recording.py`) alone decides which activity may have one, for the offer

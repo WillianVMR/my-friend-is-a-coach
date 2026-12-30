@@ -326,8 +326,8 @@ export const climbAverageWords = catalog({
 })
 
 /**
- * The route, under the charts: asked for with a button, then drawn as a line.
- * `start` and `finish` stand on the picture, beside their marks.
+ * The route, under the charts: asked for with a button, then drawn as a line, on a
+ * map where it has a place. `start` and `finish` stand beside their marks.
  */
 export const routeWords = catalog({
   en: {
@@ -341,10 +341,25 @@ export const routeWords = catalog({
       'The shape of the route, with north at the top and the start and the finish marked.',
     pictureWithClimbs: (climbs: number) =>
       `The shape of the route, with north at the top and the start, the finish and ${climbs} ${plural(climbs, { one: 'climb', other: 'climbs' })} marked.`,
-    /** Under the picture. The other two only where there is a dot, or a climb. */
+    /** Under the picture with no map. The next two are under the map too. */
     note: 'The line is the shape of the route, with north at the top. There is no map under it, and nothing here says where it is.',
     dot: 'The dot is the moment shown in the charts.',
     climbs: 'The thicker, darker stretches of the line are the climbs.',
+    virtual:
+      "The road is a virtual one, such as Zwift's, so it is not where you were.",
+    mapLoading: 'Loading the map…',
+    /** Over the line, in the map's place. */
+    noMap:
+      'The map could not be loaded, so this is the line alone; reloading the page may bring it.',
+    /** The map's own name, read out: with no climb marked, and with some. */
+    map: 'The route on a map, with the start and the finish marked.',
+    mapWithClimbs: (climbs: number) =>
+      `The route on a map, with the start, the finish and ${climbs} ${plural(climbs, { one: 'climb', other: 'climbs' })} marked.`,
+    zoomIn: 'Zoom in',
+    zoomOut: 'Zoom out',
+    /** Under the map. */
+    mapNote:
+      "The map's pictures come from OpenStreetMap, which sees the area shown. Your positions are not kept.",
   },
   pt: {
     show: 'Mostrar o percurso',
@@ -359,6 +374,18 @@ export const routeWords = catalog({
     note: 'A linha é a forma do percurso, com o norte no alto. Não há mapa por baixo dela, e nada aqui diz onde fica.',
     dot: 'O ponto é o momento mostrado nos gráficos.',
     climbs: 'Os trechos mais grossos e escuros da linha são as subidas.',
+    virtual:
+      'O percurso é virtual, como os do Zwift, por isso não é onde você esteve.',
+    mapLoading: 'Carregando o mapa…',
+    noMap:
+      'Não foi possível carregar o mapa, por isso esta é só a linha; recarregar a página pode trazê-lo.',
+    map: 'O percurso em um mapa, com o início e o fim marcados.',
+    mapWithClimbs: (climbs) =>
+      `O percurso em um mapa, com o início, o fim e ${climbs} ${plural(climbs, { one: 'subida', other: 'subidas' })} marcados.`,
+    zoomIn: 'Aproximar',
+    zoomOut: 'Afastar',
+    mapNote:
+      'As imagens do mapa vêm do OpenStreetMap, que vê a área mostrada. As suas posições não são guardadas.',
   },
   es: {
     show: 'Mostrar el recorrido',
@@ -373,5 +400,17 @@ export const routeWords = catalog({
     note: 'La línea es la forma del recorrido, con el norte arriba. No hay ningún mapa debajo, y nada aquí dice dónde está.',
     dot: 'El punto es el momento mostrado en los gráficos.',
     climbs: 'Los tramos más gruesos y oscuros de la línea son las subidas.',
+    virtual:
+      'El recorrido es virtual, como los de Zwift, por eso no es donde estuviste.',
+    mapLoading: 'Cargando el mapa…',
+    noMap:
+      'No se pudo cargar el mapa, por eso esta es solo la línea; recargar la página puede traerlo.',
+    map: 'El recorrido en un mapa, con el inicio y el fin marcados.',
+    mapWithClimbs: (climbs) =>
+      `El recorrido en un mapa, con el inicio, el fin y ${climbs} ${plural(climbs, { one: 'subida', other: 'subidas' })} marcados.`,
+    zoomIn: 'Acercar',
+    zoomOut: 'Alejar',
+    mapNote:
+      'Las imágenes del mapa vienen de OpenStreetMap, que ve la zona mostrada. Tus posiciones no se guardan.',
   },
 })

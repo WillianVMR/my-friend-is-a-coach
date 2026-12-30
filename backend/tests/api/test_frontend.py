@@ -43,6 +43,13 @@ def test_index_is_revalidated_so_a_new_deploy_shows_up(client: TestClient) -> No
     assert client.get("/").headers["cache-control"] == "no-cache"
 
 
+@pytest.mark.parametrize("path", ["/", "/calendar/activity/one", "/assets/index-abc123.js"])
+def test_the_browsers_own_referrer_policy_is_left_alone(client: TestClient, path: str) -> None:
+    """OpenStreetMap refuses tiles to a page that sends no `Referer` (spec 4.1). The browser's
+    default sends the origin alone."""
+    assert "referrer-policy" not in client.get(path).headers
+
+
 def test_built_files_are_served(client: TestClient) -> None:
     script = client.get("/assets/index-abc123.js")
     icon = client.get("/favicon.svg")

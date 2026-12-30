@@ -38,6 +38,8 @@ SMALL_SHAPE = RouteShape(
     seconds=(0, 1, 2, 3),
     east_m=(0, 0, 445, 445),
     north_m=(0, 222, 222, 111),
+    latitude_deg=(0.001, 0.003, 0.003, 0.002),
+    longitude_deg=(0.002, 0.002, 0.006, 0.006),
     width_m=445,
     height_m=222,
     first_point=0,
@@ -59,6 +61,10 @@ def test_the_other_order_is_another_shape() -> None:
     shape = route_shape(FOUR_SECONDS, SMALL, order="longitude_first")
     assert shape is not None
     assert (shape.width_m, shape.height_m) == (222, 445)
+    assert (shape.latitude_deg, shape.longitude_deg) == (
+        SMALL_SHAPE.longitude_deg,
+        SMALL_SHAPE.latitude_deg,
+    )
 
 
 def test_the_order_has_no_default() -> None:
@@ -96,6 +102,16 @@ def test_a_route_that_does_not_move_is_a_place_at_the_corner() -> None:
     assert (shape.width_m, shape.height_m) == (0, 0)
 
 
+def test_degrees_are_rounded_to_five_decimals_and_never_to_a_negative_zero() -> None:
+    shape = route_shape(
+        [0.0, 1.0], [(-0.000004, 12.3456789), (1.234564, -7.000016)], order="latitude_first"
+    )
+    assert shape is not None
+    assert shape.latitude_deg == (0.0, 1.23456)
+    assert math.copysign(1.0, shape.latitude_deg[0] or 0.0) == 1.0
+    assert shape.longitude_deg == (12.34568, -7.00002)
+
+
 # Samples with no fix (rules 1 and 2).
 
 
@@ -108,6 +124,8 @@ def test_holes_at_the_start_inside_and_at_the_end() -> None:
     assert shape is not None
     assert shape.east_m == (None, 0, None, 222, None)
     assert shape.north_m == (None, 0, None, 111, None)
+    assert shape.latitude_deg == (None, 0.0, None, 0.001, None)
+    assert shape.longitude_deg == (None, 0.001, None, 0.003, None)
     assert (shape.first_point, shape.last_point) == (1, 3)
 
 
@@ -206,6 +224,7 @@ def test_a_point_takes_its_last_fix_not_its_last_sample() -> None:
     assert shape is not None
     assert shape.north_m == (111, 0)
     assert shape.east_m == (0, 222)
+    assert (shape.latitude_deg, shape.longitude_deg) == ((0.001, 0.0), (0.0, 0.002))
     assert (shape.width_m, shape.height_m) == (222, 445)
 
 
@@ -234,22 +253,30 @@ def test_a_points_east_and_north_are_of_the_same_sample() -> None:
         shape = route_shape(time, fixes, order="latitude_first", points=points)
         assert shape is not None
         assert shape.east_m == shape.north_m
+        assert shape.latitude_deg == shape.longitude_deg
 
 
 # The plane's far places (rule 3).
 
 
 @pytest.mark.parametrize(
-    ("longitudes", "east"),
-    [((179.99, -179.99), (0, 2224)), ((-179.99, 179.99), (2224, 0))],
+    ("longitudes", "east", "in_one_piece"),
+    [
+        ((179.99, -179.99), (0, 2224), (179.99, 180.01)),
+        ((-179.99, 179.99), (2224, 0), (180.01, 179.99)),
+    ],
 )
-def test_across_the_180th_meridian(longitudes: tuple[float, float], east: tuple[int, int]) -> None:
-    # 0.02 degrees apart at the equator, 2,223.90 m, and not once around the Earth.
+def test_across_the_180th_meridian(
+    longitudes: tuple[float, float], east: tuple[int, int], in_one_piece: tuple[float, float]
+) -> None:
+    # 0.02 degrees apart at the equator, 2,223.90 m, and not once around the Earth: neither in
+    # metres nor in degrees, which go past 180.
     positions: list[Position] = [(0.0, longitude) for longitude in longitudes]
     shape = route_shape([0.0, 1.0], positions, order="latitude_first")
     assert shape is not None
     assert shape.east_m == east
     assert shape.width_m == 2224
+    assert shape.longitude_deg == in_one_piece
 
 
 @pytest.mark.parametrize("latitude", [89.9, 90.0, -89.9, -90.0])
@@ -276,12 +303,14 @@ def test_fewer_points_than_one_are_refused() -> None:
         route_shape(FOUR_SECONDS, SMALL, order="latitude_first", points=0)
 
 
-def test_the_answer_holds_no_field_that_says_where_it_is() -> None:
+def test_only_the_two_lists_of_degrees_say_where_it_is() -> None:
     assert [field.name for field in dataclasses.fields(RouteShape)] == [
         "point_seconds",
         "seconds",
         "east_m",
         "north_m",
+        "latitude_deg",
+        "longitude_deg",
         "width_m",
         "height_m",
         "first_point",
@@ -332,10 +361,15 @@ def test_every_value_is_from_0_to_its_extent_on_the_charts_points(
     assert (shape.point_seconds, shape.seconds) == (charts.point_seconds, charts.seconds)
     assert len(shape.east_m) == len(shape.north_m) == len(shape.seconds)
     held = []
-    for index, (east, north) in enumerate(zip(shape.east_m, shape.north_m, strict=True)):
-        assert (east is None) == (north is None)
-        if east is not None and north is not None:
+    south = min(one[0] for one in grid if one is not None) / 1000
+    for index, (east, north, latitude, longitude) in enumerate(
+        zip(shape.east_m, shape.north_m, shape.latitude_deg, shape.longitude_deg, strict=True)
+    ):
+        assert (east is None) == (north is None) == (latitude is None) == (longitude is None)
+        if east is not None and north is not None and latitude is not None:
             held.append(index)
+            # The same fix in both: a degree is 111,195 m, and each is rounded.
+            assert abs((latitude - south) * 111_195 - north) < 1
             assert 0 <= east <= shape.width_m
             assert 0 <= north <= shape.height_m
     assert (shape.first_point, shape.last_point) == (held[0], held[-1])

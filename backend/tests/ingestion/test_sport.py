@@ -1,7 +1,7 @@
 import pytest
 
 from app.athlete.fitness import FITNESS_SHARE
-from app.ingestion.sport import clean_text, is_strength, sport_of
+from app.ingestion.sport import clean_text, is_strength, is_virtual, sport_of
 
 
 @pytest.mark.parametrize(
@@ -36,6 +36,26 @@ def test_activity_types_are_grouped_into_sports(activity_type: str, sport: str) 
 )
 def test_strength_is_weight_training_alone(activity_type: str | None, strength: bool) -> None:
     assert is_strength(activity_type) is strength
+
+
+@pytest.mark.parametrize(
+    ("activity_type", "virtual"),
+    [
+        ("VirtualRide", True),
+        ("VirtualRun", True),
+        # One we never saw, by the rule and not by a list.
+        ("VirtualRow", True),
+        ("Ride", False),
+        ("Swim", False),
+        ("NotVirtual", False),
+        ("", False),
+        (None, False),
+    ],
+)
+def test_a_virtual_road_is_told_by_how_the_type_starts(
+    activity_type: str | None, virtual: bool
+) -> None:
+    assert is_virtual(activity_type) is virtual
 
 
 def test_every_type_the_fitness_rule_names_is_strength_and_stays_another_sport() -> None:

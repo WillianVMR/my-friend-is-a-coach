@@ -234,15 +234,26 @@ run. The time leaves out a stop at the foot or at the top, and counts a pause on
 **Flagged** means here what it means for a repeat. Nothing is judged: the application does not
 say whether a climb went well. When the road has no such climb, one sentence says so.
 
-**The route of a workout outdoors.** Press **Show the route** under the charts to see the line
-you followed, with north at the top, where you started and finished, and the climbs as thicker,
-darker stretches. A dot on it is the moment shown in the charts: move along a chart and the dot
-moves, or move along the line and the charts follow. It is the shape of your route and nothing more:
-there is no map behind it, and nothing says where it is. The application asks Intervals.icu for
-it when you press, and keeps neither your positions nor the shape.
+**The route of a workout outdoors, or on a virtual road.** Press **Show the route** under the charts to see the line
+you followed on a map, with north at the top, where you started and finished, and the climbs as
+thicker, darker stretches. A dot on it is the moment shown in the charts: move along a chart and the
+dot moves, or move the mouse along the line, or tap it, and the charts follow.
 
-Only a workout that came through Intervals.icu has the button, as one your watch sent there. A
-workout indoors or in a pool, and a file you uploaded, have none. If the recording holds no
+Zoom with the two buttons, with two fingers or with a double click, and drag to move the map. The
+mouse wheel zooms after you click on the map; before that it scrolls the page. On a phone, scroll the
+page with the strip beside the map. If the map cannot be loaded you see the line alone, and
+reloading the page may bring the map.
+
+The application asks Intervals.icu for your positions when you press. They go to your own browser and
+are not kept. The map's pictures come from OpenStreetMap, which sees the area shown, and only once you
+have pressed.
+
+A ride or a run on a virtual road, such as one on Zwift, has the button too. The line is then the
+road of that world, with no map, and a sentence under it says that it is not where you were. It shows no
+climbs when the workout is recorded as indoors.
+
+Only a workout that came through Intervals.icu has the button, as one your watch or Zwift sent
+there. Any other workout indoors, one in a pool, and a file you uploaded, have none. If the recording holds no
 positions, or Intervals.icu cannot be reached, one sentence says so.
 
 ## Steady work

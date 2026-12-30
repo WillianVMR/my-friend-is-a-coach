@@ -129,7 +129,7 @@ step D2 each brings in its own training with an Intervals.icu key of its own.
 | D23 | App languages | English, Brazilian Portuguese (`pt`) and one neutral Spanish (`es`). The language belongs to the account and is chosen in Settings. The server works in English inside and words its sentences as they leave, in the language the request asks for. Built in steps, and the three are offered since step 14 (2026-12-29, below). Decided by the athlete on 2026-12-22 | One place words a sentence, and nothing that compares, stores or computes depends on a language |
 | D24 | Nutrition | In, narrowly: grams of carbohydrate an hour for a planned session, from a table by its length and intensity (9.9, 10.7), and later a log of what was taken and how the gut felt. Out for good: calories, energy balance and energy availability; deficits and weight goals; a food diary, meals and daily carbohydrate; carbohydrate burned; fasted or "train low" prompts. Out for now, each a later decision of its own: fluid and a sweat test, sodium, caffeine, the race day's fuel, raising a target from what a log shows, strength. Decided by the athlete on 2026-12-29 | The published guidance goes by a session's length and intensity, which the plan already holds |
 | D25 | Strength | A log of what was done and nothing more: a strength session is told apart from the other sports in Statistics' weekly volume, with its own color, hours and load (4.3). No strength session is planned, judged or published, and there is no exercise builder. No load, fitness, plan or rule changes. Decided by the athlete on 2026-12-29 | The training done is shown whole at little cost. A plan of strength would need rules for where it may stand beside the key sessions, with sources and a plan of its own, and exercise builders are done well elsewhere |
-| D26 | Positions | Passed through, never stored. When the athlete asks for the route of one activity, the server asks Intervals.icu for that activity's positions, turns them into a shape, answers and forgets: nothing of them reaches the database, its backups or a log. What leaves the server is that shape, in whole metres from the route's own corner, and never a coordinate, nor where the corner is. Decided by the athlete on 2026-12-29, before the route was built (4.1, 16, 17) | Positions show where the athlete lives and trains. A plain line of the route needs none of them kept, and names no place |
+| D26 | Positions | Passed through, never stored. When the athlete asks for the route of one activity, the server asks Intervals.icu for that activity's positions, turns them into one place for each point of the charts, answers and forgets: nothing of them reaches the database, its backups or a log, and the coach is given none. The places go to the athlete's own browser alone: as metres, which draw a line with no map, and since 2026-12-30, for a workout outdoors, as latitudes and longitudes, which put the line on a map. The map's pictures come from OpenStreetMap, which sees which area is looked at, and only after the press of "Show the route". A virtual road has no map, and its places leave as metres alone. Decided by the athlete on 2026-12-29, before the route was built, with no coordinate leaving the server; changed by the athlete on 2026-12-30 to a map that can be moved (4.1, 5.2, 16, 17) | Positions show where the athlete lives and trains, so none is kept. A line alone does not say where the workout was, and the athlete asked for a map: any map needs the positions in the browser, and lets the map's service see the area |
 
 **D1 and D2 since step C4 of the coach** (2026-12-11). The athlete wrote "If the AI is
 limited to create sessions based on code, its a useless platform for serious
@@ -1794,30 +1794,52 @@ panel over the month, and the Calendar stays marked in the navigation.
       time."; and "The gradient at a point is read over a stretch of 100 m of road with the
       point in its middle." The metres are the server's. Near the two ends of the road the point
       is not in the middle (13.1, R630).
-  - **The route** (step P4b of the page of an activity, 17; 2026-12-29; D26) is a line of the
-    workout's own shape, under "Show as table" and before the repeats. Nothing of it is asked
+  - **The route** (step P4b of the page of an activity, 17; 2026-12-29; D26) is the line of the
+    workout, on a map since 2026-12-30, under "Show as table" and before the repeats. Nothing of it is asked
     for until the athlete presses **"Show the route"**, which stands only where the server
-    offers it (`route_offered`, 16): a drawn recording that came from Intervals.icu, outdoors,
-    not in a pool, with a distance. Whether the workout has positions is not known before the
-    press.
+    offers it (`route_offered`, 16): a drawn recording that came from Intervals.icu, outdoors
+    and not in a pool, or on a virtual road such as Zwift's, with a distance. Whether the
+    workout has positions is not known before the press.
     - **While it is asked** the button says "Asking Intervals.icu for the route…". Then the
       heading "Route" stands in the button's place, with the focus on it, over what came.
-    - **The picture** is one line in one color, with north at the top and a metre as long to
-      the east as to the north. It breaks where the route has no position, and is not joined
-      across. The start is a ring and the finish a square, each with its name beside it; the
-      climbs are thicker, darker stretches of the line. There is no map behind it, and no
-      coordinate reaches the browser.
+    - **The map** (since 2026-12-30) is under the line of a workout outdoors: OpenStreetMap's,
+      with north at the top, and the whole route in the frame at first. The line is in one color
+      with a light edge. It breaks where the route has no position, and is not joined across. The
+      start is a ring and the finish a square, each with its name beside it; the climbs are
+      thicker, darker stretches of the line. "© OpenStreetMap contributors" stands on the map,
+      a link to <https://www.openstreetmap.org/copyright>.
+    - **It moves**: it zooms by its two buttons, "Zoom in" and "Zoom out", by a pinch and by a
+      double click, and is dragged with the mouse or a finger. The page still scrolls past it: the
+      wheel zooms only after a click on the map, until the mouse leaves it, and on a phone the map
+      leaves a strip beside it. From the keyboard, with the focus on it, the arrows move it and
+      + and - zoom it.
+    - **When the map's code cannot come**, as on a page older than the last deploy, which asks for
+      a file that is gone, the line stands alone under one sentence: "The map could not be loaded,
+      so this is the line alone; reloading the page may bring it." When only OpenStreetMap's
+      pictures do not come, the line stands on the empty frame. While the code is on its way the
+      page says "Loading the map…".
+    - **The line alone** is the picture of a virtual road, whose world has no map here, and of a
+      map that could not come: one line in one color, with north at the top and a metre as long to
+      the east as to the north, with the same marks, and nothing that says where it is.
     - **A dot is the moment shown in the charts**, both ways: it follows the charts, and a
-      mouse or a finger on the picture chooses the moment nearest to it. Where the road is
+      mouse or a finger on the line alone chooses the moment nearest to it. On the map, where the
+      pointer also drags, a mouse chooses as it passes within 40 pixels of the line with no
+      button down, and a finger chooses with a tap there; a drag moves the map and chooses
+      nothing. The keyboard chooses on the charts. Where the road is
       passed twice it takes the pass nearest the moment already shown, so the pointer stays on
       the way it is on. The dot and the climbs are there only when the server says that the
       line is on the charts' points (`shares_the_points`, 16); without that the line stands
       alone.
-    - **The notes** under it: "The line is the shape of the route, with north at the top.
-      There is no map under it, and nothing here says where it is."; with a dot, "The dot is
-      the moment shown in the charts."; and with a climb, "The thicker, darker stretches of the
-      line are the climbs." A screen reader has the picture said as one sentence: that it is
-      the shape of the route, north at the top, with what is marked.
+    - **The notes** under the map: "The map's pictures come from OpenStreetMap, which sees the area
+      shown. Your positions are not kept." Under the line alone, in its place: "The line is the
+      shape of the route, with north at the top. There is no map under it, and nothing here says
+      where it is."; on a virtual road
+      (`virtual`, 16), since 2026-12-30, "The road is a virtual one, such as Zwift's, so it is
+      not where you were."; with a dot, "The dot is the moment shown in the charts."; and with a
+      climb, "The thicker, darker stretches of the line are the climbs." A screen reader
+      has the line alone said as one sentence: that it is the shape of the route, north at the
+      top, with what is marked. The map is a group with a name of the same kind, "The route on a
+      map, with the start, the finish and 1 climb marked."
     - **With no positions** the server's sentence stands under the heading: "This recording
       holds no positions, so there is no route to draw." When Intervals.icu fails, its fixed
       sentence stands there with "Try again". The rest of the page is as it was, and nothing
@@ -4832,7 +4854,7 @@ flowchart LR
 | Backend | Python 3.14, FastAPI on uvicorn, Pydantic and pydantic-settings, SQLAlchemy 2 (synchronous) with psycopg 3, Alembic, argon2-cffi, cryptography, httpx2, PyYAML, anthropic, fitdecode |
 | Backend tooling | uv, Ruff (lint and format), mypy (strict) with types-PyYAML |
 | Tests | pytest, Hypothesis (property-based tests); database tests run against a real PostgreSQL |
-| Frontend | TypeScript, React, Vite, React Router; data fetching with TanStack Query; charts drawn as our own SVG with d3-scale, d3-shape and d3-array |
+| Frontend | TypeScript, React, Vite, React Router; data fetching with TanStack Query; charts drawn as our own SVG with d3-scale, d3-shape and d3-array; the map of a route with Leaflet |
 | Frontend tooling | pnpm, oxlint, Prettier, tsc, Vitest with Testing Library |
 | Database | PostgreSQL |
 | Local development | Docker Compose: PostgreSQL, backend with reload, frontend dev server |
@@ -4927,6 +4949,29 @@ chart of lines can also run over the metres of a road, off unless asked too: its
 whose caller gives no `formatTick` keeps d3's own ticks in English, and writes them with the same
 decimals and the language's marks in Portuguese and Spanish (`formatDefaultTick` in
 `frontend/src/format.ts`, 17).
+
+**The map** (chosen by the athlete on 2026-12-30, D26). The route of a workout outdoors is drawn
+on OpenStreetMap's tiles by Leaflet 1.9.4, its newest stable release, with `@types/leaflet` as a
+development dependency (MIT), which brings `@types/geojson` (MIT). Leaflet has the BSD 2-Clause
+licence and needs no other package. It does what our own code would be long at: tiles, a drag, a
+pinch and a zoom, on a mouse, a finger and a keyboard. The map is free and asks for no key.
+
+- **Only at the press.** `src/pages/calendar/RouteMap.tsx` alone imports Leaflet, and is itself
+  loaded by `import()` once there is a route to put on a map. By `pnpm build` it is a file of
+  44.9 kB and styles of 6.8 kB, gzipped, that nobody else downloads. The application's own
+  file went from 294.4 to 296.1 kB, gzipped.
+- **OpenStreetMap's tile policy** (<https://operations.osmfoundation.org/policies/tiles/>, read on
+  2026-12-30): the one address `https://tile.openstreetmap.org/{z}/{x}/{y}.png`, in one constant
+  (`src/pages/calendar/tiles.ts`); the credit always on the map; no tile asked for but those on
+  the screen; the browser's cache left alone; no server of ours between. It refuses a request
+  with no `Referer`: the application sends no `Referrer-Policy` header, and each tile asks for the
+  browsers' own default by name, `strict-origin-when-cross-origin`, which tells OpenStreetMap the
+  application's origin and never the activity's address.
+- **Never from a test or the mock**: in those two modes the tiles are our own, a plain grid
+  (`tilesIn`).
+- **The licences' notices.** The built files carry no comment, so since the same day the build
+  writes the notice of every library in it to `licenses.md`, served beside them. Leaflet's
+  licence, as the others', asks that its notice go with each copy (R283).
 
 ### 5.3 Repository layout
 
@@ -5642,7 +5687,7 @@ safe to match on even if the database is rebuilt from scratch (R5).
 | `threshold` | sport, kind (ftp, threshold_pace, css, lthr, max_hr), value, source (manual, imported, estimated), valid_from, confirmed at | Versioned: one row per value the athlete confirmed, and rows are only ever added (3.1). The value that holds on a day is worked out from them: the latest `valid_from` not after it, and of several for one day the one confirmed last. Plans read the value that holds on the plan date. The table takes every kind named here; which can be confirmed is the application's to say: since step 2 of stage 3 the seven of 3.1, the bike's FTP, LTHR and maximum heart rate, the run's threshold pace, LTHR and maximum heart rate, and the swim's CSS, with no migration; since step 4 of stage 3 nine, the swim's LTHR and maximum heart rate added, again with no change to the table. `value` is in the unit of its kind: watts for an FTP, beats per minute for a heart rate, whole seconds per kilometre for a threshold pace, and seconds per 100 m for a CSS, whole or half (decided by the athlete on 2026-12-06, step 2 of stage 3) |
 | `benchmark_series` | athlete, the benchmark's id in its file (`benchmark_id`), the FTP it was started with in whole watts (`ftp`), the watts of the ride's steady part on it (`steady_w`), the hash of the ride as it was that day (`ride_sha256`), its first day (`started_on`) and its last (`ended_on`, empty while it runs) | One row for each series of the benchmark ride the athlete started (10.8). Migration 0050 (step B2 of the benchmark rides, 2026-12-29), empty; no other table changed, and the downgrade drops it. Written by `app/athlete/benchmark_series.py` alone: a row is added when a series starts and given its last day when it ends, and nothing else of it is changed or deleted. `steady_w` is worked out once, as the series starts. The table holds that the FTP and the watts are above 0 (`ck_benchmark_series_ftp`, `ck_benchmark_series_steady_w`), that a series does not end before it starts (`ck_benchmark_series_ended_on`) and that an athlete has one series running at most for a benchmark (`uq_benchmark_series_open`, a unique index over the rows with no last day). No planned session points at its series. Deleting the athlete deletes it |
 | `activity` | where it came from (`origin`: `intervals`, `file` or `garmin`), its Intervals.icu id (`intervals_id`) or, for one from elsewhere, its own (`origin_id`), sport (bike, run, swim, other) and Intervals.icu's finer type, start time, local date, durations, distance, average power, average HR, indoor flag, measured-power flag, source, device, raw payload, deleted-at, when its streams were read and why a request for them was refused, when a pool swim's laps were read and why a request for them was refused, and the pool's length (`laps_fetched_at`, `laps_error`, `pool_length_m`, migration 0038, step A3 of stage 5), duplicate group, canonical flag. Intervals.icu's own normalized power and load, and the FTP it used, are kept in `intervals_` columns, and since migration 0018 (step 3 of stage 3) the threshold pace it used and its load from pace (`intervals_threshold_pace`, `intervals_pace_load`). Our own normalized power sits next to them, with the version of the formulas that produced it, and our own load with the FTP it was worked out with and whose that FTP was (`load_ftp`, `load_ftp_source`: `ours` or `intervals`), or for a run or a swim the threshold pace and whose it was (`load_pace`, `load_pace_source`), or for a heart-rate load the LTHR, maximum and resting heart rate and whose the first two were (`load_lthr`, `load_max_hr`, `load_rest_hr`, `load_hr_source`). Since migration 0020 (step 4 of stage 3) Intervals.icu's heart-rate load and the LTHR, maximum and resting heart rate it recorded (`intervals_hr_load`, `intervals_lthr`, `intervals_max_hr`, `intervals_resting_hr`), and the time at each heart rate (`hr_time`). Since migration 0046 (pull request B of the Statistics lane) the time at each power of a ride and at each speed of a run (`power_time`, `speed_time`). Since migration 0048 (pull request 2 of the heat and altitude log) the average temperature by the device and by the weather record, in °C, and the mean altitude, in metres (`average_temp`, `average_weather_temp`, `average_altitude`) | Our normalized power is computed from the stored streams (section 8). Our load is derived: it follows from the stored normalized power, the moving time and the FTP of the activity's day, is rebuilt whole and written only where it differs (8.5, 8.9). The FTP and whose it was are set with it by the same rebuild, and are both empty when there is no load of ours. A run's or a swim's load follows instead from the moving time, the distance and the threshold pace of its day (8.5), and `load_pace`, in seconds per kilometre for a run and per 100 m for a swim, and `load_pace_source`, `ours` or `intervals`, are set with it in the same way. Migration 0018 (step 3 of stage 3, 2026-12-07) added the four columns: `intervals_threshold_pace`, a speed in metres per second as Intervals.icu sends it, and `intervals_pace_load` were filled from the stored payload where it holds them as JSON numbers, and the sync keeps them the same way, so the first sync after the migration writes nothing; `load_pace` and `load_pace_source` started empty. The table holds that `load_pace_source` is one of the two words (`ck_activity_load_pace_source`), that the two are set together (`ck_activity_load_pace_with_source`), that `load_pace` is above zero (`ck_activity_load_pace`), and that no row holds both `load_pace` and `load_ftp` (`ck_activity_load_pace_or_ftp`). Migration 0020 (`0020_activity_heart_rate_load`, step 4 of stage 3, 2026-12-07) added nine columns: `intervals_hr_load`, `intervals_lthr`, `intervals_max_hr` and `intervals_resting_hr`, doubles filled from the stored payload's `hr_load`, `lthr`, `athlete_max_hr` and `icu_resting_hr` where it holds them as JSON numbers, as they were sent, and kept by the sync the same way, so the first sync after the migration writes nothing (7.1); `hr_time`, bytes, empty until the pass that computes our numbers fills it (8.9); and `load_lthr`, `load_max_hr`, `load_rest_hr` (doubles, beats per minute) and `load_hr_source` (`ours` or `intervals`), empty until the rebuild of the loads sets them. A heart-rate load's resting heart rate is always the wellness record's of the day, so `load_hr_source` says whose the LTHR and the maximum were. `hr_time` holds the seconds spent at each whole heart rate, item b being the seconds at b beats a minute, from 0 to the highest heart rate with time, packed as a channel is (little-endian float64 compressed with zlib, `encode_hr_time`); an activity whose heart-rate stream has no sample that counts holds the empty list, which is not empty: empty means not worked out yet, or no time and heart-rate stream. The table holds that `load_hr_source` is one of the two words (`ck_activity_load_hr_source`), that the four are set together (`ck_activity_load_hr_with_source`), that the resting heart rate is above zero, below the LTHR, and the LTHR below the maximum (`ck_activity_load_hr_order`), and that no row holds `load_hr_source` beside `load_ftp` (`ck_activity_load_hr_or_ftp`) or beside `load_pace` (`ck_activity_load_hr_or_pace`); the columns' names and the checks, their form and their names are rulings of step 4 of stage 3, the columns themselves decided by the athlete with the step's plan. Migration 0037 (`0037_activity_grade`, step A1 of stage 5, 2026-12-18) added two doubles, nullable: `intervals_gap`, Intervals.icu's grade-adjusted pace of the activity, its `gap` field, filled from the stored payload where it holds a JSON number, as it was sent, and kept by the sync the same way, so the first sync after the migration writes nothing; its unit is not known (7.1, **Verify**) and the number is kept as it comes; and `grade_factor`, ours, empty until the pass that computes our numbers fills it for a run that is not indoors and has a time, a distance and an altitude stream (8.3, 8.9). No load reads either yet. Its downgrade drops the two columns, the payload still holding every `gap`. `dedup_group_id` is shared by the copies of one workout and `is_canonical` marks the one that counts (7.3); an activity counts when it is canonical and not deleted. Migration 0044 (`0044_activity_origin`, step G4 of the Garmin connection, 2026-12-23) added `origin`, whose default is `intervals`, so every activity stored before is Intervals.icu's and the version of the code before it can still store one; added `origin_id`; and let `intervals_id` be null. An upload's `origin_id` is the SHA-256 of the unpacked FIT, a colon and the recording's place in the file, from 1 (7.7). The table holds that `origin` is one of its words, three since migration 0045 (`ck_activity_origin`), that an activity of Intervals.icu has an `intervals_id` and any other none (`ck_activity_origin_intervals_id`), that any other has an `origin_id` and an activity of Intervals.icu none (`ck_activity_origin_origin_id`), and that an athlete has one `origin_id` of an origin once (`uq_activity_athlete_id_origin_origin_id`). Its downgrade is refused by the database while an upload is stored. An upload's `raw` holds one thing, `created`, when it was stored; its `intervals_` columns, name, source and external id are empty. Migration 0045 (`0045_garmin_origin`, step G5 of the Garmin connection, 2026-12-23) let `origin` be `garmin` too, with no row changed (7.8). The `origin_id` of a workout from Garmin is its number at Garmin, a colon and the recording's place in the file, from 1; the rest of its row is as an upload's. The downgrade of 0045 is refused by the database while one is stored, hidden or not. Migration 0046 (`0046_activity_zone_times`, pull request B of the Statistics lane, 2026-12-23) added `power_time` and `speed_time`, bytes, nullable, empty until the pass that computes our numbers fills them (8.1, 8.9): the first for a ride with measured power that has a time and a power stream, the second for a run that has a time and a speed stream. `power_time` holds the seconds at each whole watt, item w being the seconds at w watts; `speed_time` the seconds at each hundredth of a metre per second, item b being the seconds at b × 0.01 m/s. Each runs from 0 to the highest value with time and is packed as a channel is (`encode_samples`); as with `hr_time`, the empty list means worked out and no time that counts, and empty means not worked out yet or nothing to work it out from. Neither holds a threshold. Since pull request C of the lane (2026-12-28) `GET /stats/distribution` reads both, and nothing else does (8.1, 16). Its downgrade drops the two columns, which the pass can work out again from the streams. Migration 0048 (`0048_activity_conditions`, pull request 2 of the heat and altitude log, 2026-12-29) added three doubles, nullable, never rounded when stored: `average_temp`, `average_weather_temp` and `average_altitude`, filled from the stored payload where it holds each as a JSON number, as it was sent, and kept by the sync the same way, so the first sync after the migration writes nothing (7.1). For an activity read from a file the first is the file's own and the third the mean of its altitude readings (7.6), and the weather's stays empty. One stored from a file before the migration has none of the three (R749). No number of ours is worked out from them, so a changed one makes no activity due again. Its downgrade drops the three: the payload still holds those of Intervals.icu, and those of a file are lost |
-| `activity_stream` | activity, channel (time, power, heart rate, cadence, speed, distance, altitude), sample count, compressed array | One row per activity and channel. The array is little-endian float64 compressed with zlib; a missing sample is NaN, so every channel is as long as `time`. `time` is stored because sampling is uneven (7.1). Altitude is kept for the run model (8.3). Positions, torque and temperature are not stored. Positions show where the athlete lives and trains: the page of an activity draws its route from positions asked for at the athlete's press, and no table holds them nor the shape made of them (D26, 4.1, 16) |
+| `activity_stream` | activity, channel (time, power, heart rate, cadence, speed, distance, altitude), sample count, compressed array | One row per activity and channel. The array is little-endian float64 compressed with zlib; a missing sample is NaN, so every channel is as long as `time`. `time` is stored because sampling is uneven (7.1). Altitude is kept for the run model (8.3). Positions, torque and temperature are not stored. Positions show where the athlete lives and trains: the page of an activity draws its route from positions asked for at the athlete's press, and no table holds them nor the line made of them (D26, 4.1, 16) |
 | `activity_lap` | activity, position (from 0), kind (work, recovery, other), distance in metres, moving and elapsed seconds, first and last sample | A pool swim's intervals as Intervals.icu draws them, its sets and its rests (7.1), one row per interval in the swim's order, unique with the activity. Migration 0038, step A3 of stage 5. Intervals.icu's `WORK` and `RECOVERY` are stored as `work` and `recovery`, anything else as `other`; a value it did not give is stored empty. Written only by the pass of the laps (7.2), whole: the same laps write nothing, laps that differ replace the swim's rows. Since step A4 of stage 5 the CSS proposed from laps reads them (8.4). Since step G4 of the Garmin connection the laps of an uploaded pool swim are stored here too, with the upload, and the CSS does not read those (7.7) |
 | `activity_curve` | activity, kind (power, pace), durations, best values | Mean-maximal curve per activity. Kinds stored: `power` (8.2); since step A2 of stage 5, `run_distance` and `run_distance_flat`, a run's furthest distance in metres in each duration from 3 to 30 minutes, as recorded and flat-equivalent (8.3). `kind` is free text held by no constraint, so the step added no migration |
 | `activity_flag` | activity, kind (power_spike, hr_dropout, gap), start and end in seconds from the start of the recording | A stretch of the recording that a stream check does not trust (7.4). A stretch is flagged once for each kind. Derived from the stored streams: written only by the pass that computes our numbers (8.9), and only where it differs |
@@ -5918,7 +5963,8 @@ nothing of such pairs; the second run, after 2026-12-31, will (R801).
 (`get_activity_positions` in `app/ingestion/intervals.py`), and the only one in the application:
 one call at each press of "Show the route", for that activity alone, and never at a sync, at
 the opening of a page or by a job. It takes positions in both shapes, `data` as the latitudes
-(R797), and stores nothing of them.
+(R797), and stores nothing of them. Since 2026-12-30 it hands the place of each point of the charts
+to the browser that asked, for a workout outdoors (D26, 16).
 
 The check and both probes take `--env-file PATH`, so that they can be run where there is no
 `.env`. With it the key is read as the command of 14.2 reads its own: `INTERVALS_API_KEY`
@@ -20910,7 +20956,7 @@ error." A test over the application's own catalogs holds it
 | Plan | `GET /plan` (what Generate would make now, what is missing, and the newest plan), `POST /plan/generate`, `GET /plan/weeks?from=&to=` (the weeks generated). Built in step 11 of stage 2. `GET /plan/sessions/{id}` (one planned session, its steps and its workout text), built in step 12. `GET /plan/brief?week_start=` (what a brief of the week Generate makes may hold, and what the methodology fills), built in the week brief of stage 3 |
 | Sessions | `GET /sessions/{id}`. Not built: one planned session is read at `GET /plan/sessions/{id}` (Plan) |
 | Commands | `POST /commands/preview` (the week before and after a list of commands, and the token; writes nothing), `POST /commands/apply` (stores the change), `GET /commands/options?week_start=` (what an edit of a generated week may hold now; writes nothing), `GET /changes?week_start=` (the history of a generated week; writes nothing). The first two are built in step 11 of stage 3, the options in step 12, the history in step 13. A revert is the eleventh command, `revert_change`, sent through the preview and the apply: the `POST /changes/{id}/revert` once listed here is not built and will not be, since a revert is a command like the others and gets the same preview, token and stored change (a ruling approved with the plan of step 13 of stage 3). Since step 14 of stage 3 "Make again" and "Apply thresholds" are the commands `regenerate_week` and `apply_threshold`, through the same two routes, with no route of their own |
-| Activities | `GET /activities/{id}` (the detail of one activity), `POST /activities/{id}/dedup` (the athlete's word on its copies). Since 2026-12-23, `GET /activities/{id}/recording` (what was recorded of it, thinned for its charts, since 2026-12-28 the planned work found on it, and since 2026-12-29 the climbs of its road and the gradient at each point; writes nothing). Since step P4b of that page, `GET /activities/{id}/route` (the line of its route as a shape with no place; asks Intervals.icu each time and writes nothing). Since 2026-12-29, `GET /activities/{id}/steady` (how far power over heart rate fell in a steady ride on the trainer; writes nothing). Since step G4 of the Garmin connection, `POST /activities/files` (store what a FIT file recorded, 7.7) and `DELETE /activities/{id}` (remove an upload; since step G5 also hide a workout from Garmin, 7.8). Since 2026-12-29, `GET`, `PUT` and `DELETE /activities/{id}/check-in` (how the athlete said the workout went and, since step F2, what they took during it: read it, keep an answer, remove it), and `PUT /activities/{id}/conditions` (keep what the athlete says of its conditions: hot, at altitude, a temperature). A list of activities is what `GET /calendar` gives |
+| Activities | `GET /activities/{id}` (the detail of one activity), `POST /activities/{id}/dedup` (the athlete's word on its copies). Since 2026-12-23, `GET /activities/{id}/recording` (what was recorded of it, thinned for its charts, since 2026-12-28 the planned work found on it, and since 2026-12-29 the climbs of its road and the gradient at each point; writes nothing). Since step P4b of that page, `GET /activities/{id}/route` (the line of its route, in metres and, outdoors, in degrees for a map; asks Intervals.icu each time and writes nothing). Since 2026-12-29, `GET /activities/{id}/steady` (how far power over heart rate fell in a steady ride on the trainer; writes nothing). Since step G4 of the Garmin connection, `POST /activities/files` (store what a FIT file recorded, 7.7) and `DELETE /activities/{id}` (remove an upload; since step G5 also hide a workout from Garmin, 7.8). Since 2026-12-29, `GET`, `PUT` and `DELETE /activities/{id}/check-in` (how the athlete said the workout went and, since step F2, what they took during it: read it, keep an answer, remove it), and `PUT /activities/{id}/conditions` (keep what the athlete says of its conditions: hot, at altitude, a temperature). A list of activities is what `GET /calendar` gives |
 | Calendar | `GET /calendar?from=&to=` (planned, completed, matches, week summaries; since step 12 of stage 2 the planned sessions and the completed activities, and week summaries of both sides; the matches since step 2 of stage 4; readiness on today since step 4 of stage 4) |
 | Statistics | `GET /stats/load?sport=&from=&to=` (one series of daily load, fitness, fatigue, form and ramp), `/stats/power-curve` (the best power per duration over three periods, and since 2026-12-29 the critical power of the last 90 days), `/stats/pace-curve` (the outdoor runs' best pace per duration over the same periods, hill-corrected and as recorded, and the critical speed of the last 90 days, built on 2026-12-29, 17), `/stats/thresholds` (not built: since step 5 of stage 3 the screen's thresholds over time read `GET /athlete/thresholds`, 4.3), `/stats/volume?weeks=` (the hours and load of each week by sport, beside what was planned) and `/stats/compliance?weeks=` (the planned sessions of each week counted by the class the matching gives them), both built on 2026-12-23 (17), with `weeks` from 1 to 52, 12 when not said, `/stats/benchmarks` (the benchmark rides done, each on the line of its series or with why it is not; takes nothing, built on 2026-12-29 in step B3 of the benchmark rides, 17), `/stats/distribution?weeks=` (the time done in each zone in each week, counted in two ways, beside the planned time and the aim, built on 2026-12-28, 17, with the same `weeks`), `/stats/wellness?days=` (HRV, resting heart rate and sleep on each day, with the lines readiness judges them by, built on 2026-12-28, 17, with `days` from 1 to 366, 90 when not said), `/stats/conditions?weeks=` (the workouts marked hot or at altitude, with the athlete's two numbers and two counts, built on 2026-12-29, 17, with the same `weeks` as `/stats/volume`), `/stats/data-check` (days and rides, from stored data, with loads worked out with Intervals.icu's FTP when read, and `rides_on_another_ftp`, 8.8; since step 3 of stage 3 also `runs_and_swims`: the tolerance, `runs` and `swims` each as compared and agreeing, `on_another_threshold`, and every run and swim compared, newest first, with its day, name, Intervals.icu id, sport, our load on Intervals.icu's threshold, `intervals_pace_load`, the difference and whether it agrees, and no `met`, 8.8; since step 4 of stage 3 also `heart_rate`: `weighting_set`, the tolerance, `rides_with_power`, `outdoor_rides`, `runs`, `swims` and `others` each as compared and agreeing, `on_other_heart_rates`, and every activity compared, newest first, with its day, name, Intervals.icu id, group, our heart-rate load on Intervals.icu's heart rates, `intervals_hr_load`, the difference and whether it agrees, and no `met`; with no weighting set the counts are none and the list is empty, and the weighting itself is never in it, 8.8; since step A1 of stage 5 also `grade_adjusted_pace`: `pace_tolerance_share`, `load_tolerance_share`, `load_tolerance_points`, `paces`, `loads_on_recorded_distance` and `loads_on_graded_distance` each as compared and agreeing, and every run compared, newest first, with its day, name, Intervals.icu id, `grade_factor`, `grade_adjusted_pace`, `intervals_grade_adjusted_pace`, `pace_difference` and `pace_agrees` (null without a `gap`), `intervals_pace_load`, and each load of ours with whether it agrees (null without a load from pace), and no `met`, 8.8), `/stats/data-check/power-curve` (asks Intervals.icu; since 2026-12-22 the screen asks this route and `/stats/data-check` only once its group of data checks is opened, 4.3; 409, 502 or 503 when it cannot; it also lists the rides set aside for flagged power, 8.8) |
 | Intervals.icu key | `GET /intervals/connection`, `PUT /intervals/key`, `DELETE /intervals/key` (step D2 of stage 5; the session's account's, below) |
@@ -21183,11 +21229,14 @@ Since step P4b of the page of an activity (2026-12-29) the answer has one field 
 `route_offered`: whether the page offers to ask for the route (below). It is true only for a
 drawn recording of an activity from Intervals.icu that is not indoors, is no swim in a pool and
 has a stored distance above 0; an activity that does not say whether it was indoors counts as
-outdoors, as for its climbs. It is decided from stored columns, so it does not say that
+outdoors, as for its climbs. Since 2026-12-30 it is true indoors too for a workout on a virtual
+road, one whose type starts with `Virtual` (`is_virtual` in `app/ingestion/sport.py`), such as
+a Zwift ride; nothing else that being indoors decides changes for it, so it has no altitude, no
+gradient and no climbs. It is decided from stored columns, so it does not say that
 there are positions.
 
 **`GET /activities/{id}/route`** (step P4b of the page of an activity, 2026-12-29; 4.1, D26)
-answers the line of one activity's route as a shape, or why there is none. It asks
+answers the line of one activity's route, or why there is none. It asks
 Intervals.icu for the activity's times and positions at each call (7.1), and is the one route
 that does. It writes nothing, logs nothing of the answer, keeps nothing of it, and holds no
 database connection while Intervals.icu is asked. It is held to the session's athlete, asks with
@@ -21200,7 +21249,7 @@ set aside is found, and drawn.
   | `state` | When | Sentence |
   |---|---|---|
   | `not_from_intervals` | An upload or a workout from Garmin (7.7, 7.8) | "This recording did not come from Intervals.icu, so it has no route." |
-  | `indoors` | Its `indoor` is true, or it is a swim in a pool | "This workout was indoors, so it has no route." |
+  | `indoors` | Its `indoor` is true and its type does not start with `Virtual`, or it is a swim in a pool | "This workout was indoors, so it has no route." |
   | `none` | What came holds no line: no positions, positions in a shape nobody described or not as many as the times, or fewer than two that are a fix | "This recording holds no positions, so there is no route to draw." |
   | `drawn` | Anything else | |
 
@@ -21209,6 +21258,10 @@ set aside is found, and drawn.
 - `east_m` and `north_m`: one a point, whole metres east and north of the route's own most
   western and most southern place, so never below 0; both null at a point with no fix. A point
   takes the last fix inside it. Both are empty unless drawn.
+- `latitude_deg` and `longitude_deg` (since 2026-12-30, D26): the same fix of each point in
+  degrees, to 5 decimals, about a metre, for the line on a map; both null at the same points. A
+  longitude goes past 180 on a route across that meridian, so that the line stays in one piece.
+  The two lists are null on a virtual road, whose world has no map here, and unless drawn.
 - `width_m` and `height_m`: whole metres from side to side and from bottom to top.
 - `first_point` and `last_point`: the first and the last point that hold a place, the start and
   the finish. These four are null unless drawn.
@@ -21218,6 +21271,8 @@ set aside is found, and drawn.
 - `climbs`: the climbs of the recording as `GET /activities/{id}/recording` gives them, each as
   the `first_point` and the `last_point` that hold its start and its top; an empty list for a
   road with none. Null unless the points are shared, and where no climb is looked for.
+- `virtual` (since 2026-12-30): whether the road is a virtual one, by the activity's
+  type (`is_virtual`), so that the page can say it. False unless drawn.
 
 **How a position becomes metres** (`app/adaptation/route_shape.py`, pure). A fix is two finite
 numbers, a latitude within plus or minus 90 and a longitude within plus or minus 180. A position
@@ -21228,8 +21283,9 @@ it and the cosine of the middle latitude, in radians (R805). A route across the 
 read as one piece. The rounding to whole metres comes last. Which of the two lists is the
 latitude is one constant, `POSITION_ORDER` in `app/api/route.py`, not confirmed yet (R797).
 
-**What never leaves:** the corner, the bounds, a centre, the middle latitude or a scale, since
-with one of them the metres could be turned back towards a place. A failure of Intervals.icu is
+**What leaves** is a place for each point, to the browser of the athlete who asked, and nothing
+finer: no other sample, no bounds and no centre. Of a virtual road no degree leaves, nor the
+corner of its metres. A failure of Intervals.icu is
 no state: it is the error and the fixed sentence of any call that asks it. No tool of the coach
 returns anything of it (15.3), which a test holds.
 
@@ -32295,6 +32351,46 @@ width, in the three languages.
   list is the latitude (R797). The athlete has not read the Portuguese or the Spanish (R810).
   `CLAUDE.md` is not changed by this step.
 
+**The route of a workout on a virtual road.** Built on 2026-12-30 on `route/zwift`, cut from
+`development`, on the athlete's word of that day: a Zwift ride has the same button, with a note
+that its road is virtual. Before it such a ride was answered `indoors`, unless its record did not
+say that it was. `no_route` lets through a type that starts with `Virtual` (`is_virtual` in
+`app/ingestion/sport.py`, which the probe of 7.1 reads too), the route's answer has the field
+`virtual` (16), and the page says one sentence more under the picture, in the three languages
+(4.1). No migration, no dependency, nothing stored, and no tool of the coach gains a field; D26
+holds as it was. Risks R883 to R885, and R806 brought up to date.
+
+- **Unchanged:** a workout indoors of any other type, a swim in a pool, an upload and a workout
+  from Garmin have no route; and a virtual ride indoors has no altitude, gradient, grade factor
+  or climb.
+- **The mock** draws a figure of eight for a virtual ride, at `/calendar/activity/key-ride` and
+  `steady-ride`; `key-swim`, in a pool, has no button. Looked at there in English at a wide screen
+  and at phone width.
+- **Not seen:** the route of a real Zwift ride (R883).
+
+**The map under the route.** Built on 2026-12-30 on `route/map`, cut from the branch of the virtual
+road, on the athlete's choice of that day between maps: one that can be moved, OpenStreetMap's, free
+and with no key. It changes D26 and picks 9.2 and 9.3 above: the route's points reach the athlete's
+own browser as coordinates, and OpenStreetMap sees the area looked at, only after the press. Still
+nothing is stored or logged, and the coach is given none of it. The answer gained `latitude_deg`
+and `longitude_deg` (16); the page draws them on a map (`src/pages/calendar/RouteMap.tsx`, 4.1); and
+the line alone stays for a virtual road and for a map that cannot come. One new library, Leaflet,
+with its types (5.2). No migration. Risks R891 to R900, and R797, R802 and R809 brought up to date.
+
+- **Defaults of the builder**, not the athlete's decisions: the map's height, the strip beside it on
+  a phone, the closest a short route starts at, how near the line a pointer chooses, that the wheel
+  is let go when the mouse leaves, and that the map does not follow the dot (R897, R898).
+- **Tests hold** that the degrees are of the same fix as the metres; that a virtual road has none;
+  that no table and no log keeps them, and no tool of the coach has a field of them; that the
+  application sends no `Referrer-Policy`; the address of the tiles, and that no test asks
+  OpenStreetMap for one; the credit; the dot both ways; that a drag chooses nothing; that the wheel is
+  the page's until a click; and the line alone when the map's code does not come.
+- **The mock** has the route in a made-up place in the open sea, on a grid it draws itself, and
+  `?route=no-tiles` for a map whose pictures do not come. Looked at there at 1280 and 375 pixels,
+  zoomed and dragged, and at 375 in the three languages: nothing went to another host.
+- **Seen so far:** the athlete saw one real route, of a run, as a line alone on 2026-12-30. No real
+  route has been seen on the map, nor a tile of OpenStreetMap's (R894).
+
 **Not built and not planned in detail:** the table for a session that is not key; and a link to
 the repeats from the page of the planned session.
 
@@ -33169,7 +33265,7 @@ here.
 | R280 | The chip in the box shows what the page showed when the workout was attached, and the server stores what it reads when the message is sent (4.6, 16). Found by the writer of the documents in attach a workout | A workout renamed or moved between the attach and the send shows one title or day in the box, and the message the running turn shows, and another once the stored turn replaces it | Open, harmless: the stored message is the truth, as the panel holds |
 | R281 | In the one real run of the check's question of the week under way, on 2026-12-15, the reply held a number the application did not give (15.5); which one is not known, since the check prints only yes or no. The number skips from R272: R273 to R280 are held by the next step's branch, built on this one. Found by the athlete's real-call run when the coach may change the week under way | The coach may state a number of its own when it changes a session, which the athlete sees with a warning beside the reply (15.4) | Open: the check printing the unsupported numbers' count or forms (they are the model's own text about made-up data), or the athlete's first real turns, would settle it |
 | R282 | The licence, PolyForm Noncommercial 1.0.0, is not an open-source licence (the README as the product's page, 17). Found when the licence was added | The code cannot be taken into open-source projects, nor into anything used for financial gain; the terms that some hosts and tools offer to "open source" projects do not apply to this repository; someone who reads "public" as "open source" may expect rights it does not give | By the athlete's choice (17). The README and `LICENSE.md` say "source available, free for noncommercial use", and nothing in the repository calls it open source. Open: whether a free tier this project uses (5.4) or a tool of its CI asks for an open-source licence was not looked at |
-| R283 | **Verify:** whether every dependency's licence allows shipping the project under PolyForm Noncommercial 1.0.0 was not checked (the README as the product's page, 17). The production image (5.4) bundles the backend's and the frontend's dependencies. Found when the licence was added | A dependency under terms that do not allow it, or that ask for a notice the image does not carry, would make a copy of the image shared by someone else break those terms | Open: list the licences of the backend's and the frontend's dependencies, and of what the image copies, and compare each with the licence and its notices |
+| R283 | **Verify:** whether every dependency's licence allows shipping the project under PolyForm Noncommercial 1.0.0 was not checked (the README as the product's page, 17). The production image (5.4) bundles the backend's and the frontend's dependencies. Found when the licence was added | A dependency under terms that do not allow it, or that ask for a notice the image does not carry, would make a copy of the image shared by someone else break those terms | Open. Since 2026-12-30 the frontend's build carries its libraries' notices in `licenses.md` (5.2); the backend's do not. Still to do: list the licences of the backend's and the frontend's dependencies, and of what the image copies, and compare each with the licence and its notices |
 | R284 | The README states what the application does and shows screenshots of it, and no test holds either to the application (the README as the product's page, 17). The application's own sentence "as the README explains" (4.4) depends on the page naming the coach's connection. Found when the page was written | A screen or a behaviour changes and the page or a screenshot goes on saying the old thing; the sentence of 4.4 points at a page that no longer explains it | Every claim of the page was taken from this document when it was written. The seven screenshots come from the mock by `frontend/scripts/screenshots.mjs` (`pnpm screenshots`), so they can be made again when a screen changes; they show the day they were made, since the mock follows the clock. The image of the methodology on Settings was left out, since the mock's methodologies have made-up names. Open: nothing reminds a step that changes a screen or a behaviour to look at the page |
 | R285 | Matching (13.1, step 1 of stage 4) is tested on made-up rides only, since the development copy of the data holds no planned session | A pair or a class that real recordings would get wrong is not seen by any test | Open: the first real evidence is the athlete's look at the Calendar once step 2 of stage 4 shows the pairs |
 | R286 | **Verify:** how a multisport recording reaches Intervals.icu, as one activity or as one per leg (13.1, step 1 of stage 4) | If one activity, of another type than the legs' sports, a brick's legs find nothing of their sport and read as missed | Open: look at a real brick recorded as one multisport activity once one is synced |

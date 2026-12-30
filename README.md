@@ -69,9 +69,10 @@ rate and altitude. When it carried out a key ride or run, the planned repeats st
 the charts, and a table says what you held in each against its target. On a ride or a
 run outdoors, the altitude is drawn over distance too, with the gradient, and each
 climb is listed with its length, height gained and time. Press **Show the route** and
-the route is drawn as a line, with no map behind it. Your positions are asked of
-Intervals.icu at that press: your browser gets only the shape, never a coordinate, and
-nothing of it is stored.
+the route is drawn on a map you can zoom and move. Your positions are asked of
+Intervals.icu at that press, go to your own browser and are not stored. The map's
+pictures come from OpenStreetMap, which sees the area you look at. A ride or a run on a
+virtual road such as Zwift's is drawn as a line, with no map.
 
 ![The recording of a long ride outdoors: power, heart rate and altitude over time, the altitude again over distance, the one climb shaded on both altitude charts, and a table with its length, height gained, gradient, time, heart rate and power](docs/images/activity-recording.png)
 
@@ -148,8 +149,8 @@ in the Garmin Connect calendar. Garmin's upload reaches about one week ahead. Ru
 swims, bricks and Google Calendar have not been checked yet, and a range of paces
 may show on some Garmin watches as a note rather than a target.
 
-Some of what is newest has not been checked in real use. Nobody has yet seen the route
-of a real workout drawn, a real FIT file uploaded, a workout fetched from Garmin or a
+Some of what is newest has not been checked in real use. One real route, of a run, has
+been seen, drawn as a line. Nobody has yet seen one on the map, a real FIT file uploaded, a workout fetched from Garmin or a
 benchmark ride on Zwift. The numbers behind Fuel and the benchmark ride are defaults,
 still marked as proposed. The Spanish and much of the Portuguese have not been read
 through by a person.
@@ -242,7 +243,7 @@ Then open <http://localhost:5174>.
 - **No strength plan.** Strength is logged and never planned.
 - **No calories.** Fuel is carbohydrate during a session and nothing more: no food
   diary, no deficit and no weight goal, now or later.
-- **No map.** A route is a line, and nothing on it says where it is.
+- **No map of virtual worlds.** The route of a ride on Zwift is a line alone.
 - **No Google Calendar of its own.** Google Calendar can subscribe to your Intervals.icu
   calendar instead.
 

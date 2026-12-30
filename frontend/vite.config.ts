@@ -14,6 +14,9 @@ export default defineConfig(({ mode }) => {
   const mock = mode === 'mock'
   return {
     plugins: [react(), ...(mock ? [mockBackend()] : [])],
+    // The notices of the libraries built in, which their licences ask to go
+    // with every copy: the minified files carry none. Served beside them.
+    build: { license: { fileName: 'licenses.md' } },
     server: {
       proxy: mock
         ? undefined
