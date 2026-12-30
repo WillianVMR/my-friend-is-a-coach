@@ -1208,6 +1208,26 @@ step of stage 3 a seventh, the double threshold days.
 Four screens behind a single login. Navigation is a top bar on desktop and a bottom
 bar on phones.
 
+**A new version is said, never forced** (2026-12-30). A tab left open goes on running the
+script it was loaded with, whatever was deployed since. On every screen behind the login the
+frame says "A new version is out." with a button, Reload, once it has seen one.
+
+- **How it is seen.** The build names the entry script by its content, and `/` names the one
+  served now. The page reads `/` past the browser's cache and compares that name with its own:
+  another name is another version. The backend has no part in it (D21).
+- **When it looks.** When somebody comes back to the tab, or gives its window the focus again,
+  and at most once in 10 minutes. Never on a timer: a request wakes the sleeping host (5.4).
+  Once a new version is seen it looks no more.
+- **What says nothing.** A look that fails, an answer that is not the application's page, and a
+  page with no such script, as in development and in the mock.
+- **Where it stands.** One line in the blank band above a screen's title, on a phone and wider,
+  so that it covers nothing and moves nothing when it comes. It is the first stop of the keyboard
+  after the header, and is announced politely. It scrolls away with the page. It has no way to be
+  dismissed, and the page never reloads by itself: something may be typed.
+
+The code is `frontend/src/api/version.ts` and `frontend/src/layout/NewVersion.tsx`; the risks are
+in [`risks/app-version.md`](risks/app-version.md).
+
 ### 4.1 Calendar
 
 **Purpose:** monitor training. Planned against completed, and the load picture.
@@ -32999,6 +33019,22 @@ invented. Risks R841 to R850, in `docs/risks/check-in.md`.
 - **Not done.** The mock was not looked at in a browser. The athlete has not read the Portuguese
   and the Spanish of the two sentences, and Spanish has no reader (R846). The lines of `CLAUDE.md`
   are owed at the lane's end, on the athlete's word.
+
+### A new version of the application
+
+A follow-up to the pass over the user experience of 2026-12-22, built on 2026-12-30 on
+`app/new-version`. That day the athlete said that something delivered in the afternoon was not
+appearing: their tab had been open since before the deploy, and a reload showed it. The frame now
+says that a new version is out, with a button that reloads (4). No backend change, no migration,
+no dependency. Risks R887 to R890, in [`risks/app-version.md`](risks/app-version.md).
+
+- **Checks.** The frontend's lint, format, types, whole suite and build passed. On a built page
+  served locally, the notice came after the build under it was exchanged for another, not before
+  ten minutes had passed since the last look, and Reload brought the new one. In the mock its
+  place was measured from 320 to 1280 px wide, in the three languages, over nothing and with
+  nothing overflowing, and it was looked at at 375 px and wide, the coach's panel open too.
+- **Not done.** Not seen in production, where it can first show at the second deploy that holds
+  it. The athlete has not read the Portuguese or the Spanish of its two texts (R890).
 
 ---
 

@@ -6,6 +6,7 @@ import styles from './AppShell.module.css'
 import { AskCoachContext, type AskCoach } from './coach/askCoach'
 import { CoachPanel, type AskedOfCoach } from './coach/CoachPanel'
 import { frameWords } from './frameWords'
+import { NewVersion } from './NewVersion'
 import { screens } from './screens'
 
 /**
@@ -93,6 +94,7 @@ export function AppShell() {
       </header>
       <div className={styles.body}>
         <main className={styles.main}>
+          <NewVersion />
           <AskCoachContext.Provider value={askCoach}>
             <Outlet />
           </AskCoachContext.Provider>

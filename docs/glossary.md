@@ -767,6 +767,7 @@ Rules for every translator.
 | Undo / Revert | "Undo" `P/planning/HistoryPart.tsx:181` | Desfazer / Reverter | Deshacer / Revertir | Two words on purpose: Undo is for the newest change. |
 | Save / Cancel / Close | "Save" `P/settings/EventForm.tsx:295` | Salvar / Cancelar / Fechar | Guardar / Cancelar / Cerrar |  |
 | The page starts again (when a language is saved) | "starts the page again" `P/settings/languageWords.ts:10` | A página recomeça | La página vuelve a empezar | **?** "Recarrega" / "se recarga" weighed: the page is not loaded again. |
+| A new version (of the application) is out / Reload | "A new version is out." `S/layout/frameWords.ts:15` | Saiu uma versão nova / Recarregar | Hay una versión nueva / Recargar | Here the page is loaded again, so "recarregar" is the word. |
 | Log in / Log out | "Log out" `S/layout/AppShell.tsx:86` | Entrar / Sair | Iniciar sesión / Cerrar sesión |  |
 | Ask the coach about this | "Ask the coach about this" `S/layout/coach/AskAboutThis.tsx:6` | Perguntar ao treinador sobre isto | Preguntar al entrenador sobre esto |  |
 | Account | "no API key is set for this account" `B/api/intervals.py:31` | Conta | Cuenta |  |

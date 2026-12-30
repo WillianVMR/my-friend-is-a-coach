@@ -11,6 +11,10 @@ export const frameWords = catalog({
     settings: 'Settings',
     coach: 'Coach',
     logOut: 'Log out',
+    /** A newer version of the application than the one this tab runs was deployed. */
+    newVersion: 'A new version is out.',
+    /** Loads the page again, in the new version. */
+    reload: 'Reload',
   },
   pt: {
     screens: 'Telas',
@@ -20,6 +24,8 @@ export const frameWords = catalog({
     settings: 'Configurações',
     coach: 'Treinador',
     logOut: 'Sair',
+    newVersion: 'Saiu uma versão nova.',
+    reload: 'Recarregar',
   },
   es: {
     screens: 'Pantallas',
@@ -29,5 +35,7 @@ export const frameWords = catalog({
     settings: 'Configuración',
     coach: 'Entrenador',
     logOut: 'Cerrar sesión',
+    newVersion: 'Hay una versión nueva.',
+    reload: 'Recargar',
   },
 })
