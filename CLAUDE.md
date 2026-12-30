@@ -62,6 +62,7 @@ uv run python -m app.ingestion.check  # real calls to Intervals.icu; prints no p
 uv run python -m app.ingestion.check --positions --env-file PATH  # real reads of Intervals.icu: whether positions come, counts only
 uv run python -m app.ingestion.fit_check --env-file PATH  # real reads of Intervals.icu: our FIT reader against it, counts only
 uv run python -m app.ingestion.garmin_check --env-file PATH  # real reads of Garmin and Intervals.icu, counts only; the owner's Mac alone
+uv run python -m app.ingestion.rating_check --env-file PATH  # real reads of Intervals.icu: whether workouts carry a rating, counts only
 uv run python -m app.publishing.probe # real reads of Intervals.icu: the preview of spec 14.2
 uv run python -m app.publishing.look  # real reads of Intervals.icu: our events' form, counts only
 uv run python -m app.words.export  # writes frontend/mock/words.json from the catalogs of words
@@ -97,9 +98,10 @@ made-up results and nothing run. It prints counts, timings, stop reasons, model
 names, the names of a draft's parts and yes or no, never text or an argument's
 value, and exits 0 when all three held, 1 when any did not, 2 when no provider or
 key is set. It is a real, paid call: run it only on the athlete's yes for that run.
-`--sessions` asks the sessions questions in place of the second and third, and
+`--sessions` asks the sessions questions in place of the second and third,
 `--changes` (step 9 of stage 4) a change of a made-up week through the editor's
-commands.
+commands, and `--activity` (pull request 4 of the check-in) what a made-up activity
+with a check-in says, answered by `get_activity` alone.
 
 ```bash
 docker compose exec backend python -m app.chat.check
@@ -616,6 +618,51 @@ both sides on every push.
     not enabled, and nothing else may ask. It is kept under its activity's key.
   - Its example is `activity-route.json`.
   - No test, CI run or assistant asks for the positions of real training.
+- The check-in (`app/athlete/check_in.py`, spec 4.1 and 16) is what the athlete says of a
+  completed workout: an effort from `EFFORT_MIN` to `EFFORT_MAX`, a feel, which is a word and
+  never a number, and reasons. It is one row an activity at most (`activity_check_in`), written
+  by `save` and `remove` alone, behind `GET`, `PUT` and `DELETE /activities/{id}/check-in`
+  (`app/api/check_in.py`), which stand apart from the detail of an activity.
+  - It is health data. No value of an answer stands in a log, an error or a refusal, the
+    framework's own 422 included (`_ShowsNoAnswer`); every answer of a test, an example or the
+    mock is made up.
+  - An answer belongs to the workout, not to the recording. A copy set aside takes none
+    (`SET_ASIDE`, a 409), and the recording that counts answers its own row, else the newest
+    given on another recording of its group (`held_by`). A new reader goes through `answers_of`
+    or `check_in_of`, never through the table.
+  - A write takes `lock_athlete`, never the sync lock, and writes only where the row differs:
+    the same answer twice writes nothing and keeps `answered_at`. No load reads an answer, so a
+    write rebuilds nothing.
+  - The refusals are fixed sentences in the order `check` holds them, listed in
+    `tests/words/check_in.py`.
+  - A workout's state (`asked`, `given`, `none`, `set_aside`) is `check_in_state`'s, worked out
+    when read and stored nowhere. `ASK_DAYS` is the athlete's pick; `ASKED_SPORTS` is the
+    checker's ruling, which the athlete has not reviewed. The Calendar's activities carry
+    `check_in` (`asked`, `given` or null) from the same function.
+  - One rule of the plan reads it: a key session whose workout was rated at or above
+    `EFFORT_HOLDS` (`app/adaptation/weekly.py`, the athlete's pick, on no source) has the outcome
+    `rated_hard` and does not count towards its template's next level. `reads.adaptation` reads
+    the efforts through `answers_of`, and `reads.effort_holds_a_level` says the same of one
+    workout for its page (`changes`, `EFFORT_SENTENCE`). `HOLDING_EFFORTS` is right only while
+    the efforts that hold are the scale's last two. Besides it, a workout's conditions read
+    whether heat is among the reasons (their bullet), and nothing else reads an answer.
+  - The coach is sent the effort, the feel and the reasons of one workout, by `get_activity`
+    alone, and learns from a weekly report that a session was `rated_hard`.
+    `tests/chat/tools/test_check_in.py` and `test_check_in_rule.py` name what no tool may
+    return; sending more is a decision of the athlete's.
+  - Intervals.icu's own rating (`icu_rpe`, `feel`) is not read: the athlete's decision of
+    2026-12-29 (spec 17), taken after `python -m app.ingestion.rating_check`. That check asks
+    for real training: a person runs it, never a test, CI or you.
+  - On the screens it is the section "How it went" of an activity's page
+    (`src/pages/calendar/CheckIn.tsx`, words in `checkInWords.ts`). The form checks nothing and
+    compares nothing: what it offers, the state and the sentences (`not_asked`, `changes`) are
+    the server's. It is kept under its activity's key (`checkInKey`), so `forgetUpload` drops
+    it with the activity; a save shows the answer (`setQueryData`) and asks again the Calendar,
+    the activity and the plan's key. A card of the Calendar links to it only on the server's
+    `asked`.
+  - A test that opens the page of an activity answers its read with `besideAnActivity`
+    (`src/test/activityPage.ts`); the states are in `src/test/checkIn.ts`, and its example is
+    `activity-check-in.json`.
 - A workout's conditions (`app/athlete/conditions.py`, spec 4.1, 6, 7.1) are its temperature, its
   mean altitude and two marks, hot and at altitude. `conditions_of` alone says what is shown: one
   temperature in whole degrees with whose it is (typed, else the weather's, else the device's), and
@@ -2582,7 +2629,8 @@ both sides on every push.
     runs `python -m app.chat.check` against the real provider; no test or CI does.
     So a change to a tool's schema, a tool added or the prompt needs that
     real-call check, the athlete's, before the push (`--changes` asks the question
-    of `propose_changes`, `--report` that of `get_adaptation_report`).
+    of `propose_changes`, `--report` that of `get_adaptation_report`, `--activity`
+    that of `get_activity`).
   - The coach is told to write a session's title and purpose and a draft's reason in the
     language the athlete writes in, in the prompt and in the texts of those fields; a new
     field a person reads says the same in its text. The prompt names no button of a card. No
@@ -2655,7 +2703,13 @@ both sides on every push.
     `get_adaptation_report` answers the stored weekly
     report as `GET /adaptation/report` does, and since step B2 of stage 5 there are
     thirteen tools, with `get_race_day` (spec 15.3). Since step 10 too the number
-    check reads a field named `ratio` or ending in `_ratio` as a percent whatever its size. No value of
+    check reads a field named `ratio` or ending in `_ratio` as a percent whatever its size. Since
+    pull request 4 of the check-in `get_activity` names `check_in` (null, or `effort`,
+    `effort_min`, `effort_max`, `feel`, `reasons`), and no other tool names a field of what the
+    athlete said of a workout (`tests/chat/tools/test_check_in.py`). The effort's scale comes
+    from the tool: the prompt writes no digit of it, since a number of the instructions supports
+    the same number in every reply (`test_the_numbers_of_the_prompt_are_the_few_it_means_to_hold`).
+    No value of
     sleep, HRV or resting heart rate is sent, only readiness's verdict. The prompt says what they mean
     since step C3 of the coach, within its ceiling of 7,500 words (raised from
     6,000 with the plan of stage 4; from 4,000 by the athlete's pick of
@@ -3122,6 +3176,9 @@ both sides on every push.
   The route goes by `/calendar/activity/long-ride` and `/calendar/activity/key-run`, after a press
   of "Show the route", with `?route=none|away|apart` (the same list; the scenes are
   `ROUTE_SCENES`).
+  The check-in goes by `?check-in=asked|given|badly|hard|aside|none|fuel|fuel-alone` on the
+  page of an activity, with any other scene (the list is above `CHECK_IN_SCENES`); what is
+  saved or removed is kept by scene while the mock runs.
   The goal, the availability and the preferences go
   by `/settings?inputs=set|first|earlier|none|triathlon|b-event|marker|season|marker-event`, which combines with
   both (the list is above `INPUTS`): `triathlon` holds an Olympic triathlon in
