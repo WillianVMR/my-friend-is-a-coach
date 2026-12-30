@@ -193,6 +193,9 @@ Rules for every translator.
 | Height gained | "Height gained" `P/calendar/recordingWords.ts:229` | Ganho de altitude | Desnivel | From a climb's start to its top. |
 | Gradient | "Gradient" `P/calendar/recordingWords.ts:230` | Inclinação | Pendiente | Of a climb, an average: "inclinação média" / "pendiente media" in a sentence. Also at one point of a recording, where it is no average of a climb. |
 | Height gained per hour | "Height gained per hour" `P/calendar/recordingWords.ts:232` | Ganho de altitude por hora | Desnivel por hora | Follows Height gained. In m/h. |
+| Route | "Route" `P/calendar/recordingWords.ts:336` | Percurso | Recorrido | The line of a workout outdoors, a shape with no map. |
+| Start (of a route) | "Start" `P/calendar/recordingWords.ts:337` | Início | Inicio | Beside its mark on the line. As Start of a session. |
+| Finish (of a route) | "Finish" `P/calendar/recordingWords.ts:338` | Fim | Fin | Beside its mark on the line. As End of a window. |
 | Worked out again (a load) | "is worked out again" `P/settings/thresholdsSectionWords.tsx:198` | Recalculada | Se vuelve a calcular | "Calculada de novo" / "recalculada" weighed. |
 | Constant (of a load) | "The constant of the heart-rate load" `P/settings/profileWords.ts:19` | Constante | Constante |  |
 | Beats per minute | "beats per minute" `B/words/catalogs/thresholds.yaml:11` | Batimentos por minuto | Latidos por minuto | In a sentence and in a field's name; beside a figure the unit is bpm. As Beats. |
@@ -772,6 +775,7 @@ Rules for every translator.
 | Screens (the navigation's name, for a screen reader) | "Screens" `S/layout/frameWords.ts:7` | Telas | Pantallas |  |
 | On this page | "On this page" `S/components/sharedWords.ts:11` | Nesta página | En esta página |  |
 | Chart | "Moment shown in the charts" `P/calendar/recordingWords.ts:21` | Gráfico | Gráfico |  |
+| Show the route | "Show the route" `P/calendar/recordingWords.ts:334` | Mostrar o percurso | Mostrar el recorrido | A button. Follows Route. |
 | Untitled | "Untitled" `P/calendar/sharedCalendarWords.ts:11` | Sem título | Sin título | On the page only: the coach is given the English. |
 | Untitled ride, run, swim, activity | "Untitled ride" `P/statistics/checksWords.ts:49` | Pedal, Corrida, Treino de natação, Atividade sem título | Sesión en bici, Sesión de carrera, Sesión de natación, Actividad sin título | "Sem nome" / "sin nombre" weighed. ES: "Carrera sin título" reads as a race. |
 | Change (a session; its length, its level) | "Change length" `P/planning/editorWords.ts:159` | Alterar; Alterar a duração, Alterar o nível | Modificar; Modificar la duración, Modificar el nivel | "Mudar" / "cambiar" weighed. As Changed by hand. The article keeps it from reading as a label. |

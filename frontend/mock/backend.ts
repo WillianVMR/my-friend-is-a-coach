@@ -25,6 +25,7 @@ import type {
   SessionStatus,
   ActivityDetail,
   ActivityOrigin,
+  ActivityRoute,
   Recording,
   RecordingState,
   RecordingWork,
@@ -4114,6 +4115,17 @@ function conditionsLog(
  *   /calendar/activity/key-run                      a run's one or two short climbs
  *   /calendar/activity/key-ride                     indoors: nothing of climbs
  *   /calendar/activity/key-swim                     a swim: nothing of them
+ *
+ * And every look at the route, whose scenes (`ROUTE_SCENES`) go with these, is
+ * one of these, after a press of "Show the route":
+ *
+ *   /calendar/activity/long-ride                    a loop with a hole and a climb
+ *   /calendar/activity/key-run                      out and back, with its climbs
+ *   /calendar/activity/long-ride?recording=flat     the loop with no climb
+ *   /calendar/activity/long-ride?route=apart        the loop with no dot and no climb
+ *   /calendar/activity/long-ride?route=none         no positions: the server's sentence
+ *   /calendar/activity/long-ride?route=away         Intervals.icu could not be reached
+ *   /calendar/activity/key-ride                     indoors: no button
  */
 const RECORDING_SCENES = [
   'drawn',
@@ -4177,6 +4189,7 @@ function notDrawn(
     gradient_window_m: null,
     work: null,
     climbs: null,
+    route_offered: false,
   }
 }
 
@@ -4843,6 +4856,134 @@ function recording(
         { heart, power, speed: run ? ran : null },
         detail.flags,
       ),
+    route_offered: hilly && way !== null && detail.origin === 'intervals',
+  }
+}
+
+// --- the route of one activity ----------------------------------------------------------------
+
+/**
+ * Scenes of the route on the page of an activity, seen once "Show the route" is
+ * pressed. Open one with a scene in the address,
+ * `/calendar/activity/long-ride?route=none`; it is read like `rides=` and goes
+ * with any of the other scenes. The addresses are listed above `RECORDING_SCENES`.
+ *
+ *   (none)   the line, on the points of the charts
+ *   none     the recording holds no positions
+ *   away     Intervals.icu could not be reached
+ *   apart    the line on points of its own: no dot and no climbs
+ */
+const ROUTE_SCENES = ['drawn', 'none', 'away', 'apart'] as const
+type RouteScene = (typeof ROUTE_SCENES)[number]
+
+function routeSceneOf(referer: string | undefined): RouteScene {
+  if (referer === undefined) return 'drawn'
+  let asked: string | null = null
+  try {
+    asked = new URL(referer).searchParams.get('route')
+  } catch {
+    // Not an address: the default scene.
+  }
+  return ROUTE_SCENES.find((one) => one === asked) ?? 'drawn'
+}
+
+/** Why there is no route, in the server's own sentences. */
+const NO_ROUTE = {
+  none: 'This recording holds no positions, so there is no route to draw.',
+  not_from_intervals:
+    'This recording did not come from Intervals.icu, so it has no route.',
+  indoors: 'This workout was indoors, so it has no route.',
+}
+
+const routeNotDrawn = (state: keyof typeof NO_ROUTE): ActivityRoute => ({
+  state,
+  sentence: NO_ROUTE[state],
+  point_seconds: 1,
+  east_m: [],
+  north_m: [],
+  width_m: null,
+  height_m: null,
+  first_point: null,
+  last_point: null,
+  shares_the_points: false,
+  climbs: null,
+})
+
+/**
+ * An invented shape `share` of the way along: a lopsided loop for a ride, and
+ * for a run a bending way out and the same way back. Of no place, in no unit.
+ */
+function placeAt(share: number, run: boolean): { east: number; north: number } {
+  if (run) {
+    const out = 1 - Math.abs(1 - 2 * share)
+    return {
+      east: out + 0.03 * Math.sin(out * 9),
+      north: 0.3 * out + 0.06 * Math.sin(out * 7),
+    }
+  }
+  const angle = share * 2 * Math.PI
+  const away = 1 + 0.25 * Math.sin(2 * angle) + 0.12 * Math.cos(5 * angle)
+  return {
+    east: -1.5 * away * Math.cos(angle),
+    north: away * Math.sin(angle),
+  }
+}
+
+/** The part of a ride's points that hold no position, as shares of them all. */
+const ROUTE_HOLE = { from: 0.8, to: 0.83 }
+
+/** The route of an invented recording: a place for each point that has a distance. */
+function routeOf(
+  detail: ActivityDetail,
+  recorded: Recording,
+  scene: RouteScene,
+): ActivityRoute {
+  if (detail.origin !== 'intervals') return routeNotDrawn('not_from_intervals')
+  if (detail.indoor === true) return routeNotDrawn('indoors')
+  const { distance_m: reached } = recorded
+  if (scene === 'none' || reached === null) return routeNotDrawn('none')
+  const run = detail.sport === 'run'
+  const whole = reached.findLast((at) => at !== null) || 1
+  const places = reached.map((at, index) => {
+    const share = index / reached.length
+    const hole = !run && share >= ROUTE_HOLE.from && share < ROUTE_HOLE.to
+    return at === null || hole ? null : placeAt(at / whole, run)
+  })
+  const found = places.filter((one) => one !== null)
+  // As long as the way recorded, roughly: a loop is some ten of these units
+  // round, and a way out and back two.
+  const metres = whole / (run ? 2 : 10)
+  const west = Math.min(...found.map(({ east }) => east))
+  const south = Math.min(...found.map(({ north }) => north))
+  const east = places.map((one) =>
+    mapNull(one, (at) => Math.round((at.east - west) * metres)),
+  )
+  const north = places.map((one) =>
+    mapNull(one, (at) => Math.round((at.north - south) * metres)),
+  )
+  const furthest = (values: (number | null)[]) =>
+    Math.max(...values.map((value) => value ?? 0))
+  const shared = scene !== 'apart'
+  const pointOf = (second: number) =>
+    Math.min(Math.floor(second / recorded.point_seconds), places.length - 1)
+  return {
+    state: 'drawn',
+    sentence: null,
+    point_seconds: recorded.point_seconds,
+    east_m: east,
+    north_m: north,
+    width_m: furthest(east),
+    height_m: furthest(north),
+    first_point: places.findIndex((one) => one !== null),
+    last_point: places.findLastIndex((one) => one !== null),
+    shares_the_points: shared,
+    climbs:
+      shared && recorded.climbs !== null
+        ? recorded.climbs.climbs.map((climb) => ({
+            first_point: pointOf(climb.starts_at),
+            last_point: pointOf(climb.ends_at),
+          }))
+        : null,
   }
 }
 
@@ -5013,6 +5154,7 @@ const A_CHECK_IN =
   /^(?:GET|PUT|DELETE) \/api\/v1\/activities\/([^/]+)\/check-in$/
 const A_CONDITIONS = /^PUT \/api\/v1\/activities\/([^/]+)\/conditions$/
 const A_RECORDING = /^GET \/api\/v1\/activities\/([^/]+)\/recording$/
+const A_ROUTE = /^GET \/api\/v1\/activities\/([^/]+)\/route$/
 const AN_ACTIVITY = /^GET \/api\/v1\/activities\/([^/]+)$/
 const A_CHOICE = /^POST \/api\/v1\/activities\/([^/]+)\/dedup$/
 const A_REMOVAL = /^DELETE \/api\/v1\/activities\/([^/]+)$/
@@ -20468,6 +20610,7 @@ function answer(
   garminScene: GarminScene,
   filesScene: FilesScene,
   recordingScene: RecordingScene,
+  routeScene: RouteScene,
   steadyScene: SteadyScene | null,
   checkInScene: CheckInScene,
   conditionsScene: ConditionsScene,
@@ -20547,6 +20690,30 @@ function answer(
       planScene,
     )
     return found ? { status: 200, body: found } : NO_SUCH_ACTIVITY
+  }
+  const routed = A_ROUTE.exec(route)
+  if (routed) {
+    const id = activityIdOf(routed[1] ?? '')
+    const weighted = weightingSet(inputs, sportScene, history)
+    const found = activity(
+      id,
+      scene,
+      sportScene,
+      weighted,
+      planScene,
+      recordingScene,
+    )
+    const read = recording(
+      id,
+      scene,
+      sportScene,
+      weighted,
+      recordingScene,
+      planScene,
+    )
+    if (!found || !read) return NO_SUCH_ACTIVITY
+    if (routeScene === 'away') return UNREACHABLE
+    return { status: 200, body: routeOf(found, read, routeScene) }
   }
   const steady = A_STEADY_WORK.exec(route)
   if (steady) {
@@ -20980,6 +21147,7 @@ export function mockBackend(): Plugin {
             garminSceneOf(request.headers.referer),
             filesSceneOf(request.headers.referer),
             recordingSceneOf(request.headers.referer),
+            routeSceneOf(request.headers.referer),
             steadySceneOf(request.headers.referer),
             checkInSceneOf(request.headers.referer),
             conditionsSceneOf(request.headers.referer),

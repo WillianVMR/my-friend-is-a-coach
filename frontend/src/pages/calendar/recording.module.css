@@ -132,3 +132,66 @@
   color: var(--ink-soft);
   text-align: left;
 }
+
+/* --- the route ------------------------------------------------------------ */
+
+.routeFrame {
+  margin-top: 0.75rem;
+}
+
+.route {
+  display: block;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  /* As a chart: a finger moving sideways chooses, up and down scrolls the page. */
+  touch-action: pan-y;
+}
+
+/* Where the line moves the charts. */
+.chooses {
+  cursor: crosshair;
+}
+
+.routeLine,
+.routeClimb {
+  fill: none;
+  stroke: var(--lane);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.routeClimb {
+  stroke: var(--lane-deep);
+  stroke-width: 5;
+}
+
+/* The start is a ring and the finish a square, so neither is told by its color. */
+.routeStart {
+  fill: var(--surface);
+  stroke: var(--lane-deep);
+  stroke-width: 2;
+}
+
+.routeFinish {
+  fill: var(--lane-deep);
+  stroke: var(--surface);
+  stroke-width: 1.5;
+}
+
+.routeMoment {
+  fill: var(--ink);
+  stroke: var(--surface);
+  stroke-width: 1.5;
+}
+
+/* A name may lie over the line: the surface around its letters keeps it legible. */
+.routeName {
+  fill: var(--ink);
+  stroke: var(--surface);
+  stroke-width: 4;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
