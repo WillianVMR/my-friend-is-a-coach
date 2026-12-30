@@ -644,8 +644,10 @@ both sides on every push.
     `rated_hard` and does not count towards its template's next level. `reads.adaptation` reads
     the efforts through `answers_of`, and `reads.effort_holds_a_level` says the same of one
     workout for its page (`changes`, `EFFORT_SENTENCE`). `HOLDING_EFFORTS` is right only while
-    the efforts that hold are the scale's last two. Besides it, a workout's conditions read
-    whether heat is among the reasons (their bullet), and nothing else reads an answer.
+    the efforts that hold are the scale's last two. No other rule of the plan and no load
+    reads an answer. Two things show one and judge nothing by it: a workout's conditions,
+    which read whether heat is among the reasons (their bullet), and Statistics' benchmarks,
+    which say the effort of a ride beside it (`app/api/stats_benchmarks.py`).
   - The coach is sent the effort, the feel and the reasons of one workout, by `get_activity`
     alone, and learns from a weekly report that a session was `rated_hard`.
     `tests/chat/tools/test_check_in.py` and `test_check_in_rule.py` name what no tool may
