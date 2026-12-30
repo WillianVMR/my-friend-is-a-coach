@@ -625,6 +625,15 @@ both sides on every push.
     athlete has looked at a route on its map (R797): a line in another part of the world means the
     other value, there alone. A position of exactly 0 and 0 is no fix, a default the athlete has
     not reviewed (R801).
+  - Only `src/pages/calendar/RouteMap.tsx` imports Leaflet, and it is itself only imported with
+    `import()`, so nothing of the map loads before a route is asked for. When it does not come, as
+    on a tab older than a deploy, the line alone is drawn.
+  - The tiles' address is in `src/pages/calendar/tiles.ts` alone, under OpenStreetMap's tile
+    policy (spec 5.2): the credit always on the map, the `Referer` left as browsers send it (no
+    `Referrer-Policy` header of ours, and each tile names the browsers' own default), no
+    prefetching, no proxy.
+  - No test and no look at the mock may ask OpenStreetMap for anything: `tilesIn` gives both the
+    mock's grid. A map whose pictures do not come is the mock's `?route=no-tiles`.
   - `no_route` (`app/api/recording.py`) alone decides which activity may have one, for the offer
     and for the route's own read, and `offers_route` adds a stored distance above 0
     (`route_offered` on the recording). The screen shows the button from that field and decides
@@ -3034,6 +3043,14 @@ both sides on every push.
   coach until its stream begins, which its `client_id` makes safe; nothing else
   may be sent again by itself. A week's History (`GET /changes`) is a read and
   goes through it too; a revert is a preview and an apply like any change.
+- A new version of the application is told by `src/api/version.ts` alone (spec 4): the entry
+  script `/` names now against the page's own. It looks only when somebody comes back to the
+  tab, never on a timer, since a request wakes the host, and a failure says nothing. Change how
+  the build names its entry and you change `ENTRY_SCRIPT`: no test would say (R888).
+  - The notice (`src/layout/NewVersion.tsx`) lies in the blank band above a screen's title
+    (`--space-above` in `AppShell.module.css`): put nothing else there. Never reload by itself.
+  - A test's page has no such script, so nothing is asked; `setup.ts` forgets what was seen.
+    Look at it in the mock with `?version=new`.
 - What went wrong is put into words in one place, `src/api/explain.ts`. It repeats
   the server's fixed sentences for a refusal (409), for what is not there (404),
   for a value that cannot be (422) and for Intervals.icu, and nothing else a
