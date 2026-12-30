@@ -400,6 +400,14 @@ function Week({
           {doublesLeftOutSentenceNow(one)}
         </p>
       ))}
+      {/*
+       * The benchmark ride a recovery week was asked for and has no room for
+       * (step B4, part 2): the server's sentence, as given, after the other
+       * things left out. A week that holds the ride lists it as any session.
+       */}
+      {week.benchmark_left_out !== null && (
+        <p className={styles.says}>{week.benchmark_left_out}</p>
+      )}
       {week.warnings.length > 0 && <Warnings warnings={week.warnings} />}
       {week.sessions.length === 0 ? (
         <NoSession generatesIt={generatesIt} />

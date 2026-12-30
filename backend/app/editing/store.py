@@ -63,18 +63,20 @@ from app.editing.stored import (
     held_to_json,
     violation_to_json,
 )
-from app.methodology.benchmark_rides import Benchmark, LoadedBenchmarks
+from app.methodology.benchmark_rides import Benchmark, LoadedBenchmarks, sha256_of
 from app.methodology.loader import LoadedMethodology
 from app.methodology.schema import PhaseName, Sport
 from app.methodology.threshold_tests import LoadedThresholdTests, ThresholdTest
+from app.planner import benchmarks as benchmark_rules
 from app.planner import store
 from app.planner.brief import WeekBrief, shares
 from app.planner.doubles import wished
-from app.planner.model import PlannedSession, Snapshot
+from app.planner.model import EventDay, PlannedSession, Snapshot
 from app.planner.outline import OutlineWeek, SetBy, WeekKind
 from app.planner.reads import week_span, week_windows
 from app.planner.stored import (
     FocusRead,
+    benchmark_planned,
     bricks_asked,
     brief_planned,
     distance_planned,
@@ -436,6 +438,7 @@ def _rebuild(
     snapshot: Snapshot,
     tests: LoadedThresholdTests,
     rows: Sequence[PlannedSessionRow],
+    benchmarks: LoadedBenchmarks,
 ) -> WeekInputs:
     """The week as the week builder takes it to make it again (`Editing.rebuild`, R4, a
     ruling approved with the plan, step 14 of stage 3), with nothing kept: the commands
@@ -473,6 +476,11 @@ def _rebuild(
     event the focus holds only in a base or a build week, and the test only where it
     was asked. The tests' file is the one the plan
     read: `read_week` refuses a changed one first (`_methodology`).
+
+    The benchmark ride the plan's week was asked for binds it as the test does (step B4,
+    part 2; the athlete's approval of 2026-12-30): `_benchmark_rebuilt` says it from the
+    copy's `"benchmark"`, the installed benchmark rides (`benchmarks`), the week's stored
+    sessions and the events read now.
 
     The copy `parameters` writes always holds `"levels"`; a copy without it, as a plan
     stored by hand in a test may be, reads as no level raised (`bricks_planned` reads a
@@ -515,7 +523,77 @@ def _rebuild(
         test=None if read is None else _test_rebuilt(read, tests, rows),
         distance=distance_planned(copy),
         load_as_typed=load_as_typed_planned(copy),
+        benchmark=_benchmark_rebuilt(
+            copy,
+            benchmarks,
+            rows,
+            kind=kind,
+            # The table takes only the names the planner gives.
+            phase=cast(PhaseName, week_row.phase),
+            week=week,
+            events=context.events,
+        ),
     )
+
+
+def _benchmark_rebuilt(
+    copy: Mapping[str, Any],
+    benchmarks: LoadedBenchmarks,
+    rows: Sequence[PlannedSessionRow],
+    *,
+    kind: WeekKind,
+    phase: PhaseName,
+    week: Week,
+    events: Sequence[EventDay],
+) -> benchmark_rules.Asked | None:
+    """The benchmark ride a week made again is built with, and the FTP of its series (step
+    B4, part 2; the athlete's approval of 2026-12-30), by the threshold test's rule
+    (`_test_rebuilt`), the one place that decides it: None for a plan whose week was
+    asked for none (`benchmark_planned`); else what the plan as made was asked for, the
+    installed ride of the copy's id on the copy's FTP, unless one of these holds.
+
+    - A session of the week, on any day, is a benchmark ride and skipped: None. The
+      athlete said the ride is not done this week, so it is not planned again in
+      another window; its window from today on stays away from the builder by the rule
+      for every skipped session (`RegenerateWeek`).
+    - The installed benchmarks hold no ride of the copy's id, or that ride is no longer
+      the one the week was asked for (its hash, `sha256_of`, is not the copy's): None.
+      A ride of other numbers is not a ride of the series the plan read.
+    - An event, of any priority, is on one of the week's days as read now, or the week
+      now comes after an A event: None, by the plan's own rule
+      (`app.planner.benchmarks.wished`), since the rebuild reads the events as they are
+      now and the ride is never planned in such a week. Everything else `wished` asks
+      (a recovery week outside the taper, the bike planned, not the goal's test week)
+      was so when the plan was made and is stored unchanged, so the goal is not read
+      again here.
+
+    A deleted ride is nothing special: a deleted session is not kept and its window is
+    handed over, so the builder plans the ride again where its rules put it, and the
+    same for one replaced by hand. A ride that stands, locked or not, on any day, is
+    kept by `RegenerateWeek` itself (step B2), and the builder gives a week that keeps
+    one no second (its own rule, step B4, part 1).
+
+    The series is not read again: the copy binds the rebuild as the brief does, so a
+    series ended or started anew on another FTP since the plan was made changes
+    nothing here.
+    """
+    planned = benchmark_planned(copy)
+    if planned is None:
+        return None
+    if any(row.template_id == planned.id and row.status == "skipped" for row in rows):
+        return None
+    for ride in benchmarks.file.benchmarks:
+        if ride.id == planned.id and sha256_of(ride) == planned.ride_sha256:
+            return benchmark_rules.wished(
+                (ride, planned.ftp),
+                kind=kind,
+                phase=phase,
+                week=week,
+                sports=sports_planned(copy),
+                events=events,
+                goal=None,
+            )
+    return None
 
 
 def _test_rebuilt(
@@ -587,7 +665,9 @@ def read_week(
     (`benchmark_series.ride_offered`), when the plan's sports hold its own (step B2).
     Without them, as the coach and the engine read the week, a replace and an add name no
     benchmark. A week that holds one is edited whatever that file is now: a stored
-    benchmark needs it for nothing.
+    benchmark needs it for nothing. The week to make again reads the installed rides
+    whoever reads it (`_benchmark_rebuilt`; step B4, part 2): those handed, else the file
+    that ships (`store.benchmarks_read`), since the engine too may make a week again.
     """
     plan = _plan_of(session, athlete, week_start)
     methodology = _methodology(plan, installed, tests)
@@ -605,7 +685,16 @@ def read_week(
         today,
         changes,
         rebuild=_rebuild(
-            session, athlete, plan, week_row, methodology, checked, snapshot, tests, rows
+            session,
+            athlete,
+            plan,
+            week_row,
+            methodology,
+            checked,
+            snapshot,
+            tests,
+            rows,
+            store.benchmarks_read(benchmarks),
         ),
         thresholds=store.snapshot_in_force(
             session, athlete.id, sports, today, methodology, distance_planned(plan.parameters)

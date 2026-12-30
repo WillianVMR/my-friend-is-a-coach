@@ -420,3 +420,70 @@ describe('a benchmark ride in a week', () => {
     expect(page.benchmark).toMatchObject({ steady_w: 175, ftp_w: 250 })
   })
 })
+
+describe('a benchmark ride Generate was asked for in a recovery week', () => {
+  const LEFT_OUT =
+    'This recovery week has no room for the benchmark ride, so it is planned without it.'
+
+  const weekAt = async (address: string) =>
+    (
+      await ask<PlanWeeks>(
+        'GET',
+        `${API}/plan/weeks?from=${WEEK}&to=2027-01-10`,
+        address,
+      )
+    ).body.weeks[0]!
+
+  const isTheRide = (one: { title: string }) => one.title === 'Benchmark ride'
+
+  it('is the engine’s on the Sunday, alone on its day, on the FTP of the running series', async () => {
+    const address = '/planning?plan=benchmark-planned'
+    const week = await weekAt(address)
+    const ride = week.sessions.find(isTheRide)!
+
+    expect(week).toMatchObject({
+      kind: 'recovery',
+      edited: false,
+      benchmark_left_out: null,
+    })
+    expect(ride).toMatchObject({
+      day: '2027-01-10',
+      start: '07:00',
+      seconds: 4500,
+      sport: 'bike',
+      environment: 'trainer',
+      key: false,
+      origin: 'engine',
+      locked: false,
+    })
+    expect(week.sessions.filter((one) => one.day === ride.day)).toEqual([ride])
+    expect(week.sessions.filter(isTheRide)).toHaveLength(1)
+    expect((await seriesAt(address)).open).not.toBeNull()
+    const { body: page } = await ask<PlannedSessionDetail>(
+      'GET',
+      `${API}/plan/sessions/${ride.id}`,
+      address,
+    )
+    expect(page.benchmark).toMatchObject({ steady_w: 175, ftp_w: 250 })
+  })
+
+  it('is left out of a week with no room, which says so in a sentence the server has words for', async () => {
+    const week = await weekAt('/planning?plan=benchmark-left-out')
+
+    expect(week).toMatchObject({
+      kind: 'recovery',
+      edited: false,
+      benchmark_left_out: LEFT_OUT,
+    })
+    expect(week.sessions.filter(isTheRide)).toEqual([])
+    expect(words.map((one) => one.en)).toContain(LEFT_OUT)
+  })
+
+  it('is said left out by no other scene: not the one the athlete added, nor a week asked for none', async () => {
+    for (const scene of ['benchmark', 'triathlon']) {
+      const week = await weekAt(`/planning?plan=${scene}`)
+
+      expect(week.benchmark_left_out, scene).toBeNull()
+    }
+  })
+})

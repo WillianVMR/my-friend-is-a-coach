@@ -360,6 +360,11 @@
     "es": "Los vatios vienen del FTP con el que se empezó la serie, que puede no ser tu FTP de hoy."
   },
   {
+    "en": "This recovery week has no room for the benchmark ride, so it is planned without it.",
+    "pt": "Esta semana de recuperação não tem espaço para o pedal de referência, por isso foi planejada sem ele.",
+    "es": "Esta semana de recuperación no tiene espacio para la sesión de referencia en bici, por eso se planificó sin ella."
+  },
+  {
     "en": "This benchmark was not ridden on the trainer, so it is not on the line.",
     "pt": "Este pedal de referência não foi feito no rolo, por isso não está na linha.",
     "es": "Esta sesión de referencia en bici no se hizo en rodillo, por eso no está en la línea."

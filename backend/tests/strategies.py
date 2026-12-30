@@ -120,6 +120,7 @@ from app.planner.outline import (
     WeekKind,
 )
 from app.planner.plan import Before, Event, PlanInputs
+from app.planner.reads import cycle_weeks
 from app.planner.sessions import (
     anchors,
     benchmark_session,
@@ -2816,6 +2817,79 @@ def kept_week_inputs(draw: st.DrawFn, *, events: bool = False) -> WeekInputs:
     return drawn if not events else draw(with_events_near(drawn))
 
 
+# --- a week asked for the benchmark ride (step B4) -------------------------------------------
+
+
+@st.composite
+def benchmark_week_inputs(draw: st.DrawFn) -> WeekInputs:
+    """What a week asked for the benchmark ride is built from (step B4): a week of one of
+    the strategies before it with the bike among its sports, `bricks_week_inputs` (the
+    first choice) or `sports_week_inputs`, each with events near the week or without,
+    `kept_week_inputs` with events or without, `focus_week_inputs` with events,
+    `doubles_week_inputs` or `brief_week_inputs`, then, drawn after it so that what it
+    draws is drawn as it was,
+
+    - a recovery week, as the weeks that wish the ride are, and no test, which a week
+      asked for the ride never has (the focus a test week was drawn with stays);
+    - in one of two choices, for a week with no brief and no kept session, which name
+      templates of their own file, a shipped file in place of the one drawn, the
+      Polarized, the Pyramidal or the Norwegian one: the files the ride is planned
+      with; the levels drawn name the other file, so its key templates stand at their
+      first;
+    - in two of three choices, for a week with a planned day, a target from 120 to 700
+      in place of the one drawn: half the targets of `TARGETS` are under the ride's own
+      load or far above anything a week can carry, and with those the week holds the
+      ride seldom or with nothing to give way;
+    - in two of three choices, one or two days of the week, each no B or C event's day,
+      given one window for any sport, from 75 minutes, the ride's length, to 4 hours,
+      in place of their windows: half the windows drawn are too short for the ride or
+      not for the bike;
+    - the shipped benchmark and the FTP of its series (`SERIES_FTPS`).
+
+    The builder takes the benchmark as given, so a week of any phase, with events on its
+    days, with bricks, a brief, kept sessions, a focus or double days wished is asked for
+    it here, though a plan asks only where `app.planner.benchmarks.wished` says so.
+    """
+    drawn_from = draw(
+        st.sampled_from(
+            (
+                bricks_week_inputs(),
+                sports_week_inputs(),
+                kept_week_inputs(),
+                bricks_week_inputs(events=True),
+                focus_week_inputs(events=True),
+                doubles_week_inputs(),
+                brief_week_inputs(),
+                kept_week_inputs(events=True),
+                sports_week_inputs(events=True),
+            )
+        )
+    )
+    base: WeekInputs = draw(drawn_from.filter(lambda one: "bike" in one.sports))
+    week = replace(base.week, kind="recovery")
+    methodology: LoadedMethodology = base.methodology
+    if base.brief is None and not base.kept and draw(st.booleans()):
+        methodology = draw(
+            st.sampled_from((shown_polarized(), shown_pyramidal(), shown_norwegian()))
+        )
+    if week.planned_days > 0 and draw(st.sampled_from((True, True, False))):
+        week = replace(week, target_load=draw(hundredths(12_000, 70_000)))
+    windows = dict(base.windows)
+    if draw(st.sampled_from((True, True, False))):
+        open_days = [day for day in week.week.days if day not in closed_days(base.events)]
+        for day in draw(st.lists(st.sampled_from(open_days), min_size=1, max_size=2, unique=True)):
+            start = draw(st.integers(20, 72))
+            windows[day] = (_window(start, start + draw(st.integers(5, 16)), None),)
+    return replace(
+        base,
+        methodology=methodology,
+        week=week,
+        windows=windows,
+        test=None,
+        benchmark=(shipped_benchmarks().ride, draw(SERIES_FTPS)),
+    )
+
+
 # --- a plan's inputs (the week brief, stage 3) ------------------------------------------------
 
 # The name of the made-up stored plan a drawn week before comes from.
@@ -2824,7 +2898,11 @@ A_MADE_UP_PLAN = "a made-up plan"
 
 @st.composite
 def plan_inputs(
-    draw: st.DrawFn, events: str | None = None, goal: bool = False, beside_event: bool = False
+    draw: st.DrawFn,
+    events: str | None = None,
+    goal: bool = False,
+    beside_event: bool = False,
+    benchmark: bool = False,
 ) -> PlanInputs:
     """What a plan is made from (`app.planner.plan.PlanInputs`), with no brief: a week of
     `bricks_week_inputs`, then, drawn after it,
@@ -2868,7 +2946,55 @@ def plan_inputs(
     6, 7 or 8 weeks, its shipped test and that file's hash. With `events` the plan is
     drawn without events, then the event and the goal, then the events, whose `"far"`
     falls after the event's week, the outline's last.
+
+    `benchmark` (step B4), off by default and drawn last of all, after everything
+    above, so that every value drawn without it is drawn as before: for a plan with the
+    bike among its sports, the shipped benchmark and the FTP of its series
+    (`SERIES_FTPS`), as a plan made while a series runs has them; a plan without the
+    bike is left with none, since no series is read for it. Then, so that the plan's
+    week often wishes the ride and can hold it, each in two of three choices:
+
+    - for a plan with no event and no goal, the week before at the place before the
+      cycle's last, in place of the one drawn, so that the plan's week takes the last
+      place, a recovery week (`first_position`);
+    - one or two days of the week, each no B or C event's day, given one window for
+      any sport, from 75 minutes, the ride's length, to 4 hours, in place of their
+      windows, in the week's windows and in the weekly template alike;
+    - a reference load from 150 to 900 in place of the one drawn.
     """
+    drawn = _plan_before_a_benchmark(draw, events, goal, beside_event)
+    if not benchmark or "bike" not in drawn.sports:
+        return drawn
+    asked = replace(drawn, benchmark=(shipped_benchmarks().ride, draw(SERIES_FTPS)))
+    often = st.sampled_from((True, True, False))
+    if asked.event is None and asked.goal is None and draw(often):
+        sessions = () if asked.before is None else asked.before.sessions
+        asked = replace(
+            asked,
+            before=Before(
+                plan=A_MADE_UP_PLAN,
+                position=cycle_weeks(asked.methodology) - 2,
+                sessions=sessions,
+            ),
+        )
+    if draw(often):
+        windows = dict(asked.windows)
+        template = dict(asked.template)
+        open_days = [day for day in asked.week.days if day not in closed_days(asked.events)]
+        for day in draw(st.lists(st.sampled_from(open_days), min_size=1, max_size=2, unique=True)):
+            start = draw(st.integers(20, 72))
+            windows[day] = (_window(start, start + draw(st.integers(5, 16)), None),)
+            template[WEEKDAYS[day.weekday()]] = windows[day]
+        asked = replace(asked, windows=windows, template=template)
+    if draw(often):
+        asked = replace(asked, reference_load=draw(hundredths(15_000, 90_000)))
+    return asked
+
+
+def _plan_before_a_benchmark(
+    draw: st.DrawFn, events: str | None, goal: bool, beside_event: bool
+) -> PlanInputs:
+    # `plan_inputs` as it was before step B4, drawn exactly as it was.
     if goal and beside_event:
         raise ValueError("goal and beside_event are two ways of drawing a goal: ask one")
     if beside_event:

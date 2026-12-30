@@ -549,6 +549,12 @@ name one, such as `/planning#publish`.
   longer hold: it sets every session of the week from today on, locked ones
   included, on the thresholds in force, as one change, previewed with the
   thresholds before and after, and undoable.
+- While a benchmark series runs, Generate plans its ride in a recovery week by itself, on
+  the latest day that fits. A recovery week with no room for it is planned without it and
+  says so. You can still add the ride to a week by hand, with **Add a session**; look first
+  whether the week already has one, since nothing stops a second. If you skip the ride,
+  **Make again** leaves it out, but **Generate again** plans it anew, as it does when you
+  removed it.
 - When no week can be built, Generate stores nothing and says why in one sentence.
 
 The **Calendar** shows each week generated, as its newest plan has it: every
@@ -850,7 +856,8 @@ heart rate at those watts and another how far power to heart rate fell in the ho
 every ride of the series, with the temperature and the effort you gave it, and says why when one is
 left off the line, as when you did not hold the series' watts. Fewer heartbeats at the same watts are
 good news only when the ride did not feel harder. Nothing there judges a ride. You start a series in
-**Settings**, under **Thresholds**, and add its ride to a week on **Planning**.
+**Settings**, under **Thresholds**. While it runs, **Generate** plans its ride in your recovery weeks,
+and you can add it to any week by hand on **Planning**.
 
 ## The pace curve and critical power on Statistics
 

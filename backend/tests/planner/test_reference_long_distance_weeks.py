@@ -211,14 +211,16 @@ def test_the_full_athlete_is_the_half_athlete_for_a_full_with_a_longer_wednesday
 
 def test_the_others_name_no_distance_and_start_on_the_first_monday() -> None:
     # After the two with double days and before the triathlete with events, the
-    # triathlete with a marker goal, the triathlete with a season of two A events and the
-    # triathlete with an A event and a marker goal.
-    assert len(ATHLETES) == 15
-    assert ATHLETES[-4].name == "triathlete with events"
-    assert ATHLETES[-3].name == "triathlete with a marker goal"
-    assert ATHLETES[-2].name == "triathlete with a season of two A events"
-    assert ATHLETES[-1].name == "triathlete with an A event and a marker goal"
-    assert ATHLETES[-6:-4] == BOTH
+    # triathlete with a marker goal, the triathlete with a season of two A events, the
+    # triathlete with an A event and a marker goal and the triathlete with a benchmark
+    # series (step B4).
+    assert len(ATHLETES) == 16
+    assert ATHLETES[-5].name == "triathlete with events"
+    assert ATHLETES[-4].name == "triathlete with a marker goal"
+    assert ATHLETES[-3].name == "triathlete with a season of two A events"
+    assert ATHLETES[-2].name == "triathlete with an A event and a marker goal"
+    assert ATHLETES[-1].name == "triathlete with a benchmark series"
+    assert ATHLETES[-7:-5] == BOTH
     for athlete in ATHLETES:
         if athlete not in BOTH:
             assert athlete.distance is None

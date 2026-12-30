@@ -154,11 +154,12 @@ def test_she_is_the_triathlete_with_an_a_event_the_day_before_her_first_week() -
 
 def test_she_stands_fourteenth_and_no_other_has_an_a_event_before_her_plan() -> None:
     # After the triathlete with a marker goal, before the triathlete with an A event and a
-    # marker goal, the fifteenth (step 17 of stage 3, part 2).
-    assert len(ATHLETES) == 15
-    assert ATHLETES[-1] is MARKER_EVENT_TRIATHLETE
-    assert ATHLETES[-2] is SEASON_TRIATHLETE
-    assert ATHLETES[-3] is MARKER_TRIATHLETE
+    # marker goal, the fifteenth (step 17 of stage 3, part 2), and the triathlete with a
+    # benchmark series, the sixteenth (step B4).
+    assert len(ATHLETES) == 16
+    assert ATHLETES[-2] is MARKER_EVENT_TRIATHLETE
+    assert ATHLETES[-3] is SEASON_TRIATHLETE
+    assert ATHLETES[-4] is MARKER_TRIATHLETE
     for athlete in ATHLETES:
         if athlete is not SEASON_TRIATHLETE:
             assert all(one.priority != "A" for one in athlete.events), athlete.name
